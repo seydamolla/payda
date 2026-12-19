@@ -702,3 +702,30 @@ def test_report_uses_published_option_and_counts_untagged(browser):
     assert stats["selected_options"]["initial"]["Y1"] == "120 TL"
     assert "100 TL" not in stats["wrong_choices"][0]["ad"]
     assert stats["untagged_errors"] == {"probe": 1}
+
+
+def test_solo_expiry_migration_and_abandon(tmp_path, monkeypatch):
+    import sqlite3
+    from backend import learning
+    path = tmp_path / "old.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE practice (id TEXT PRIMARY KEY, room TEXT, state JSON NOT NULL)")
+        conn.execute("INSERT INTO practice VALUES ('old',NULL,'{}')")
+    clock = [1000]
+    monkeypatch.setenv("PAYDA_SOLO_TTL_SECONDS", "60")
+    monkeypatch.setattr(learning, "solo_clock", lambda: clock[0])
+    with TestClient(create_app(path), base_url="http://localhost") as c:
+        room = publish(c)
+        student = c.post(R+"/rooms/"+room["code"]+"/join").json()
+        idle = c.post(R+"/solo").json()
+        active = c.post(R+"/solo").json()
+        clock[0] += 40
+        active = answer(c, active, "100 TL").json()
+        clock[0] += 30
+        assert answer(c, idle, "100 TL").status_code == 404
+        assert answer(c, active, "96 TL").status_code == 200
+        assert answer(c, student, "100 TL").status_code == 200
+        assert c.delete(R+"/solo", headers={"X-Attempt": student["id"]}).status_code == 404
+        assert c.delete(R+"/solo", headers={"X-Attempt": active["id"]}).status_code == 204
+        with sqlite3.connect(path) as conn:
+            assert conn.execute("SELECT count(*) FROM practice WHERE room IS NULL").fetchone()[0] == 0

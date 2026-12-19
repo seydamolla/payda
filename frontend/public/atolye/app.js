@@ -109,7 +109,7 @@ async function request(url, options, fallback) {
         referrerPolicy: "same-origin",
         referrer: location.origin + "/",
       });
-      data = await response.json();
+      data = response.status === 204 ? null : await response.json();
     } catch {
       throw Error(fallback);
     }
@@ -353,7 +353,7 @@ function source(teacher, previous = {}) {
   const go = async (body) =>
     teacher
       ? preview(await api(body ? "draft" : "example", body), !!body, fields())
-      : practice(await api("solo", body ?? null));
+      : practice(await api("solo", body ?? null), true);
   $("example").onclick = () => run(() => go(), "Hazır örnek açılıyor…");
   page.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
@@ -748,7 +748,7 @@ function stopReading() {
 }
 window.addEventListener("pagehide", stopReading);
 
-function practice(d) {
+function practice(d, solo = false) {
   const f = d.feedback;
   const feedback = f
     ? `<div class="notice"><h3>${f.correct ? "Doğru yanıt" : "Bir kez daha bakalım"}</h3>${escapeText(f.note)}${f.support ? `<div class="support ${f.route}"><small>YANITLARINA GÖRE ÖNERİ</small><b>${paths[f.route]}</b><br>${escapeText(f.support)}</div>` : ""}</div>`
@@ -787,6 +787,13 @@ function practice(d) {
     <form id="answerForm">${d.question.options.map((o, i) => `<label class="pick"><input required type="radio" name="option" value="${i}">${escapeText(o)}</label>`).join("")}
     <label>Yanıtından ne kadar eminsin?<select required name="confidence"><option value="">Seç</option><option value="sure">Eminim</option><option value="unsure">Kararsızım</option><option value="guess">Tahmin ettim</option></select></label><button>Yanıtla →</button></form>`,
   );
+  if (solo) {
+    $("back").textContent = "← Çalışmayı bırak ve sil";
+    $("back").onclick = () => run(async () => {
+      await api("solo", undefined, { "X-Attempt": d.id }, "DELETE");
+      home();
+    });
+  }
   if (canListen) {
     $("listen").onclick = () => {
       const utterance = new SpeechSynthesisUtterance(
@@ -833,6 +840,7 @@ function practice(d) {
             },
             { "X-Attempt": d.id },
           ),
+          solo,
         ),
       "Yanıt gönderiliyor…",
     );

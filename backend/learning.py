@@ -1,14 +1,16 @@
 """Local workshop. One immutable, teacher-approved activity per room."""
 
+import os
 import secrets
+from time import time as solo_clock
 from collections import Counter
 from hashlib import sha256
 from typing import Literal
 
 
-from fastapi import APIRouter, HTTPException, Header
+from fastapi import APIRouter, HTTPException, Header, Response
 from pydantic import Field
-from sqlalchemy import Table, Column, String, JSON, select, insert, update, delete
+from sqlalchemy import Table, Column, String, JSON, Integer, select, insert, update, delete
 
 from .database import Base, now
 from .schemas import Input
@@ -29,6 +31,7 @@ attempts = Table(
     Column("id", String, primary_key=True),
     Column("room", String, index=True),
     Column("state", JSON, nullable=False),
+    Column("last_activity", Integer),
 )
 
 
@@ -99,6 +102,26 @@ def present(identifier, state, feedback=None):
     return result
 
 
+def expire_solo(conn):
+    ttl = max(1, int(os.getenv("PAYDA_SOLO_TTL_SECONDS", "86400")))
+    conn.execute(delete(attempts).where(
+        attempts.c.room.is_(None), attempts.c.last_activity <= int(solo_clock()) - ttl
+    ))
+
+
+def initialize_solo(engine):
+    with engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(practice)")}
+        if "last_activity" not in columns:
+            conn.exec_driver_sql("ALTER TABLE practice ADD COLUMN last_activity INTEGER")
+        # Give legacy sessions one full inactivity period after migration.
+        conn.execute(update(attempts).where(
+            attempts.c.room.is_(None), attempts.c.last_activity.is_(None)
+        ).values(last_activity=int(solo_clock())))
+        expire_solo(conn)
+
+
 def begin(conn, lesson, room=None):
     identifier = secrets.token_urlsafe(24)
     questions = {}
@@ -129,7 +152,10 @@ def begin(conn, lesson, room=None):
         reading=getattr(lesson, "reading", None),
         route=None,
     )
-    conn.execute(insert(attempts).values(id=digest(identifier), room=room, state=state))
+    if room is None:
+        expire_solo(conn)
+    conn.execute(insert(attempts).values(id=digest(identifier), room=room, state=state,
+                                        last_activity=int(solo_clock()) if room is None else None))
     return present(identifier, state)
 
 
@@ -242,13 +268,25 @@ def routes(engine):
         with engine.begin() as conn:
             return begin(conn, lesson)
 
+    @api.delete("/solo", status_code=204)
+    def abandon(x_attempt: str = Header(max_length=100)) -> Response:
+        with engine.begin() as conn:
+            result = conn.execute(delete(attempts).where(
+                attempts.c.id == digest(x_attempt), attempts.c.room.is_(None)
+            ))
+            if not result.rowcount:
+                raise HTTPException(404, "Bireysel çalışma bulunamadı.")
+        return Response(status_code=204)
+
     @api.post("/answer")
     def answer(body: Reply, x_attempt: str = Header(max_length=100)):
         with engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
+            expire_solo(conn)
             where = attempts.c.id == digest(x_attempt)
             row = conn.execute(select(attempts).where(where)).first()
             if not row:
+                conn.commit()  # Commit expiry even though this response is a 404.
                 raise HTTPException(404, "Oturum bulunamadı.")
             state = row.state
             feedback = advance(state, body)
@@ -268,7 +306,9 @@ def routes(engine):
                 else:
                     conn.execute(delete(attempts).where(where))
             else:
-                conn.execute(update(attempts).where(where).values(state=state))
+                conn.execute(update(attempts).where(where).values(
+                    state=state, last_activity=None if row.room else int(solo_clock())
+                ))
             return present(x_attempt, state, feedback)
 
     @api.get("/rooms/{code}", response_model=ClassroomReport, response_model_exclude_none=True)

@@ -64,7 +64,7 @@ def test_numbers_and_paragraphs():
     ("sahte.pdf", b"txt", 415), ("bozuk.png", b"bad", 422),
     ("bozuk.pdf", b"%PDF-1.6\nxxx", 422), ("dosya.txt", b"", 422),
     ("sayfa.txt", b"\0" * 50, 415), ("fazla.txt", b"1\f2\f3\f4\f5\f6", 413),
-    ("buyuk.png", b"a" * (MAX_BYTES + 1), 413),
+    pytest.param("buyuk.png", b"a" * (MAX_BYTES + 1), 413, id="oversize-png"),
 ])
 def test_errors(name, data, status):
     r = send(name, data)

@@ -108,6 +108,33 @@ def query_memory_snapshot() -> dict[str, float | int | None]:
     }
 
 
+class ModelUnavailable(OllamaError):
+    """The local server is reachable but has no usable model."""
+
+
+def select_local_model(installed: list[str], preferred: str | None = None) -> str:
+    """Use one policy for interactive lessons, the web queue and mobile."""
+    configured = preferred or os.getenv("PAYDA_MODEL", "").strip()
+    candidates = [
+        name for name in installed if isinstance(name, str) and name.strip()
+        and not any(token in name.lower() for token in ("embed", "cloud", "rerank", "bge-", "all-minilm"))
+    ]
+    if configured:
+        for name in candidates:
+            if name.removesuffix(":latest") == configured.removesuffix(":latest"):
+                return name
+        raise ModelUnavailable("Seçilen yerel model bulunamadı. PAYDA_MODEL ve Ollama listesini kontrol edin.")
+    if not candidates:
+        raise ModelUnavailable("Ollama’da uygun yerel metin modeli bulunamadı. Model listesini kontrol edin.")
+
+    def score(name: str):
+        lower = name.lower()
+        family = 2 if "qwen" in lower else 1 if "gemma" in lower else 0
+        return (name == "qwen3:4b-instruct", "coder" not in lower, family, "instruct" in lower, name)
+
+    return max(candidates, key=score)
+
+
 class ModelManager:
     """Selects and optimizes local Ollama models for the current machine."""
 
@@ -223,23 +250,9 @@ class ModelManager:
         installed_models: list[str] | None = None,
     ) -> str:
         """Choose the best model available offline without downloading."""
-        installed = installed_models if installed_models is not None else self.list_installed_models()
-        if preferred_model and (not installed or preferred_model in installed):
-            return preferred_model
-
-        if installed:
-            # Prefer non-coder Qwen/Gemma instruct models over coder models when multiple exist.
-            def _score(name: str) -> tuple[int, int, int]:
-                lower = name.lower()
-                not_coder = 0 if "coder" in lower else 1
-                is_instruct = 1 if ("instruct" in lower or ":7b" in lower or ":4b" in lower or ":9b" in lower) else 0
-                is_tr_family = 2 if "qwen" in lower else (1 if "gemma" in lower else 0)
-                return (not_coder, is_tr_family, is_instruct)
-
-            return sorted(installed, key=_score, reverse=True)[0]
-
-        recs = self.recommend_models(hardware=hardware, installed_models=[])
-        return recs[0].model_name
+        if installed_models is None:
+            installed_models = self.client.list_model_names() if self.client else []
+        return select_local_model(installed_models, preferred_model)
 
     def build_runtime_options(
         self,

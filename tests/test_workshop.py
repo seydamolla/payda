@@ -313,7 +313,9 @@ def test_publish_compares_currency_key_with_worked_equation(browser, correct, st
         "wrong": ["300 TL", "310,50 TL" if correct == "348 TL" else "348 TL"],
         "explanation": "300 × 1,15 × 0,90 = 310,50 TL.",
     }
-    response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson})
+    lesson.update(plain=None, reading=None)
+    # The multi-factor worked equation is flagged for teacher review even when the key is computable.
+    response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson, "reviewed": ["initial"]})
     assert response.status_code == status
     if status == 422:
         assert "uyuşmuyor" in response.json()["detail"]
@@ -401,12 +403,7 @@ def _reading_lesson(*, tagged=True, plain=True):
             "Y3": {"ad": "Bir fazlasını ekleme", "note": "Eklenen miktarı kontrol et."},
         }
     if plain:
-        lesson["plain"] = {
-            "prompt": "10 artı 4 kaç eder?",
-            "correct": "14",
-            "wrong": ["12", "16"],
-            "explanation": "10 + 4 = 14.",
-        }
+        lesson["plain"] = {**lesson["initial"], "prompt": "16 + 7 kaç?"}
         lesson["reading"] = "Sorunun verdiği iki sayıyı sırayla bul."
     return tutor.Lesson.model_validate(lesson).model_dump(exclude_none=True)
 
@@ -455,7 +452,7 @@ def test_tagged_report_counts_shuffled_initial_options(reading_workshop, monkeyp
     for index, review in enumerate(reviews):
         if index == 1:  # This student has listened but has not finished.
             continue
-        transfer = _reading_answer(client, review, "14", listened=True)
+        transfer = _reading_answer(client, review, "23", listened=True)
         assert _reading_answer(client, transfer, "32")["step"] == "done"
 
     report = client.get(path, headers=owner).json()
@@ -478,11 +475,11 @@ def test_plain_correct_selects_reading_and_prunes_attempt(reading_workshop):
     plain = _reading_answer(client, initial, "21")
     assert plain["step"] == "plain"
     assert plain["feedback"]["note"] == "Aynı soruyu daha kısa soralım."
-    transfer = _reading_answer(client, plain, "14", listened=True)
+    transfer = _reading_answer(client, plain, "23", listened=True)
     assert transfer["step"] == "transfer"
     assert transfer["feedback"]["route"] == "reading"
     assert transfer["feedback"]["support"] == "Sorunun verdiği iki sayıyı sırayla bul."
-    assert transfer["feedback"]["note"] == "10 + 4 = 14."
+    assert transfer["feedback"]["note"] == "16 + 7 = 23."
     finished = _reading_answer(client, transfer, "32")
     assert finished["scores"] == {"initial": False, "plain": True, "transfer": True}
     assert client.get(path, headers=owner).json()["listened"] == 1
@@ -498,7 +495,7 @@ def test_plain_incorrect_falls_back_to_probe(reading_workshop):
     client, _ = reading_workshop
     path, _ = _reading_room(client)
     plain = _reading_answer(client, client.post(path + "/join").json(), "21")
-    probe = _reading_answer(client, plain, "12")
+    probe = _reading_answer(client, plain, "21")
     assert probe["step"] == "probe"
     assert probe["feedback"]["note"] == "Ön bilgiyi kısa bir soruyla kontrol edelim."
     assert _reading_answer(client, probe, "7")["feedback"]["route"] == "strategy"
@@ -557,14 +554,14 @@ def test_report_counts_only_initial_tags(reading_workshop):
     client, db = reading_workshop
     path, owner = _reading_room(client)
     plain = _reading_answer(client, client.post(path + "/join").json(), "21")
-    probe = _reading_answer(client, plain, "12")
+    probe = _reading_answer(client, plain, "21")
     transfer = _reading_answer(client, probe, "8")
     assert transfer["feedback"]["route"] == "foundation"
     assert _reading_answer(client, transfer, "32")["step"] == "done"
 
     with sqlite3.connect(db) as conn:
         state = json.loads(conn.execute("SELECT state FROM practice").fetchone()[0])
-    assert state["tags"] == {"initial": "Y1", "probe": "Y3"}
+    assert state["tags"] == {"initial": "Y1", "plain": "Y1", "probe": "Y3"}
     report = client.get(path.lower(), headers=owner).json()
     assert report["wrong_choices"] == [{"id": "Y1", "ad": "Eksik toplama", "count": 1}]
     assert report["wrong_choices_by_step"]["initial"] == report["wrong_choices"]
@@ -641,3 +638,94 @@ def test_all_routes_share_one_report(browser):
     assert stats["routes"] == {"reading": 1, "strategy": 1, "foundation": 1, "direct": 1}
     assert sum(stats["routes"].values()) == stats["completed"] == 4
     assert stats["transfer"] == 3
+
+
+@pytest.mark.parametrize("prefix,ending", [("", "Son fiyat kaç TL?"), ("Bir mağazada ", "Son fiyat kaç TL?"), ("", "Ne kadar ödenir?")])
+def test_reworded_prices(browser, prefix, ending):
+    data = tutor.example().model_dump()
+    data.update(plain=None, reading=None)
+    q = data["initial"]
+    q["prompt"] = prefix + q["prompt"].replace("Son fiyat kaç TL?", ending)
+    for correct, wrong, status in [("95 TL", "100 TL", 422), ("96 TL", "96,00 TL", 422), ("96 TL", "100 TL", 201)]:
+        q["correct"], q["wrong"][0] = correct, wrong
+        assert browser.post(R+"/publish", json=dict(name="A", lesson=data, approved=True)).status_code == status
+
+
+def test_review_unparsed_price(browser):
+    lesson = tutor.example().model_dump()
+    lesson.update(plain=None, reading=None)
+    lesson["initial"]["prompt"] = "Etiket fiyatı bugün 100 TL. %20 zam ve %20 indirim ile ne öderim?"
+    payload = dict(name="A", lesson=lesson, approved=True)
+    assert browser.post(R+"/publish", json=payload).status_code == 422
+    payload["reviewed"] = ["initial"]
+    assert browser.post(R+"/publish", json=payload).status_code == 201
+
+
+@pytest.mark.parametrize("update", [
+    dict(prompt="İki ile iki kaç eder?", correct="Dört", wrong=["Üç", "Beş"]),
+    dict(wrong_tags=["Y2", "Y1"]), dict(wrong=["120 TL", "80 TL"]),
+    dict(prompt="100 USD. Önce %20 zam. Yeni fiyata %20 indirim. Son fiyat kaç USD?"),
+])
+def test_plain_cannot_change_task(browser, update):
+    lesson = tutor.example().model_dump()
+    lesson["plain"].update(update)
+    assert browser.post(R + "/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 422
+
+
+@pytest.mark.parametrize("step", ["initial", "probe", "transfer"])
+def test_reject_unrelated_skill(browser, step):
+    lesson = tutor.example().model_dump()
+    lesson.update(plain=None, reading=None)
+    lesson[step].update(prompt="Türkiye’nin başkenti hangi şehirdir?", correct="Ankara",
+                        wrong=["Bursa", "İzmir"], explanation="Başkent Ankara’dır.")
+    assert browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 422
+
+
+def test_same_skill_different_context(browser):
+    lesson = tutor.example().model_dump()
+    lesson["transfer"]["prompt"] = lesson["transfer"]["prompt"].replace("çanta", "bilet")
+    assert browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 201
+
+
+def test_report_uses_published_option_and_counts_untagged(browser):
+    lesson = tutor.example().model_dump()
+    for step in ("initial", "plain"):
+        lesson[step]["wrong"][0] = "120 TL"
+    lesson["misconceptions"]["Y1"]["ad"] = "100 TL — İşlem sırası (öneri)"
+    lesson["probe"]["wrong_tags"] = None
+    room = browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).json()
+    path = R+"/rooms/"+room["code"]
+    a = browser.post(path+"/join").json()
+    for choice in ("120 TL", "80 TL", "20 TL"):
+        a = answer(browser, a, choice).json()
+    stats = browser.get(path, headers={"X-Owner": room["key"]}).json()
+    assert stats["selected_options"]["initial"]["Y1"] == "120 TL"
+    assert "100 TL" not in stats["wrong_choices"][0]["ad"]
+    assert stats["untagged_errors"] == {"probe": 1}
+
+
+def test_solo_expiry_migration_and_abandon(tmp_path, monkeypatch):
+    import sqlite3
+    from backend import learning
+    path = tmp_path / "old.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE practice (id TEXT PRIMARY KEY, room TEXT, state JSON NOT NULL)")
+        conn.execute("INSERT INTO practice VALUES ('old',NULL,'{}')")
+    clock = [1000]
+    monkeypatch.setenv("PAYDA_SOLO_TTL_SECONDS", "60")
+    monkeypatch.setattr(learning, "solo_clock", lambda: clock[0])
+    with TestClient(create_app(path), base_url="http://localhost") as c:
+        room = publish(c)
+        student = c.post(R+"/rooms/"+room["code"]+"/join").json()
+        idle = c.post(R+"/solo").json()
+        active = c.post(R+"/solo").json()
+        clock[0] += 40
+        active = answer(c, active, "100 TL").json()
+        clock[0] += 30
+        assert answer(c, idle, "100 TL").status_code == 404
+        assert answer(c, active, "96 TL").status_code == 200
+        assert answer(c, student, "100 TL").status_code == 200
+        assert c.delete(R+"/solo", headers={"X-Attempt": student["id"]}).status_code == 404
+        assert c.delete(R+"/solo", headers={"X-Attempt": active["id"]}).status_code == 204
+        with sqlite3.connect(path) as conn:
+            assert conn.execute("SELECT count(*) FROM practice WHERE room IS NULL").fetchone()[0] == 0

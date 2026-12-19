@@ -6,6 +6,8 @@ Start locally with:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import os
 import uuid
@@ -120,6 +122,7 @@ def create_app(
         ollama_ok = ollama.is_available()
         return {
             "status": "ok",
+            "service": "payda-mobile",
             "ollama_available": ollama_ok,
             "installed_models": manager.list_installed_models() if ollama_ok else [],
             "gpu_available": hw.gpu_available,
@@ -129,6 +132,10 @@ def create_app(
         }
 
     router = APIRouter(prefix="/api/v1")
+
+    @router.get("/capabilities")
+    def capabilities():
+        return {"service": "payda-mobile", "capabilities": ["projects", "sync-draft"]}
 
     def _reject_forbidden_terms(text: str, field_name: str) -> None:
         hits = find_forbidden_terms(text)
@@ -176,14 +183,16 @@ def create_app(
         """Import editable draft data atomically, without granting approval or copying AI output."""
         draft = payload.project_snapshot
         local_only = draft.id.startswith("local-")
+        project_id = f"proj-{uuid.uuid5(uuid.NAMESPACE_URL, draft.id).hex}" if local_only else draft.id
+        operation = payload.operation_id or ("legacy-create" if local_only else None)
+        fingerprint = hashlib.sha256(json.dumps(payload.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+        if operation:
+            replay = store.replay_draft(project_id, operation, fingerprint)
+            if replay:
+                return replay
         if local_only:
             if payload.base_rev != 0:
                 raise HTTPException(status_code=422, detail="Yerel çalışma sürümü sıfır olmalıdır.")
-            project_id = f"proj-{uuid.uuid5(uuid.NAMESPACE_URL, draft.id).hex}"
-            try:
-                return store.get_project(project_id)
-            except NotFoundError:
-                pass
             details = CreateProjectRequest.model_validate(draft.model_dump())
             project = ProjectModel(
                 id=project_id, subject=details.subject, grade_level=details.grade_level,
@@ -236,10 +245,12 @@ def create_app(
             "approved_at": None,
             "updated_at": utc_now_iso(),
         })
-        return store.save_project(updated, expected_rev=None if local_only else project.rev)
+        return store.save_draft(updated, None if local_only else project.rev, operation, fingerprint)
 
     @router.get("/projects/{project_id}", response_model=ProjectModel)
     def get_project(project_id: str) -> ProjectModel:
+        if project_id.startswith("local-"):
+            project_id = f"proj-{uuid.uuid5(uuid.NAMESPACE_URL, project_id).hex}"
         return store.get_project(project_id)
 
     @router.delete("/projects/{project_id}")

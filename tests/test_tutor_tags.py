@@ -21,12 +21,7 @@ def data():
 
 @pytest.fixture
 def simple(data):
-    data["plain"] = dict(
-        prompt="100 TL’nin %25’i kaç TL?",
-        correct="25 TL",
-        wrong=["20 TL", "50 TL"],
-        explanation="100 × 25 / 100 = 25 TL.",
-    )
+    data["plain"] = dict(data["initial"], prompt=tutor.example().plain.prompt)
     data["reading"] = "Soruyu kısa bölümler halinde oku."
     return data
 
@@ -305,3 +300,21 @@ def test_ready_lesson_without_reading_module_extension(monkeypatch):
     monkeypatch.delattr(tutor.readability, "reading_ease", raising=False)
     assert [tutor._reading_ease(q.prompt) for q in (lesson.initial, lesson.plain)] == expected
     tutor.check_lesson(lesson)
+
+
+@pytest.mark.parametrize("prefix", ["1. ", "1) ", "Soru 1: ", ""])
+def test_numbered_questions_preserve_quantities(prefix):
+    initial = tutor.example().initial
+    initial.prompt = prefix + "200 TL tutarındaki paranın %20 oranındaki kısmı kaç TL olur?"
+    tutor._clean_question(initial)
+    client = Mock()
+    client.generate_structured.return_value = (tutor._PlainPrompt(prompt="200 TL’nin %20’si kaç TL?"), None)
+    tutor._simplify(client, "test", initial)
+
+
+@pytest.mark.parametrize("prompt", ["1. sınıf kaç öğrenci?", "2. gün ne oldu?", "1.25 TL ne kadar?", "3.12.2023 hangi gün?"])
+def test_ordinals_and_decimals_are_not_numbering(prompt):
+    q = tutor.example().initial
+    q.prompt = prompt
+    tutor._clean_question(q)
+    assert q.prompt == prompt

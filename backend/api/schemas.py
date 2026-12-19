@@ -156,6 +156,7 @@ class AddTextSourceRequest(BaseModel):
 
 
 class SyncDraftRequest(BaseModel):
+    operation_id: str | None = Field(default=None, min_length=1, max_length=128)
     base_rev: int = Field(ge=0)
     project_snapshot: ProjectModel
 

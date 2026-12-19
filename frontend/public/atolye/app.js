@@ -109,7 +109,7 @@ async function request(url, options, fallback) {
         referrerPolicy: "same-origin",
         referrer: location.origin + "/",
       });
-      data = await response.json();
+      data = response.status === 204 ? null : await response.json();
     } catch {
       throw Error(fallback);
     }
@@ -353,7 +353,7 @@ function source(teacher, previous = {}) {
   const go = async (body) =>
     teacher
       ? preview(await api(body ? "draft" : "example", body), !!body, fields())
-      : practice(await api("solo", body ?? null));
+      : practice(await api("solo", body ?? null), true);
   $("example").onclick = () => run(() => go(), "Hazır örnek açılıyor…");
   page.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
@@ -433,7 +433,9 @@ function preview(lesson, ai, previous) {
   <button class="link" id="editSource">← Kaynağa dön</button>
   <form><label>Sınıf adı<input name="room" placeholder="Ör. 8-A" required maxlength="64"></label>
   ${input("skill", "Beceri", lesson.skill, 180)}
-  ${ai && lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
+  ${lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
+  <p class="helper">İlk soru, takip sorusu ve yeni uygulama aynı beceriyi ölçmeli. Özellikle sözel sorularda anlamı ve istenen bilgiyi hedefle karşılaştır.</p>
+  ${ai && lesson.skill === "Bir tutarın belirtilen yüzdesini hesaplama" ? '<p class="helper">Yüzde soruları kaynak tutarlarından hesaplandı. Yerel model okuma ve yanılgı önerilerini seçti.</p>' : ""}
   ${summary}
   ${questionKeys
     .map(
@@ -447,7 +449,7 @@ function preview(lesson, ai, previous) {
     .join("")}
   ${input("foundation", "Temel bilgi desteği", lesson.foundation)}${input("strategy", "Yöntem desteği", lesson.strategy)}
   ${lesson.reading != null || lesson.plain ? input("reading", "Okuma desteği", lesson.reading ?? "") : ""}
-  <label><input type="checkbox" name="approved" required> Soruları, yanıtları ve açıklamaları kontrol ettim.</label>
+  <label><input type="checkbox" name="approved" required> Soruları, yanıtları ve açıklamaları kontrol ettim. Her sorunun hedef beceriyle uyumunu doğruladım.</label>
   <p class="helper" id="approvalHint" role="status"></p>
   <button>Onayla ve sınıf kodu oluştur</button></form>`,
   );
@@ -502,8 +504,28 @@ function preview(lesson, ai, previous) {
   }
   const reading = form.elements.namedItem("reading");
   if (reading) reading.minLength = 4;
+  if (lesson.plain) {
+    for (const suffix of ["correct", "0", "1", "Tag0", "Tag1"]) {
+      const original = form.elements.namedItem("initial" + suffix);
+      const twin = form.elements.namedItem("plain" + suffix);
+      if (!twin) continue;
+      if (twin.tagName === "SELECT") twin.disabled = true;
+      else twin.readOnly = true;
+      const mirror = () => { twin.value = original.value; };
+      original.addEventListener("input", mirror);
+      original.addEventListener("change", mirror);
+      mirror();
+    }
+  }
   const approval = form.elements.namedItem("approved");
   form.oninput = ({ target }) => {
+    const changed = /^(initial|probe|transfer)([01])$/.exec(target.name);
+    if (changed && tags.length) {
+      const select = form.elements.namedItem(changed[1] + "Tag" + changed[2]);
+      select.value = "";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      $("approvalHint").textContent = "Şık değişti. Yanılgı etiketini yeniden seçin veya iki etiketi de kaldırın.";
+    }
     if (target.name?.startsWith("tagName")) {
       const i = Number(target.name.slice(7));
       for (const select of form.querySelectorAll("select"))
@@ -551,13 +573,32 @@ function preview(lesson, ai, previous) {
       if (selected?.length === 2 && selected.every(Boolean))
         edited[k].wrong_tags = selected;
     }
+    if (edited.plain) {
+      const { prompt, explanation } = edited.plain;
+      edited.plain = { ...edited.initial, prompt, explanation };
+    }
     run(async () => {
-      const r = await api("publish", {
+      const payload = {
         lesson: edited,
         name: f.get("room"),
         approved: f.has("approved"),
-      });
-      published(r, ai);
+      };
+      const reviewed = [];
+      for (;;) {
+        try {
+          const r = await api("publish", reviewed.length ? { ...payload, reviewed } : payload);
+          published(r, ai);
+          break;
+        } catch (error) {
+          const match = error.message.match(/ \[(initial|plain|probe|transfer)\]$/);
+          if (!match || reviewed.includes(match[1])) throw error;
+          const q = edited[match[1]];
+          if (!confirm([error.message.slice(0, match.index), q.prompt,
+            "Doğru yanıt " + q.correct, "Diğer seçenekler " + q.wrong.join(" / "),
+            q.explanation, "Bu soruyu ayrıca kontrol edip onaylıyor musun?"].join("\n\n"))) return;
+          reviewed.push(match[1]);
+        }
+      }
     }, "Sınıf kodu oluşturuluyor…");
   };
 }
@@ -576,25 +617,26 @@ function reportExtras(d) {
   // A new report omits empty steps. The legacy list repeats initial.
   if (byStep && typeof byStep === "object" && !Array.isArray(byStep)) {
     for (const [key, title] of Object.entries(reportSteps))
-      groups.push([title, Array.isArray(byStep[key]) ? byStep[key] : []]);
+      groups.push([title, Array.isArray(byStep[key]) ? byStep[key] : [], key]);
   } else if (Array.isArray(d.wrong_choices)) {
     groups.push(["İlk sorudaki etiketli yanlışlar", d.wrong_choices]);
   }
   if (!groups.length) return listened;
   return (
     listened +
-    `<p class="helper">Etiketli yanlışlar devam eden oturumları da kapsar. Etiketler öğretmene öneridir. Her katılım ayrı sayılır.</p>` +
+    `<p class="helper">Etiketli yanlışlar devam eden oturumları da kapsar. Destek sayıları yalnız tamamlanan oturumlardan gelir. Etiketler öğretmene öneridir. Her katılım ayrı sayılır.</p>` +
     groups
       .map(
-        ([title, choices]) => `<section class="wrongReport">
+        ([title, choices, step]) => `<section class="wrongReport">
     <h3>${title}</h3>
+    ${d.untagged_errors?.[step] ? `<p>Etiketsiz yanlış sayısı ${escapeText(d.untagged_errors[step])}</p>` : ""}
     ${
       choices.length
         ? `<ol>${[...choices]
             .sort((a, b) => b.count - a.count)
             .map(
               (item) =>
-                `<li><span>${escapeText(item.id)}</span><div>${escapeText(item.ad || item.id)}</div><b>${escapeText(item.count)}</b></li>`,
+                `<li><span>${escapeText(item.id)}</span><div>${escapeText([d.selected_options?.[step]?.[item.id], item.ad || item.id].filter(Boolean).join(" · "))}</div><b>${escapeText(item.count)}</b></li>`,
             )
             .join("")}</ol>`
         : "<p>Bu aşamada etiketli yanlış yok.</p>"
@@ -706,7 +748,7 @@ function stopReading() {
 }
 window.addEventListener("pagehide", stopReading);
 
-function practice(d) {
+function practice(d, solo = false) {
   const f = d.feedback;
   const feedback = f
     ? `<div class="notice"><h3>${f.correct ? "Doğru yanıt" : "Bir kez daha bakalım"}</h3>${escapeText(f.note)}${f.support ? `<div class="support ${f.route}"><small>YANITLARINA GÖRE ÖNERİ</small><b>${paths[f.route]}</b><br>${escapeText(f.support)}</div>` : ""}</div>`
@@ -745,6 +787,13 @@ function practice(d) {
     <form id="answerForm">${d.question.options.map((o, i) => `<label class="pick"><input required type="radio" name="option" value="${i}">${escapeText(o)}</label>`).join("")}
     <label>Yanıtından ne kadar eminsin?<select required name="confidence"><option value="">Seç</option><option value="sure">Eminim</option><option value="unsure">Kararsızım</option><option value="guess">Tahmin ettim</option></select></label><button>Yanıtla →</button></form>`,
   );
+  if (solo) {
+    $("back").textContent = "← Çalışmayı bırak ve sil";
+    $("back").onclick = () => run(async () => {
+      await api("solo", undefined, { "X-Attempt": d.id }, "DELETE");
+      home();
+    });
+  }
   if (canListen) {
     $("listen").onclick = () => {
       const utterance = new SpeechSynthesisUtterance(
@@ -791,6 +840,7 @@ function practice(d) {
             },
             { "X-Attempt": d.id },
           ),
+          solo,
         ),
       "Yanıt gönderiliyor…",
     );

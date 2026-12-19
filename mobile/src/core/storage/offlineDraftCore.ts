@@ -12,6 +12,7 @@ export function isLocalOnlyProjectId(projectId: string | null | undefined): bool
 }
 
 export interface KeyValueStorage {
+  getAllKeys(): Promise<readonly string[]>;
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
@@ -105,6 +106,7 @@ export class OfflineDraftStore {
 
   async saveDraft(project: Project, baseRev: number, pendingNote?: string): Promise<OfflineDraft> {
     const draft: OfflineDraft = {
+      operation_id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
       project_id: project.id,
       base_rev: baseRev,
       is_dirty: true,
@@ -116,6 +118,15 @@ export class OfflineDraftStore {
     await this.storage.setItem(`${DRAFT_PREFIX}${project.id}`, JSON.stringify(draft));
     await this.storage.setItem(ACTIVE_PROJECT_ID_KEY, project.id);
     return draft;
+  }
+
+  async listPending(): Promise<OfflineDraft[]> {
+    const keys = (await this.storage.getAllKeys()).filter(key => key.startsWith(DRAFT_PREFIX));
+    const drafts = await Promise.all(keys.map(key => this.getDraft(key.slice(DRAFT_PREFIX.length))));
+    return drafts.filter((draft, i): draft is OfflineDraft =>
+      !!draft?.is_dirty && draft.project_id === draft.project_snapshot.id &&
+      keys[i] === DRAFT_PREFIX + draft.project_id
+    ).sort((a, b) => b.saved_at.localeCompare(a.saved_at));
   }
 
   async getDraft(projectId: string): Promise<OfflineDraft | null> {
@@ -132,11 +143,24 @@ export class OfflineDraftStore {
     }
   }
 
+  async saveConflictCopy(project: Project): Promise<OfflineDraft> {
+    const id = 'local-copy-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    const copy: Project = {
+      ...project, id, rev: 0, status: 'DRAFT', current_revision: undefined,
+      approved_rev: undefined, approved_at: undefined,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      sources: project.sources.map(source => ({
+        ...source, project_id: id, kind: 'text', mime_type: 'text/plain',
+      })),
+    };
+    return this.saveDraft(copy, 0, 'Yerel metin kopyası');
+  }
+
   // Only an acknowledged full snapshot may clear a pending draft.
   async syncPending(
     project: Project,
     active: OfflineDraft | null,
-    send: (snapshot: Project, rev: number) => Promise<Project>
+    send: (snapshot: Project, rev: number, operationId?: string) => Promise<Project>
   ): Promise<Project> {
     if (active && (active.project_id !== project.id || active.project_snapshot.id !== project.id)) {
       throw new Error('Açık proje ile taslak eşleşmiyor. Projeyi yeniden açın.');
@@ -147,7 +171,7 @@ export class OfflineDraftStore {
     const check = reconcileDraftWithServer(draft, project);
     if (!check.canProceedToOnlineSync) throw new Error(check.message);
     const snapshot = draft.project_snapshot;
-    const synced = await send(snapshot, draft.base_rev);
+    const synced = await send(snapshot, draft.base_rev, draft.operation_id);
     if ((!isLocalOnlyProjectId(project.id) && synced.id !== project.id) ||
         synced.rev <= draft.base_rev ||
         synced.learning_goal !== snapshot.learning_goal ||
@@ -169,8 +193,8 @@ export class OfflineDraftStore {
     if (JSON.stringify(latest) !== JSON.stringify(stored)) {
       throw new Error('Eşitleme sırasında taslak değişti. Yeni değişiklikler korundu.');
     }
-    await this.setActiveProjectId(synced.id);
     await this.clearDraft(project.id);
+    if (await this.getActiveProjectId() === project.id) await this.setActiveProjectId(synced.id);
     return synced;
   }
 

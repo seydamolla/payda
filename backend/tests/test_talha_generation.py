@@ -25,6 +25,7 @@ def test_successive_price_target_and_wrong_keys(target, key):
     lesson = tutor.example()
     q = lesson.initial
     q.prompt = "100 TL önce %20 zamlanıyor, sonra %20 indirim uygulanıyor. " + target
+    lesson.plain = lesson.reading = None  # This case changes the requested quantity.
     q.correct = key + " TL"
     assert tutor._successive(q) == Decimal(key)
     tutor.check_lesson(lesson)
@@ -136,6 +137,7 @@ def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     client = Mock()
     client.generate_structured.side_effect = [(base, None), (plain, None), (supports, None)]
     monkeypatch.setenv("PAYDA_MODEL", "test")
+    client.list_model_names.return_value = ["test"]
     with_context = Mock()
     with_context.__enter__ = Mock(return_value=client)
     with_context.__exit__ = Mock(return_value=False)
@@ -200,3 +202,79 @@ def test_subject_limits_for_model_suggestions(domain, valid, invalid):
     data["probe"][0]["reason"] = invalid
     with pytest.raises(ValidationError):
         schema.model_validate(data)
+
+
+@pytest.mark.parametrize("content,confirmed", [
+    ("Gezegenlerin 3/8 oranı gözlendi.", True),
+    ("Güneş tutulması ve gezegenler.", True),
+    ("Tepsinin satılan kesri 3/8 olur.", False),
+])
+def test_each_block_requires_evidence_and_confirmation(content, confirmed):
+    req = request_for_generation()
+    req.source_blocks[0].text = content
+    req.source_blocks[0].teacher_confirmed = confirmed
+    result = generator_with_refs(["blk-1", "wrong"]).generate(req, model="test", run_concept_analysis=False)
+    assert not result.variants[0].items[0].source_refs
+    assert any("wrong" in issue.message and issue.severity == "blocking" for issue in result.findings)
+
+
+def test_shared_local_selection(monkeypatch):
+    from backend.ai.model_manager import ModelManager, ModelUnavailable, select_local_model
+    from backend import tutor
+    from unittest.mock import Mock
+
+    monkeypatch.delenv("PAYDA_MODEL", raising=False)
+    coder = "qwen2.5-coder:7b"
+    assistant = "qwen3:4b-instruct"
+    client = Mock()
+    for available, expected in [([coder], coder), ([coder, assistant], assistant)]:
+        client.list_model_names.return_value = available
+        assert tutor._local_model(client) == ModelManager(client).select_best_available_model() == expected
+    for unavailable in ([], ["nomic-embed-text:latest"], ["qwen3:cloud"]):
+        with pytest.raises(ModelUnavailable):
+            select_local_model(unavailable)
+    monkeypatch.setenv("PAYDA_MODEL", coder)
+    assert select_local_model([coder, assistant]) == coder
+    with pytest.raises(ModelUnavailable):
+        select_local_model([assistant])
+
+
+def test_price_data_uses_discount_amount_not_final_price():
+    source = "300 TL olan montta %20, 80 TL olan atkıda %25 ve 240 TL olan çantada %10 indirim."
+    draft, plain = tutor._direct_prices(source, "Bir tutarın yüzdesini hesaplar.")
+    assert [q.correct for q in (draft.initial, draft.probe, draft.transfer)] == ["60 TL", "20 TL", "24 TL"]
+    assert tutor._direct_prices(source, "İndirimli fiyatı hesapla") is None
+    assert tutor._direct_prices(source, "Ardışık yüzde değişimleri") is None
+    assert tutor._direct_prices(source, "Paragrafın ana düşüncesini bul") is None
+    assert tutor._reading_ease(plain.prompt) - tutor._reading_ease(draft.initial.prompt) >= 15
+
+
+def test_stage_repairs_do_not_repeat_a_valid_draft(monkeypatch):
+    base, plain, supports = _draft_inputs()
+    client = Mock()
+    client.list_model_names.return_value = ["test"]
+    client.generate_structured.side_effect = [(base, None), (tutor._PlainPrompt(prompt="Yanlış soru?"), None),
+                                               (plain, None), (supports, None)]
+    from contextlib import nullcontext
+    monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
+    lesson = tutor.generate("Yüzdeler", "Yüzde değişimini hesapla")
+    assert lesson.plain.prompt == plain.prompt
+    calls = client.generate_structured.call_args_list
+    assert len(calls) == 4
+    assert calls[1].kwargs["system"] != calls[2].kwargs["system"]
+
+
+def test_concept_inflections_and_no_answer_in_question():
+    client = Mock()
+    data = tutor._Concepts(items=[
+        dict(term="Buharlaşma", description="Sıvının ısınarak gaz hâline geçmesi", short_description="Su gaz olur"),
+        dict(term="Yoğuşma", description="Gazın sıvı hale gelmesi", short_description="Gaz sıvı olur"),
+        dict(term="Donma", description="Sıvının katı hale gelmesi", short_description="Su buz olur"),
+    ])
+    client.generate_structured.return_value = data, None
+    source = "Buharlaşma, yoğuşmadır ve donma"
+    draft, _ = tutor._concept_lesson(client, "test", source, "Hâl değişimleri", "")
+    assert draft.probe.correct == "Yoğuşma"
+    data.items[0].description = "Buharlaşma olayının adı"
+    with pytest.raises(ValueError, match="Tanım"):
+        tutor._concept_lesson(client, "test", source, "Hâl değişimleri", "")

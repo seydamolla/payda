@@ -1,14 +1,16 @@
 """Local workshop. One immutable, teacher-approved activity per room."""
 
+import os
 import secrets
+from time import time as solo_clock
 from collections import Counter
 from hashlib import sha256
 from typing import Literal
 
 
-from fastapi import APIRouter, HTTPException, Header
+from fastapi import APIRouter, HTTPException, Header, Response
 from pydantic import Field
-from sqlalchemy import Table, Column, String, JSON, select, insert, update, delete
+from sqlalchemy import Table, Column, String, JSON, Integer, select, insert, update, delete
 
 from .database import Base, now
 from .schemas import Input
@@ -29,6 +31,7 @@ attempts = Table(
     Column("id", String, primary_key=True),
     Column("room", String, index=True),
     Column("state", JSON, nullable=False),
+    Column("last_activity", Integer),
 )
 
 
@@ -41,6 +44,7 @@ class Publish(Input):
     name: str = Field(min_length=1, max_length=64)
     lesson: tutor.Lesson
     approved: bool = Field(strict=True)
+    reviewed: list[Literal["initial", "plain", "probe", "transfer"]] = Field(default_factory=list)
 
 
 class Reply(Input):
@@ -68,6 +72,8 @@ class ClassroomReport(Input):
     wrong_choices: list[WrongChoice] | None = None
     wrong_choices_by_step: dict[str, list[WrongChoice]] | None = None
     listened: int | None = None
+    selected_options: dict[str, dict[str, str]] | None = None
+    untagged_errors: dict[str, int] | None = None
 
 
 def digest(key):
@@ -94,6 +100,26 @@ def present(identifier, state, feedback=None):
             else "Pekiştirmek için yarın benzer bir soru çöz."
         )
     return result
+
+
+def expire_solo(conn):
+    ttl = max(1, int(os.getenv("PAYDA_SOLO_TTL_SECONDS", "86400")))
+    conn.execute(delete(attempts).where(
+        attempts.c.room.is_(None), attempts.c.last_activity <= int(solo_clock()) - ttl
+    ))
+
+
+def initialize_solo(engine):
+    with engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(practice)")}
+        if "last_activity" not in columns:
+            conn.exec_driver_sql("ALTER TABLE practice ADD COLUMN last_activity INTEGER")
+        # Give legacy sessions one full inactivity period after migration.
+        conn.execute(update(attempts).where(
+            attempts.c.room.is_(None), attempts.c.last_activity.is_(None)
+        ).values(last_activity=int(solo_clock())))
+        expire_solo(conn)
 
 
 def begin(conn, lesson, room=None):
@@ -126,7 +152,10 @@ def begin(conn, lesson, room=None):
         reading=getattr(lesson, "reading", None),
         route=None,
     )
-    conn.execute(insert(attempts).values(id=digest(identifier), room=room, state=state))
+    if room is None:
+        expire_solo(conn)
+    conn.execute(insert(attempts).values(id=digest(identifier), room=room, state=state,
+                                        last_activity=int(solo_clock()) if room is None else None))
     return present(identifier, state)
 
 
@@ -194,7 +223,11 @@ def routes(engine):
     def publish(body: Publish):
         if not body.approved:
             raise HTTPException(409, "Önce tüm soruları ve cevapları inceleyin.")
-        tutor.check_lesson(body.lesson)
+        labels = dict(initial="İlk soru", plain="Sade soru", probe="Takip sorusu", transfer="Yeni uygulama")
+        for step in tutor.check_lesson(body.lesson):
+            if step not in body.reviewed:
+                raise HTTPException(422, f"{labels[step]} hesapla doğrulanamadı. İşlemi ve seçenekleri kontrol edin. [{step}]")
+        tutor.check_alignment(body.lesson)
         tutor.screen([body.name])
         key = secrets.token_urlsafe(32)
         with engine.begin() as conn:
@@ -235,13 +268,25 @@ def routes(engine):
         with engine.begin() as conn:
             return begin(conn, lesson)
 
+    @api.delete("/solo", status_code=204)
+    def abandon(x_attempt: str = Header(max_length=100)) -> Response:
+        with engine.begin() as conn:
+            result = conn.execute(delete(attempts).where(
+                attempts.c.id == digest(x_attempt), attempts.c.room.is_(None)
+            ))
+            if not result.rowcount:
+                raise HTTPException(404, "Bireysel çalışma bulunamadı.")
+        return Response(status_code=204)
+
     @api.post("/answer")
     def answer(body: Reply, x_attempt: str = Header(max_length=100)):
         with engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
+            expire_solo(conn)
             where = attempts.c.id == digest(x_attempt)
             row = conn.execute(select(attempts).where(where)).first()
             if not row:
+                conn.commit()  # Commit expiry even though this response is a 404.
                 raise HTTPException(404, "Oturum bulunamadı.")
             state = row.state
             feedback = advance(state, body)
@@ -261,7 +306,9 @@ def routes(engine):
                 else:
                     conn.execute(delete(attempts).where(where))
             else:
-                conn.execute(update(attempts).where(where).values(state=state))
+                conn.execute(update(attempts).where(where).values(
+                    state=state, last_activity=None if row.room else int(solo_clock())
+                ))
             return present(x_attempt, state, feedback)
 
     @api.get("/rooms/{code}", response_model=ClassroomReport, response_model_exclude_none=True)
@@ -303,9 +350,25 @@ def routes(engine):
             or room.lesson.get("plain")
             or any(room.lesson[step].get("wrong_tags") for step in ("initial", "probe", "transfer"))
         ):
+            # Each tag is unique within its step. Resolve against the immutable
+            # published choices rather than storing answer text in completed attempts.
+            stats["selected_options"] = {
+                step: dict(zip(q.get("wrong_tags") or [], q["wrong"]))
+                for step in ("initial", "plain", "probe", "transfer")
+                if (q := room.lesson.get(step)) and q.get("wrong_tags")
+            }
+            stats["untagged_errors"] = dict(Counter(
+                step for state in states for step, correct in state["scores"].items()
+                if not correct and step not in state.get("tags", {})
+            ))
+
+            def label(tag):
+                ad = misconceptions.get(tag, {}).get("ad", tag)
+                return ad.rsplit(" — ", 1)[-1] if ad.endswith("(öneri)") else ad
+
             by_step = {
                 step: [
-                    {"id": tag, "ad": misconceptions.get(tag, {}).get("ad", tag), "count": count}
+                    {"id": tag, "ad": label(tag), "count": count}
                     for tag, count in sorted(counter.items(), key=lambda pair: (-pair[1], pair[0]))
                 ]
                 for step, counter in counts.items()

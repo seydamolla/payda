@@ -35,7 +35,7 @@ function generation(id) {
             ...item,
             id: "q2",
             prompt: "Su ısınınca ne olur?",
-            teacher_answer: "YALNIZ ÖĞRETMEN",
+            teacher_answer: "BUHARLAŞMA.",
             hints: ["Denizleri düşün."],
           },
         ],
@@ -45,7 +45,7 @@ function generation(id) {
       standard: [
         {
           item_id: "q1",
-          answer: "GİZLİ CEVAP",
+          answer: "BUHARLAŞMA!",
           explanation: "Isı buharlaşmaya yol açar.",
           total_points: 5,
           rubric: [
@@ -221,9 +221,14 @@ async function suite(engine, tag, profile) {
     await go("Standart");
     assert.equal(await p.locator(".mlMatch").count(), 1);
     await p.getByText("Öğretmen yanıtı", { exact: true }).click();
-    await p.getByText("GİZLİ CEVAP").waitFor();
+    await p.getByText("BUHARLAŞMA!").waitFor();
     await go("Soruyu düzenle");
-    await p.getByLabel("Soru metni").fill("Suyu ısıtan enerji kaynağı nedir?");
+    const secondChoice = p.getByLabel("Seçenek 2", { exact: true });
+    await secondChoice.fill("  BUHARLAŞMA. ");
+    await go("Kaydet");
+    await p.getByText(/Seçenekler birbirinden farklı/).waitFor();
+    await secondChoice.fill("Donma");
+    await p.getByLabel("Soru metni").fill("Su ısınınca hangi değişim gerçekleşir?");
     await go("Kaydet");
     await go("İlk çıktıyı gör");
     await p.getByText("Güneş hangi değişime yol açar?").waitFor();
@@ -235,7 +240,7 @@ async function suite(engine, tag, profile) {
     await go("Tahta modu");
     await p.getByRole("dialog", { name: "Ders tahtası" }).waitFor();
     assert(
-      !/GİZLİ CEVAP|YALNIZ ÖĞRETMEN/.test(
+      !/BUHARLAŞMA!|BUHARLAŞMA./.test(
         await p.locator("body").textContent(),
       ),
     );
@@ -250,7 +255,7 @@ async function suite(engine, tag, profile) {
     const boardLink = p.url();
     assert(new URL(boardLink).searchParams.get("materyal"));
     assert(
-      !/GİZLİ CEVAP|YALNIZ ÖĞRETMEN/.test(
+      !/BUHARLAŞMA!|BUHARLAŞMA./.test(
         await p.locator("body").textContent(),
       ),
     );

@@ -199,3 +199,30 @@ def test_web_generation_contract(tmp_path):
             ref = variant["items"][0]["source_refs"][0]
             assert ref["source_id"] == latest["sources"][0]["id"]
             assert ref["block_id"] == latest["sources"][0]["blocks"][0]["id"]
+
+
+def test_reject_goal_disguised_as_a_question():
+    from backend import generation
+    goal = "Metindeki neden sonuç ilişkisini açıklamak"
+    with pytest.raises(generation.GuidanceError, match="hedef"):
+        generation.check_question_goal(goal + "?", goal)
+    generation.check_question_goal("Deniz kitaplarını neden çantasına koydu?", goal)
+
+
+def test_causal_guidance_does_not_repeat_the_reason():
+    from backend import generation
+    item = dict(block=1, evidence="Ali üşüdüğü için eve gitti.",
+                guidance="Üşüdüğü için eve gitti.", standard="Ali neden eve gitti?",
+                answer="üşüdüğü için")
+    raw = {"pairs": [item]}
+    guided = generation.assemble(generation.guide_causal_questions(raw))["pairs"][0]
+    assert "üşü" not in guided["supported"].casefold()
+    assert guided["standard"] == item["standard"] and guided["answer"] == item["answer"]
+    item["standard"] = "Ali neden üşüdüğü için eve gitti?"
+    assert generation.guide_causal_questions(raw)["pairs"][0]["standard"] == "Ali neden eve gitti?"
+    item["answer"] = "Acıktığı için."
+    with pytest.raises(generation.GuidanceError, match="gerekçeyi"):
+        generation.guide_causal_questions(raw)
+    item["standard"] = "Ali nereye gitti?"
+    with pytest.raises(generation.GuidanceError, match="nedenini"):
+        generation.guide_causal_questions(raw)

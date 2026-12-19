@@ -1,8 +1,7 @@
-"""Replace generate() with the team's async model adapter when available."""
+"""Asynchronous local generation for web materials."""
 
 import re
 import json
-import os
 from uuid import uuid4
 
 import httpx
@@ -11,7 +10,8 @@ from pydantic import Field
 from .schemas import Input
 from . import planning
 
-MODEL = os.getenv("PAYDA_MODEL", "qwen3:4b-instruct")
+from .ai.model_manager import ModelUnavailable, select_local_model
+from .ai.ollama_client import DEFAULT_OLLAMA_URL
 
 
 class Pair(Input):
@@ -95,13 +95,42 @@ def ground_timeline(task, raw):
     return draft.model_dump()
 
 
+def guide_causal_questions(raw):
+    # A model-generated hint can repeat the entire cause, even with a different answer key.
+    draft = GuidedDraft.model_validate(raw)
+    for item in draft.pairs:
+        if not re.search(r"\b(neden|niçin|niye|hangi (?:amaçla|sebeple|nedenle)|ne için)\b", item.standard, re.I):
+            raise GuidanceError("Kaynakta geçen eylemi yaz ve nedenini sor. Hedefi kopyalama.")
+        reason = " ".join(item.answer.strip(' .!…"“”').casefold().split())
+        evidence = " ".join(item.evidence.casefold().split())
+        if not reason or not re.search(r"(?<!\w)" + re.escape(reason) + r"(?!\w)", evidence):
+            raise GuidanceError("answer alanına yalnızca gerekçeyi evidence içinden aynen kopyala.")
+        # A verbatim purpose clause can be omitted without cutting the action.
+        if reason.endswith(" için") and re.search(r"\b(?:neden|niçin|niye)\b", item.standard, re.I):
+            clause = r"(?<!\w)" + re.escape(reason) + r"(?!\w)"
+            shorter = " ".join(re.sub(clause, "", item.standard, flags=re.I).split())
+            if len(shorter.split()) >= 3:
+                item.standard = shorter
+        if reason in " ".join(item.standard.casefold().split()):
+            raise GuidanceError("Gerekçeyi sorunun içinde verme. Yalnızca eylemin nedenini sor.")
+        item.guidance = "Önce olayı bul. Ardından metinde bu olayın gerekçesini ara"
+    return draft.model_dump()
+
+
+def check_question_goal(question, goal):
+    def words(text):
+        return re.findall(r"\w+", planning.folded(text))
+
+    if goal and words(question) == words(goal):
+        raise GuidanceError("Öğrenme hedefini tekrarlama. Kaynaktaki olayı kullanarak öğrenciye somut bir soru sor.")
+
+
 async def generate(task, feedback):
     """Return untrusted model data. Never write to the database here."""
     schema = GuidedDraft.model_json_schema()
     count = task["question_count"]
     schema["properties"]["pairs"].update(minItems=count, maxItems=count)
     payload = {
-        "model": MODEL,
         "stream": False,
         "format": schema,
         "system": (
@@ -118,6 +147,7 @@ async def generate(task, feedback):
         ),
         "options": {
             "temperature": 0.2,
+            "seed": 42 if not feedback else 73,
             "num_ctx": 8192,
             "num_predict": min(4096, 400 * count),
         },
@@ -125,13 +155,22 @@ async def generate(task, feedback):
     payload["system"] += (
         " standard alanı mutlaka tek bir soru işareti ile bitsin. guidance tek kısa emir cümlesi olsun."
     )
+    goal = task["pedagogical_plan"]["learning_goal"]
+    payload["system"] += " Hedefi soru olarak kopyalama. Kaynaktaki kişi veya kavramı soruda açıkça kullan."
+    causal = task["output_language"] == "tr" and re.search(
+        r"\b(?:neden|sebep)[ -]+sonuç", goal, re.I
+    )
+    if causal:
+        payload["system"] += (
+            " Kaynakta yapılan eylemin gerekçesini sor. Özne + eylemin nesnesi + neden + fiil biçimini kullan. "
+            "Örnek biçim: Ece neden şemsiye aldı? Örneği kopyalama. "
+            "answer alanına gerekçeyi evidence içinden harfi harfine kopyala. "
+            "Örneğin 'Ece ıslanmamak için şemsiye aldı.' ifadesinin gerekçesi 'ıslanmamak için'. "
+        )
+    fields = schema["$defs"]["Scaffold"]["properties"]
+    fields["standard"]["pattern"] = r'^[^?؟"\\]+[?؟]$'
+    fields["guidance"]["pattern"] = r'^[^0-9?؟"\\]+$'
     if planning.chronological(task["pedagogical_plan"]):
-        schema["$defs"]["Scaffold"]["properties"]["guidance"]["pattern"] = (
-            r'^[^0-9?؟"\\]+$'
-        )
-        schema["$defs"]["Scaffold"]["properties"]["standard"]["pattern"] = (
-            r'^[^?؟"\\]+[?؟]$'
-        )
         payload["system"] += (
             " Bu bir kronoloji görevi. standard alanında yalnız iki olayın adını ters sırada, noktalı virgülle ayırarak ver. Hangisinin önce gerçekleştiğini sor. Olayları birbirine zaman bağlacıyla bağlama. guidance alanında tarih kullanma. answer iki olayın tarihini ve adını sırayla içermeli."
         )
@@ -152,10 +191,13 @@ async def generate(task, feedback):
         payload["system"] += (
             " previous_prompt ile aynı beceriyi ölçen farklı bir soru üret."
         )
-    async with httpx.AsyncClient(trust_env=False, timeout=100) as client:
-        response = await client.post(
-            "http://127.0.0.1:11434/api/generate", json=payload
-        )
+    async with httpx.AsyncClient(trust_env=False, timeout=100, base_url=DEFAULT_OLLAMA_URL) as client:
+        tags = await client.get("/api/tags", timeout=5)
+        tags.raise_for_status()
+        payload["model"] = select_local_model([
+            m["name"] for m in tags.json().get("models", []) if isinstance(m, dict) and m.get("name")
+        ])
+        response = await client.post("/api/generate", json=payload)
         response.raise_for_status()
         result = response.json()
     if result.get("done_reason") == "length":
@@ -165,11 +207,17 @@ async def generate(task, feedback):
         fixed = task["fixed_pair"]
         if not isinstance(raw, dict) or set(raw) != {"prompt"}:
             raise ValueError("Geçersiz soru")
+        check_question_goal(raw["prompt"], goal)
         pair = {k: fixed[k] for k in ("block", "answer", "evidence")}
         pair.update(standard=fixed["peer_prompt"], supported=fixed["peer_prompt"])
         pair[task["variant_kind"]] = raw["prompt"]
         return {"pairs": [pair]}
-    return assemble(ground_timeline(task, raw))
+    if causal and not planning.chronological(task["pedagogical_plan"]):
+        raw = guide_causal_questions(raw)
+    result = assemble(ground_timeline(task, raw))
+    for pair in result["pairs"]:
+        check_question_goal(pair["standard"], goal)
+    return result
 
 
 def prompt_error(field, answer):

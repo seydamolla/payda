@@ -10,7 +10,7 @@ Python 3.12 ve Node.js ile depo kökünde çalıştırın.
 .\start.ps1
 ```
 
-Web adresi http://127.0.0.1:8231/ ve [API belgesi](http://127.0.0.1:8231/docs). İlk kurulum paketleri indirir. AI için Ollama üzerinde qwen3:4b-instruct gerekir. Fotoğraf ve taranmış PDF için Tesseract ve tur.traineddata gerekir. Metin girişi ve metin katmanlı PDF bunlardan bağımsızdır.
+Web adresi http://127.0.0.1:8231/ ve [API belgesi](http://127.0.0.1:8231/docs). İlk kurulum paketleri indirir. AI için Ollama üzerinde yerel bir metin modeli gerekir. Web, atölye ve mobil servis kurulu modeller arasından öncelikle `qwen3:4b-instruct` modelini seçer. Başka bir kurulu modeli seçmek için `PAYDA_MODEL` ayarını kullanın. Model durumu üretim başlarken kontrol edilir. Hazır atölye örneği model gerektirmez. Fotoğraf ve taranmış PDF için Tesseract ve tur.traineddata gerekir. Metin girişi ve metin katmanlı PDF bunlardan bağımsızdır.
 
 ## Öğrenme atölyesi
 
@@ -55,3 +55,8 @@ Push-Location mobile
 .\node_modules\.bin\tsc.cmd --noEmit
 Pop-Location
 ```
+
+
+### Bireysel çalışma süresi
+
+Bireysel yanıtlar çalışma tamamlanınca veya “Çalışmayı bırak ve sil” seçilince silinir. Yarım kalan bireysel oturumlar son işlemden 24 saat sonra zaman aşımına uğrar. Süreyi sunucuda `PAYDA_SOLO_TTL_SECONDS` ile saniye cinsinden ayarlayabilirsiniz. Temizlik sunucu başlangıcında, yeni bireysel çalışmada, yanıt alındığında ve dakikada bir yapılır. Zaman damgası olmayan eski oturumlarda süre ilk geçişte başlar. Sınıf oturumları bu süreden etkilenmez.

@@ -1,5 +1,5 @@
 import { defaultLesson, lessonError, type Lesson } from "./lesson";
-import type { Generation, Variant, Item } from "./generation";
+import { choiceError, type Generation, type Variant, type Item } from "./generation";
 import type { Page } from "./types";
 
 export type Source = { title: string; pages: Page[] };
@@ -96,6 +96,12 @@ export function createMaterial(source: Source): Material {
 export function approvalProblem(m: Material) {
   const issue = lessonError(m.lesson);
   if (issue) return issue;
+  for (const variant of m.content.variants) {
+    for (const item of variant.items) {
+      const error = choiceError(item);
+      if (error) return error;
+    }
+  }
   if (
     m.content.findings.some(
       (f) => f.severity === "blocking" && f.status === "OPEN",
@@ -162,7 +168,7 @@ export async function getMaterial(id: string): Promise<Material | undefined> {
 
 export async function checkApproval(m: Material) {
   const stored = await getMaterial(m.id);
-  return !!stored?.approvedAt && stored.revision === m.revision;
+  return !!stored?.approvedAt && stored.revision === m.revision && !approvalProblem(stored);
 }
 
 export type Action = "edit" | "approve" | "withdraw" | "delete";

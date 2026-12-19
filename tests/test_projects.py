@@ -32,6 +32,8 @@ def create(c, subject="Müzik"):
 
 def test_crud(client):
     assert client.get("/api/v1/health").json()["database"] == "ok"
+    caps = client.get("/api/v1/capabilities").json()
+    assert caps["service"] == "payda-web" and "sync-draft" not in caps["capabilities"]
     for name in ["Seramik", "Tarih", "İngilizce"]:
         path = create(client, name)
     assert len(client.get(URL).json()) == 3

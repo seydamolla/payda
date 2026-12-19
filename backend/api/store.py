@@ -59,6 +59,13 @@ class PaydaStore:
                     answer_keys_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS draft_receipts (
+                    project_id TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    fingerprint TEXT NOT NULL,
+                    rev INTEGER NOT NULL,
+                    PRIMARY KEY(project_id, operation)
+                );
                 CREATE TABLE IF NOT EXISTS jobs (
                     id TEXT PRIMARY KEY,
                     project_id TEXT NOT NULL,
@@ -75,6 +82,45 @@ class PaydaStore:
                 """
             )
             self._conn.commit()
+
+    def replay_draft(self, pid: str, operation: str, fingerprint: str) -> ProjectModel | None:
+        with self._lock:
+            receipt = self._conn.execute(
+                "SELECT fingerprint, rev FROM draft_receipts WHERE project_id=? AND operation=?",
+                (pid, operation),
+            ).fetchone()
+            if not receipt:
+                return None
+            current = self.get_project(pid)
+            if receipt["fingerprint"] != fingerprint or receipt["rev"] != current.rev:
+                raise RevisionConflictError(current.rev, receipt["rev"] - 1)
+            return current
+
+    def save_draft(self, project: ProjectModel, base_rev: int | None,
+                   operation: str | None, fingerprint: str) -> ProjectModel:
+        # Commit the receipt and the snapshot in one transaction, also across concurrent retries.
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            if operation:
+                previous = self.replay_draft(project.id, operation, fingerprint)
+                if previous:
+                    return previous
+            if base_rev is None:
+                written = self._conn.execute(
+                    "INSERT OR IGNORE INTO projects VALUES (?, ?, ?, '{}', ?)",
+                    (project.id, project.rev, project.model_dump_json(), project.updated_at),
+                )
+            else:
+                written = self._conn.execute(
+                    "UPDATE projects SET rev=?, payload_json=?, updated_at=? WHERE id=? AND rev=?",
+                    (project.rev, project.model_dump_json(), project.updated_at, project.id, base_rev),
+                )
+            if not written.rowcount:
+                raise RevisionConflictError(self.get_project(project.id).rev, base_rev or 0)
+            if operation:
+                self._conn.execute("INSERT INTO draft_receipts VALUES (?, ?, ?, ?)",
+                                   (project.id, operation, fingerprint, project.rev))
+            return project
 
     def save_project(
         self,
@@ -157,6 +203,7 @@ class PaydaStore:
     def delete_project(self, project_id: str) -> bool:
         with self._lock:
             cur = self._conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+            self._conn.execute("DELETE FROM draft_receipts WHERE project_id = ?", (project_id,))
             self._conn.execute("DELETE FROM jobs WHERE project_id = ?", (project_id,))
             self._conn.execute("DELETE FROM exports WHERE project_id = ?", (project_id,))
             self._conn.commit()

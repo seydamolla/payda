@@ -26,7 +26,7 @@ export function ScreenContainer({
     lastError,
     clearError,
     syncLatestFromServer,
-    loadProjectById,
+    loadProjectById, comparison, compareDraft, saveDraftCopy,
   } = useProjectWorkflow();
 
   return (
@@ -78,9 +78,26 @@ export function ScreenContainer({
         <ErrorBanner
           error={lastError}
           onDismiss={clearError}
-          onResolveConflict={project ? () => void loadProjectById(project.id) : undefined}
+          onResolveConflict={project ? () => void (offlineDraft ? compareDraft() : loadProjectById(project.id)) : undefined}
         />
 
+        {project && offlineDraft?.project_id === project.id ? (
+          <View>
+            <Button title="Taslağı sunucuyla karşılaştır" onPress={() => void compareDraft()} />
+            {comparison ? (
+              <View>
+                {[project, comparison].map((p, index) => (
+                  <View key={index}>
+                    <Text>{index ? 'Sunucu' : 'Yerel'} · rev {p.rev} · {p.learning_goal}</Text>
+                    {p.sources.map(s => <Text key={s.id}>{s.blocks.map(b => b.text).join('\n')}</Text>)}
+                  </View>
+                ))}
+                <Text>Kaynak metinleri kopyalanır. Eski taslak ve sunucu sürümü korunur.</Text>
+                <Button title="Ayrı metin kopyası oluştur" onPress={() => void saveDraftCopy()} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {children}
       </ScrollView>
     </SafeAreaView>

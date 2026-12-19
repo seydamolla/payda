@@ -51,15 +51,28 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
     async def lifespan(app):
         target.parent.mkdir(parents=True, exist_ok=True)
         db.Base.metadata.create_all(engine)
+        learning.initialize_solo(engine)
         app.state.worker = jobs.Worker(engine, generator, checker)
         app.state.worker.recover()
+        async def cleanup():
+            while True:
+                await asyncio.sleep(60)
+                try:
+                    with engine.begin() as conn:
+                        learning.expire_solo(conn)
+                except OperationalError:
+                    # Retry on the next tick when another writer holds the database.
+                    continue
+
+        cleanup_task = asyncio.create_task(cleanup())
         task = asyncio.create_task(app.state.worker.run())
         app.state.worker_task = task
         try:
             yield
         finally:
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            cleanup_task.cancel()
+            await asyncio.gather(task, cleanup_task, return_exceptions=True)
             engine.dispose()
 
     app = FastAPI(
@@ -102,6 +115,10 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
     }
     api = APIRouter(prefix="/api/v1", responses=errors)
 
+    @api.get("/capabilities")
+    def capabilities():
+        return {"service": "payda-web", "capabilities": ["materials", "workshop"]}
+
     @api.get("/health")
     def health() -> dict[str, str]:
         with engine.connect() as conn:
@@ -109,7 +126,9 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
         return {
             "status": "ok",
             "database": "ok",
+            "service": "payda-web",
             "ai": "local_adapter",
+            "model_status": "checked_on_generation",
             "worker": "stopped" if app.state.worker_task.done() else "running",
         }
 

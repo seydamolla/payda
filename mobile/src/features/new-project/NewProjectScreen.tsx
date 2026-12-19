@@ -31,7 +31,7 @@ const LANGUAGES: { code: OutputLanguage; label: string }[] = [
 export function NewProjectScreen({ navigation }: Props) {
   const {
     project,
-    recentProjects,
+    recentProjects, pendingProjects, offlineDraft,
     recentSubjects,
     isLoading,
     refreshProjectsList,
@@ -55,7 +55,7 @@ export function NewProjectScreen({ navigation }: Props) {
 
   useEffect(() => {
     void refreshProjectsList();
-  }, [refreshProjectsList]);
+  }, [refreshProjectsList, offlineDraft]);
 
   const handleNavigateStep = (step: WorkshopStepKey) => {
     navigation.navigate(step);
@@ -248,10 +248,10 @@ export function NewProjectScreen({ navigation }: Props) {
         ) : null}
       </View>
 
-      {recentProjects.length > 0 ? (
+      {pendingProjects.length + recentProjects.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Sunucudaki Son Çalışmalar</Text>
-          {recentProjects.slice(0, 5).map((item) => (
+          <Text style={styles.sectionTitle}>Bekleyen ve son çalışmalar</Text>
+          {[...pendingProjects, ...recentProjects.filter(p => !pendingProjects.some(d => d.id === p.id)).slice(0, 5)].map((item) => (
             <TouchableOpacity
               key={item.id}
               style={styles.projectRow}
@@ -263,10 +263,10 @@ export function NewProjectScreen({ navigation }: Props) {
             >
               <View>
                 <Text style={styles.projectTitle}>
-                  {item.subject} • {item.grade_level}. Sınıf
+                  {pendingProjects.includes(item) ? "Yerel taslak · " : ""}{item.subject} • {item.grade_level}. Sınıf
                 </Text>
                 <Text style={styles.projectMeta}>
-                  {item.question_count} soru • {item.estimated_minutes} dk • rev {item.rev}
+                  {item.learning_goal || item.updated_at} · {item.question_count} soru • {item.estimated_minutes} dk • rev {item.rev}
                 </Text>
               </View>
               <Text style={styles.openLink}>Aç</Text>

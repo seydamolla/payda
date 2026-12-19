@@ -31,16 +31,22 @@ from .schemas import (
 )
 
 
-def _has_source_evidence(item: LLMItemDraft, blocks: dict[str, SourceBlockInput]) -> bool:
-    """Reject unsupported citations; overlap is a necessary check, not proof."""
-    if not item.source_block_ids or any(bid not in blocks for bid in item.source_block_ids):
-        return False
-    text = " ".join(blocks[bid].text for bid in set(item.source_block_ids))
+def _unsupported_blocks(item: LLMItemDraft, blocks: dict[str, SourceBlockInput]) -> list[str]:
+    """Require evidence independently. Lexical overlap is a filter, not proof of meaning."""
     evidence = re.sub(r"^Soru\s+\d+:", "", item.prompt, flags=re.I) + " " + item.teacher_answer
-    if _overlap(_content_words(evidence), _content_words(text)):
-        return True
-    numbers = r"\b\d+(?:[.,/]\d+)?\b"
-    return bool(set(re.findall(numbers, evidence)) & set(re.findall(numbers, text)))
+    numbers = re.compile(r"\b\d+(?:[.,/]\d+)?\b")
+    words = _content_words(evidence)
+    values = set(numbers.findall(evidence))
+    unsupported = []
+    for bid in dict.fromkeys(item.source_block_ids):
+        block = blocks.get(bid)
+        if block and block.included and block.teacher_confirmed:
+            common = _overlap(words, _content_words(block.text))
+            shared_values = values.intersection(numbers.findall(block.text))
+            if common >= 2 or (common and shared_values) or len(shared_values) >= 2:
+                continue
+        unsupported.append(bid)
+    return unsupported
 
 
 class ContentGenerator:
@@ -133,8 +139,8 @@ class ContentGenerator:
                     f"Soru {idx} geçersiz source_block_ids içeriyor: {', '.join(bad_refs)}"
                 )
 
-            elif not _has_source_evidence(item, block_map):
-                issues.append(f"Soru {idx}: source_block_ids ile içerik bağı bulunamadı.")
+            elif unsupported := _unsupported_blocks(item, block_map):
+                issues.append(f"Soru {idx}: source_block_ids için onay veya içerik bağı eksik: {', '.join(unsupported)}.")
 
         if supports.second_language and not (draft.second_language_note or "").strip():
             issues.append("İkinci dil desteği açık olmasına rağmen second_language_note boş.")
@@ -147,7 +153,7 @@ class ContentGenerator:
         block_map: dict[str, SourceBlockInput],
     ) -> list[SourceRef]:
         # A partially invalid citation must not become a verified reference by filtering.
-        if not _has_source_evidence(item_draft, block_map):
+        if not item_draft.source_block_ids or _unsupported_blocks(item_draft, block_map):
             return []
         refs: list[SourceRef] = []
         seen: set[str] = set()

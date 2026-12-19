@@ -107,12 +107,12 @@ export function createPaydaApi(client: PaydaApiClient = defaultApiClient) {
       });
     },
 
-    syncDraft(project: Project, baseRev: number): Promise<Project> {
+    syncDraft(project: Project, baseRev: number, operationId?: string): Promise<Project> {
       return client.request<Project>({
         method: 'POST',
         path: '/projects/sync-draft',
         baseRev,
-        body: { project_snapshot: project },
+        body: { project_snapshot: project, operation_id: operationId },
       });
     },
 

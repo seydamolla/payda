@@ -581,6 +581,7 @@ def _reading_ease(text):
 
 
 def check_lesson(lesson):
+    review = []
     values = [lesson.skill, lesson.foundation, lesson.strategy]
     questions = [lesson.initial, lesson.probe, lesson.transfer]
     if lesson.plain:
@@ -639,9 +640,11 @@ def check_lesson(lesson):
             raise HTTPException(
                 422, "Destek metni başka bir yanıtı açıklıyor. Metni düzeltin."
             )
-    for question in questions:
+    for step, question in zip(("initial", "probe", "transfer", "plain"), questions):
         _percentage(question)
         _successive(question)
+        if len({_answer_identity(o) for o in (question.correct, *question.wrong)}) != 3:
+            raise HTTPException(422, "Aynı değeri gösteren seçenekleri değiştirin.")
         # Compare the key with a standalone worked currency equation.
         # Narrative explanations can also contain intermediate amounts.
         key_amount = _parse_tl_option(question.correct, require_currency=True)
@@ -655,8 +658,11 @@ def check_lesson(lesson):
         issues.extend(arithmetic_issues("", question.explanation, "explanation"))
         if any(issue.severity == "BLOCKED" for issue in issues):
             raise HTTPException(422, "Cevap anahtarı veya çözümde işlem hatası var. Yeniden deneyin.")
+        if any(issue.severity == "REVIEW" for issue in issues):
+            review.append(step)
         if re.search(r"(?:doğru )?(?:cevap|yanıt)\s*[:=]", question.prompt, re.I):
             raise HTTPException(422, "Soru metninden yanıtı kaldırın.")
     if lesson.plain:
         if _reading_ease(lesson.plain.prompt) - _reading_ease(lesson.initial.prompt) < MIN_READING_GAIN:
             raise HTTPException(422, "Sade soru yeterince sade değil.")
+    return review

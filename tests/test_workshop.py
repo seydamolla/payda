@@ -313,7 +313,8 @@ def test_publish_compares_currency_key_with_worked_equation(browser, correct, st
         "wrong": ["300 TL", "310,50 TL" if correct == "348 TL" else "348 TL"],
         "explanation": "300 × 1,15 × 0,90 = 310,50 TL.",
     }
-    response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson})
+    # The multi-factor worked equation is flagged for teacher review even when the key is computable.
+    response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson, "reviewed": ["initial"]})
     assert response.status_code == status
     if status == 422:
         assert "uyuşmuyor" in response.json()["detail"]
@@ -641,3 +642,24 @@ def test_all_routes_share_one_report(browser):
     assert stats["routes"] == {"reading": 1, "strategy": 1, "foundation": 1, "direct": 1}
     assert sum(stats["routes"].values()) == stats["completed"] == 4
     assert stats["transfer"] == 3
+
+
+@pytest.mark.parametrize("prefix,ending", [("", "Son fiyat kaç TL?"), ("Bir mağazada ", "Son fiyat kaç TL?"), ("", "Ne kadar ödenir?")])
+def test_reworded_prices(browser, prefix, ending):
+    data = tutor.example().model_dump()
+    data.update(plain=None, reading=None)
+    q = data["initial"]
+    q["prompt"] = prefix + q["prompt"].replace("Son fiyat kaç TL?", ending)
+    for correct, wrong, status in [("95 TL", "100 TL", 422), ("96 TL", "96,00 TL", 422), ("96 TL", "100 TL", 201)]:
+        q["correct"], q["wrong"][0] = correct, wrong
+        assert browser.post(R+"/publish", json=dict(name="A", lesson=data, approved=True)).status_code == status
+
+
+def test_review_unparsed_price(browser):
+    lesson = tutor.example().model_dump()
+    lesson.update(plain=None, reading=None)
+    lesson["initial"]["prompt"] = "Etiket fiyatı bugün 100 TL. %20 zam ve %20 indirim ile ne öderim?"
+    payload = dict(name="A", lesson=lesson, approved=True)
+    assert browser.post(R+"/publish", json=payload).status_code == 422
+    payload["reviewed"] = ["initial"]
+    assert browser.post(R+"/publish", json=payload).status_code == 201

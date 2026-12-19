@@ -41,6 +41,7 @@ class Publish(Input):
     name: str = Field(min_length=1, max_length=64)
     lesson: tutor.Lesson
     approved: bool = Field(strict=True)
+    reviewed: list[Literal["initial", "plain", "probe", "transfer"]] = Field(default_factory=list)
 
 
 class Reply(Input):
@@ -194,7 +195,10 @@ def routes(engine):
     def publish(body: Publish):
         if not body.approved:
             raise HTTPException(409, "Önce tüm soruları ve cevapları inceleyin.")
-        tutor.check_lesson(body.lesson)
+        labels = dict(initial="İlk soru", plain="Sade soru", probe="Takip sorusu", transfer="Yeni uygulama")
+        for step in tutor.check_lesson(body.lesson):
+            if step not in body.reviewed:
+                raise HTTPException(422, f"{labels[step]} hesapla doğrulanamadı. İşlemi ve seçenekleri kontrol edin. [{step}]")
         tutor.screen([body.name])
         key = secrets.token_urlsafe(32)
         with engine.begin() as conn:

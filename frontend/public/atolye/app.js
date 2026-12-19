@@ -552,12 +552,27 @@ function preview(lesson, ai, previous) {
         edited[k].wrong_tags = selected;
     }
     run(async () => {
-      const r = await api("publish", {
+      const payload = {
         lesson: edited,
         name: f.get("room"),
         approved: f.has("approved"),
-      });
-      published(r, ai);
+      };
+      const reviewed = [];
+      for (;;) {
+        try {
+          const r = await api("publish", reviewed.length ? { ...payload, reviewed } : payload);
+          published(r, ai);
+          break;
+        } catch (error) {
+          const match = error.message.match(/ \[(initial|plain|probe|transfer)\]$/);
+          if (!match || reviewed.includes(match[1])) throw error;
+          const q = edited[match[1]];
+          if (!confirm([error.message.slice(0, match.index), q.prompt,
+            "Doğru yanıt " + q.correct, "Diğer seçenekler " + q.wrong.join(" / "),
+            q.explanation, "Bu soruyu ayrıca kontrol edip onaylıyor musun?"].join("\n\n"))) return;
+          reviewed.push(match[1]);
+        }
+      }
     }, "Sınıf kodu oluşturuluyor…");
   };
 }

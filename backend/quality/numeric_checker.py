@@ -82,7 +82,8 @@ _DISCOUNT_PRICE = re.compile(r"\bindirim(?:li|\s+sonrası)\s+fiyat[ıi]?" + _QUE
 # The full sentence must match: identifying the rates alone cannot establish
 # either their calculation bases or the question's requested quantity.
 _SUCCESSIVE_PREFIX = re.compile(
-    rf"^(?:(?:bir\s+)?(?:ürünün\s+)?(?:başlangıç\s+|ilk\s+)?fiyatı\s+)?"
+    rf"^(?:(?:bir\s+)?(?:mağaza|market|dükkan|fırın|kırtasiye|dükkân|pazar)(?:da|de)\s+)?"
+    rf"(?:(?:bir\s+)?(?:ürünün\s+)?(?:başlangıç\s+|ilk\s+)?fiyatı\s+)?"
     rf"(?P<amount>\d{{1,3}}(?:\.\d{{3}})+(?:,\d{{1,50}})?|\d{{1,50}}(?:[.,]\d{{1,50}})?)"
     r"\s*(?:tl|₺)(?:['’](?:lik|lık|ye|ya|nin|nın))?"
     r"(?:\s+(?:olan\s+)?bir\s+[^\W\d_]+|\s+ürün(?:e|ün)?|\s+için)?"
@@ -94,7 +95,7 @@ _SUCCESSIVE_TARGET = re.compile(
     r"(?P<discount>indirim(?:\s+(?:tutar[ıi]|miktar[ıi]))?)|"
     r"(?P<decrease>(?:ilk\s+fiyata\s+göre\s+)?(?:net|toplam)\s+(?:azalma|düşüş)(?:\s+miktar[ıi])?))"
     r"\s+(?:kaç(?:tır)?(?:\s+tl)?|ne\s+kadar(?:dır)?|nedir)(?:\s+(?:olur|eder|olmuştur))?\s*[?.]?$"
-    r"|(?<!\w)(?P<payment>kaç\s+tl\s+ödenir)\s*[?.]?$"
+    r"|(?<!\w)(?P<payment>(?:kaç\s+tl|ne\s+kadar)\s+ödenir)\s*[?.]?$"
     r"|(?<!\w)(?P<decreased>(?:fiyat\s+)?(?:net\s+)?kaç\s+tl\s+(?:azalmıştır|azalır|düşmüştür|düşer))\s*[?.]?$",
     re.IGNORECASE,
 )

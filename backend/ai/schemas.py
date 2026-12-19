@@ -187,8 +187,8 @@ class LLMItemDraft(BaseModel):
     step_guides: list[str] = Field(default_factory=list)
     glossary_terms: list[GlossaryTerm] = Field(default_factory=list)
     source_block_ids: list[str] = Field(default_factory=list)
-    teacher_answer: str = Field(min_length=1, max_length=1200)
     explanation: str = Field(min_length=1, max_length=1500)
+    teacher_answer: str = Field(min_length=1, max_length=1200)
     total_points: int = Field(ge=1, le=100, default=10)
     rubric: list[EvaluationCriterion] = Field(min_length=1)
 

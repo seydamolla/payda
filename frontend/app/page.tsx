@@ -134,6 +134,7 @@ export default function Home() {
     setDraft((prev) => ({
       ...(prev || newDraft()),
       ...values,
+      demoSelected: values.raw === undefined ? prev?.demoSelected : values.demoSelected === true,
       updatedAt: Math.max(Date.now(), (prev?.updatedAt || 0) + 1),
     }));
     setSaved(false);
@@ -268,7 +269,7 @@ export default function Home() {
   function openStudio(source: Source) {
     if (!busy)
       navigate(
-        { screen: "ders-ayarlari", material: createMaterial(source) },
+        { screen: "ders-ayarlari", material: createMaterial(source, draft?.demoSelected) },
         true,
       );
   }
@@ -474,7 +475,7 @@ export default function Home() {
                         <button
                           className="quiet"
                           onClick={() =>
-                            patch({ title: "Suyun yolculuğu", raw: example })
+                            patch({ title: "Suyun yolculuğu", raw: example, demoSelected: true })
                           }
                         >
                           Örnek metni kullan
@@ -656,7 +657,7 @@ export default function Home() {
                 className="sample"
                 onClick={() => {
                   setTab("text");
-                  patch({ title: "Suyun yolculuğu", raw: example });
+                  patch({ title: "Suyun yolculuğu", raw: example, demoSelected: true });
                 }}
               >
                 <SampleArt />

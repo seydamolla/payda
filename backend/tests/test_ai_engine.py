@@ -141,7 +141,7 @@ def _mock_ollama_client(responses: list[str]) -> OllamaClient:
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": "qwen2.5-coder:7b"}]})
+            return httpx.Response(200, json={"models": [{"name": "qwen2.5-coder:7b"}, {"name": "qwen3:4b-instruct"}]})
         if request.url.path == "/api/generate":
             content = queue.pop(0) if queue else "{}"
             return httpx.Response(

@@ -202,6 +202,24 @@ class OllamaClient:
         except OllamaError:
             return None
 
+    def embed(self, model: str, texts: list[str]) -> list[list[float]]:
+        """Batch local passages without sending source text to an external service."""
+        from math import isfinite
+
+        data = self._request(
+            "POST", "/api/embed",
+            json_body={"model": model, "input": texts, "truncate": False},
+            timeout=30,
+        )
+        rows = data.get("embeddings")
+        if not isinstance(rows, list) or len(rows) != len(texts) or not rows:
+            raise OllamaResponseError("Eksik kaynak vektörü.")
+        for row in rows:
+            if (not isinstance(row, list) or not row or len(row) != len(rows[0])
+                    or not all(isinstance(x, (int, float)) and isfinite(x) for x in row)):
+                raise OllamaResponseError("Geçersiz kaynak vektörü.")
+        return rows
+
     def list_models(self) -> list[dict[str, Any]]:
         """List locally installed models without contacting the internet."""
         data = self._request("GET", "/api/tags", timeout=10.0)
@@ -255,6 +273,13 @@ class OllamaClient:
     ) -> OllamaGenerateResult:
         """Call /api/generate without logging raw prompt/source text."""
         opts = options or OllamaRuntimeOptions()
+        # Reserve response space as well as input. This is a conservative preflight,
+        # not a tokenizer. Never shrink an explicitly requested context.
+        budget = (len(prompt) + len(system or "")) // 2 + 256 + opts.num_predict
+        if budget > max(8192, opts.num_ctx):
+            raise OllamaResponseError("İstek bağlam sınırını aşıyor. Kaynağı kısaltın.")
+        if budget > opts.num_ctx:
+            opts = opts.model_copy(update={"num_ctx": 4096 if budget <= 4096 else 8192})
         payload: dict[str, Any] = {
             "model": model,
             "prompt": prompt,
@@ -290,12 +315,16 @@ class OllamaClient:
             total_duration_ns=int(data.get("total_duration") or 0),
         )
         logger.info(
-            "Ollama generate finished model=%s ms=%.1f eval_tokens=%d tps=%.2f",
+            "Ollama generate finished model=%s prompt_eval_count=%d num_ctx=%d ms=%.1f eval_tokens=%d tps=%.2f",
             result.model,
+            result.prompt_tokens,
+            opts.num_ctx,
             result.duration_ms,
             result.eval_tokens,
             result.tokens_per_second,
         )
+        if data.get("done_reason") == "length" or result.prompt_tokens + result.eval_tokens >= opts.num_ctx:
+            raise OllamaResponseError("Model bağlam veya yanıt sınırına ulaştı.")
         return result
 
     def generate_structured(

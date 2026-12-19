@@ -38,10 +38,11 @@ export function newItem(): Item {
     source_refs: [],
   };
 }
-export function createMaterial(source: Source): Material {
+export function createMaterial(source: Source, demoSelected = false): Material {
   const id = uid();
-  const sample =
-    source.pages.length === 1 && source.pages[0].text === waterText;
+  // Text equality alone never selects a sample. Edits invalidate the explicit choice.
+  const sample = source === waterSource ||
+    (demoSelected && source.pages.length === 1 && source.pages[0].text === waterText);
   const variant: Variant = {
     id: uid(),
     kind: "standard",

@@ -4775,6 +4775,13 @@ components:
           maxLength: 520
           minLength: 4
           title: Note
+        hint:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Hint
       additionalProperties: false
       type: object
       required:

@@ -103,15 +103,13 @@ def test_bad_pairs(a, b):
     assert planning.check_pair(a, b, {"source_numbers": ["32", "4"]})
 
 
-def test_guidance_preserves_core():
-    from backend.generation import assemble
+def test_guidance_must_not_just_prefix_standard():
+    from backend.generation import GuidanceError, validate_pairs
 
-    raw = dict(PAIR, guidance="Önce ortak yönlerini düşün.")
-    del raw["supported"]
-    pair = assemble({"pairs": [raw]})["pairs"][0]
-    assert pair["supported"] == raw["guidance"] + " " + pair["standard"]
-    with pytest.raises(ValueError):
-        assemble({"pairs": [dict(raw, guidance="Sonuç 8.")]})
+    assert validate_pairs({"pairs": [PAIR]})["pairs"][0] == PAIR
+    for prefix in ("Önce ortak yönlerini düşün. ", "Sonuç 8. "):
+        with pytest.raises(GuidanceError):
+            validate_pairs({"pairs": [dict(PAIR, supported=prefix + PAIR["standard"])]})
 
 
 @pytest.mark.parametrize(
@@ -164,9 +162,9 @@ def test_guidance_quality_preserves_question_and_requires_review(guidance, needs
         "pedagogical_plan": planning.create({"learning_goal": goal}, blocks),
     }
     raw = dict(
-        block=1, evidence=evidence, standard=standard, guidance=guidance, answer=answer
+        block=1, evidence=evidence, standard=standard, supported=f"{guidance} {standard}", answer=answer
     )
-    generated = generation.Draft.model_validate(generation.assemble({"pairs": [raw]}))
+    generated = generation.Draft.model_validate({"pairs": [raw]})
     assert not planning.check_draft(task, generated)
     assert not generation.check(generated, blocks, 1)
     revision = generation.revision(generated, blocks, task, "2026-12-19T12:00:00Z")
@@ -203,40 +201,8 @@ def test_guidance_quality_preserves_question_and_requires_review(guidance, needs
         ("Ada 2015 yılında okula başladı. Zeynep 2015 yılında doğdu.", False),
     ],
 )
-def test_timeline_formatter_only_handles_two_distinct_dated_events(source, supported):
-    from copy import deepcopy
-    from backend.generation import ground_timeline
-
-    task = dict(
-        output_language="tr",
-        question_count=1,
-        pedagogical_plan={"learning_goal": "İki olayı tarih sırasına koymak"},
-        blocks=[{"text": source}],
-    )
-    raw = {
-        "pairs": [
-            dict(
-                block=1,
-                evidence=source,
-                standard="Olayları nasıl sıralarsın?",
-                guidance="Olayların yılını işaretle.",
-                answer="Modelin yanıtı",
-            )
-        ]
-    }
-    original = deepcopy(raw)
-    result = ground_timeline(task, raw)
-    assert raw == original
-    if supported:
-        pair = result["pairs"][0]
-        assert pair["evidence"] == source
-        assert pair["standard"] == (
-            "A) Ada 2015 yılında okula başladı. B) Zeynep 2009 yılında doğdu. "
-            "Olayların eskiden yeniye doğru sırası nedir?"
-        )
-        assert pair["answer"] == "B (2009) → A (2015)"
-    else:
-        assert result == original
+def test_timeline_recognizes_only_two_distinct_dated_events(source, supported):
+    assert bool(planning.dated_sentences(source)) is supported
 
 
 def test_missing_protected_fact():

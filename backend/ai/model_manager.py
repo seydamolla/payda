@@ -10,6 +10,23 @@ import psutil
 from .ollama_client import OllamaClient, OllamaError
 from .schemas import HardwareProfile, ModelRecommendation, OllamaRuntimeOptions
 
+
+def generation_model(installed: list[str], preferred: str | None = None) -> str:
+    """Use one selection policy for workshop, web and mobile."""
+    selected = preferred or os.getenv("PAYDA_MODEL", "").strip()
+    if selected:
+        if "embed" in selected.lower() or "cloud" in selected.lower():
+            raise OllamaError("Yerel bir metin üretim modeli seçin.")
+        return selected
+    candidates = [m for m in installed if not any(word in m.lower() for word in ("embed", "cloud", "coder"))]
+    for name in ("qwen3:4b-instruct", "llama3.2:latest"):
+        if name in candidates:
+            return name
+    if not candidates:
+        raise OllamaError("Yerel metin üretim modeli bulunamadı.")
+    return max(candidates, key=lambda m: ("instruct" in m, "qwen" in m))
+
+
 # Curated catalog prioritizing strong Turkish instruction-following and local VRAM fit.
 _MODEL_CATALOG: tuple[tuple[str, str, float, str, int, int], ...] = (
     # (name, family, size_hint_gb, turkish_rating, min_vram_mb, min_ram_gb)
@@ -224,22 +241,7 @@ class ModelManager:
     ) -> str:
         """Choose the best model available offline without downloading."""
         installed = installed_models if installed_models is not None else self.list_installed_models()
-        if preferred_model and (not installed or preferred_model in installed):
-            return preferred_model
-
-        if installed:
-            # Prefer non-coder Qwen/Gemma instruct models over coder models when multiple exist.
-            def _score(name: str) -> tuple[int, int, int]:
-                lower = name.lower()
-                not_coder = 0 if "coder" in lower else 1
-                is_instruct = 1 if ("instruct" in lower or ":7b" in lower or ":4b" in lower or ":9b" in lower) else 0
-                is_tr_family = 2 if "qwen" in lower else (1 if "gemma" in lower else 0)
-                return (not_coder, is_tr_family, is_instruct)
-
-            return sorted(installed, key=_score, reverse=True)[0]
-
-        recs = self.recommend_models(hardware=hardware, installed_models=[])
-        return recs[0].model_name
+        return generation_model(installed, preferred_model)
 
     def build_runtime_options(
         self,

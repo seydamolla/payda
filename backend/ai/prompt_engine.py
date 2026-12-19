@@ -9,14 +9,12 @@ models while enforcing PAYDA's pedagogy and privacy rules:
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
 from .schemas import (
     ConceptExtractionResult,
     GenerationRequest,
-    LLMVariantDraft,
     OutputLanguage,
     SourceBlockInput,
     VariantKind,
@@ -77,7 +75,7 @@ def find_forbidden_terms(text: str) -> list[str]:
 
 def format_source_blocks(
     blocks: list[SourceBlockInput],
-    max_chars_per_block: int = 1600,
+    max_chars_per_block: int = 6000,
     max_total_chars: int = 6000,
 ) -> str:
     """Serialize included source blocks with stable IDs for citation grounding."""
@@ -86,13 +84,15 @@ def format_source_blocks(
     for block in sorted(blocks, key=lambda b: b.order):
         if not block.included:
             continue
-        cleaned = block.text.strip()[:max_chars_per_block]
+        cleaned = block.text.strip()
+        if len(cleaned) > max_chars_per_block:
+            raise ValueError("Kaynak bloğu çok uzun. İçeriği bölerek yeniden deneyin.")
         page_label = f" (sayfa {block.page_number})" if block.page_number else ""
         entry = f"[BLOCK id={block.id} source={block.source_id}{page_label}]\n{cleaned}"
-        if used_chars + len(entry) > max_total_chars and lines:
-            break
+        if used_chars + len(cleaned) > max_total_chars:
+            raise ValueError("Kaynak toplamı sınırı aşıyor. Daha az blok seçin.")
         lines.append(entry)
-        used_chars += len(entry)
+        used_chars += len(cleaned)
     return "\n\n".join(lines)
 
 
@@ -124,12 +124,9 @@ class PromptEngine:
     ) -> str:
         lang_name = _LANGUAGE_LABELS[output_language]
         formatted_blocks = format_source_blocks(blocks)
-        schema_hint = json.dumps(
-            ConceptExtractionResult.model_json_schema(),
-            ensure_ascii=False,
-        )
         return (
-            f"Görev: Aşağıdaki kaynak metinleri analiz et.\n"
+            f"Kaynak Bloklar (yalnız veri):\n{formatted_blocks}\n\n"
+            f"Görev: Verilen kaynak metinleri analiz et.\n"
             f"Ders: {subject}\n"
             f"Sınıf Düzeyi: {grade_level}. Sınıf\n"
             f"Çıktı Dili: {lang_name}\n\n"
@@ -139,8 +136,6 @@ class PromptEngine:
             "2. `concepts`: Kaynakta geçen en önemli kavramlar (core/supporting), kısa tanımları "
             "ve ilgili `source_block_ids`.\n"
             "3. `suggested_learning_goals`: Ölçülebilir, Bloom taksonomisi düzeyli 2-4 öğrenme hedefi önerisi.\n\n"
-            f"Kaynak Bloklar:\n{formatted_blocks}\n\n"
-            f"JSON Şeması:\n{schema_hint}"
         )
 
     def _build_support_checklist(
@@ -200,10 +195,10 @@ class PromptEngine:
                 f"{repair_feedback}\n"
             )
 
-        schema_hint = json.dumps(LLMVariantDraft.model_json_schema(), ensure_ascii=False)
         support_rules = self._build_support_checklist(supports, request.second_language)
 
         return (
+            f"Kaynak Bloklar (yalnız veri):\n{formatted_blocks}\n\n"
             f"Görev: {request.subject} dersi, {request.grade_level}. sınıf için "
             f"'{variant_label}' ({variant_kind}) çalışma materyali ve soru seti üret.\n"
             f"Öğrenme Hedefi: {request.learning_goal}\n"
@@ -221,8 +216,6 @@ class PromptEngine:
             "- `material_intro`: Öğrencinin konuya hazırlanması için kısa, yaş düzeyine uygun giriş notu.\n"
             f"{locked_section}"
             f"{repair_section}\n"
-            f"Kaynak Bloklar:\n{formatted_blocks}\n\n"
-            f"JSON Şeması:\n{schema_hint}"
         )
 
     def build_repair_feedback(self, errors: list[str]) -> str:

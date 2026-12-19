@@ -134,13 +134,17 @@ def _draft_inputs():
 def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     base, plain, supports = _draft_inputs()
     client = Mock()
-    client.generate_structured.side_effect = [(base, None), (plain, None), (supports, None)]
+    data = base.model_dump()
+    for step, evidence in zip(("initial", "probe", "transfer"), ("100 TL", "40 TL", "200 TL")):
+        data[step]["evidence"] = evidence
+    sourced = tutor._SourcedDraft.model_validate(data)
+    client.generate_structured.side_effect = [(sourced, None), (plain, None), (supports, None)]
     monkeypatch.setenv("PAYDA_MODEL", "test")
     with_context = Mock()
     with_context.__enter__ = Mock(return_value=client)
     with_context.__exit__ = Mock(return_value=False)
     monkeypatch.setattr(tutor, "OllamaClient", lambda **kwargs: with_context)
-    lesson = tutor.generate("Yüzdeler", "Yüzde değişimini hesapla")
+    lesson = tutor.generate("Tutarlar 100 TL, 40 TL, 200 TL", "Yüzde değişimini hesapla")
     assert lesson.initial.correct == lesson.plain.correct == "96 TL"
     assert lesson.initial.wrong == lesson.plain.wrong
     assert lesson.initial.wrong_tags == lesson.plain.wrong_tags
@@ -181,22 +185,12 @@ def test_reading_plan_cannot_include_an_invented_solution():
         tutor._ReadingPlan(focus="Önce çıkar, sonuç 80 TL.", action="Metni kısa parçalara ayırıp tekrar oku.")
 
 
-@pytest.mark.parametrize("domain,valid,invalid", [
-    ("percent", "Oran seçimi", "Yakın anlam"),
-    ("history", "Tarih eşleştirme", "Başlangıç tutarı"),
-    ("word", "Sözcük çağrışımı", "Tarih eşleştirme"),
-    ("other", "Kavram ayrımı", "Oran seçimi"),
+@pytest.mark.parametrize("reason", [
+    "Oranları aynı tabana uygulama", "İki olayın zamanını karıştırma",
+    "Mecazı gerçek anlam sanma", "Buharlaşma ile kaynamayı karıştırma",
 ])
-def test_subject_limits_for_model_suggestions(domain, valid, invalid):
-    schema = tutor._support_schema(domain)
-    _, _, support = _draft_inputs()
-    data = support.model_dump()
-    data["reading"] = dict(focus="Soruda ne istendiğini bul.",
-                           action="Metni kısa parçalara ayırıp tekrar oku.")
-    for name in ("initial", "probe", "transfer"):
-        for item in data[name]:
-            item["reason"] = valid
-    schema.model_validate(data)
-    data["probe"][0]["reason"] = invalid
+def test_open_suggestions_accept_new_subjects_but_require_learner_hint(reason):
+    suggestion = dict(reason=reason, follow_up="Hangi bilgileri karşılaştırdın?")
     with pytest.raises(ValidationError):
-        schema.model_validate(data)
+        tutor._LiveSuggestion.model_validate(suggestion)
+    assert tutor._LiveSuggestion(**suggestion, hint="İki durumu ayrı incele.").reason == reason

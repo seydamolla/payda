@@ -107,29 +107,23 @@ def test_timeline_grounding():
         pedagogical_plan=plan,
         blocks=[{"text": source}],
     )
-    raw = {
-        "pairs": [
-            dict(
-                block=1,
-                evidence=source,
-                standard="Hangisi önce?",
-                guidance="Tarihlere bak.",
-                answer="2015 yılında başladı.",
-            )
-        ]
-    }
-    corrected = generation.ground_timeline(task, raw)
-    draft = generation.Draft.model_validate(generation.assemble(corrected))
+    raw = {"pairs": [dict(
+        block=1, evidence=source,
+        standard="Ada 2015 yılında okula başladı. Zeynep 2009 yılında doğdu. Hangisi önce oldu?",
+        supported="2015 ve 2009 yıllarını karşılaştır. Ada'nın okula başlaması mı Zeynep'in doğumu mu önce?",
+        answer="Zeynep doğdu (2009), Ada okula başladı (2015)",
+    )]}
+    draft = generation.Draft.model_validate(generation.validate_pairs(raw))
     pair = draft.pairs[0]
-    assert pair.answer == "B (2009) → A (2015)"
-    assert pair.standard in pair.supported and pair.answer not in pair.supported
+    assert pair.model_dump() == raw["pairs"][0]
+    assert pair.standard not in pair.supported and pair.answer not in pair.supported
     assert not planning.check_draft(task, draft)
     pair.answer = "2015 yılında başladı."
     assert planning.check_draft(task, draft)
     pair.answer = "2015, 2009"
     assert planning.check_draft(task, draft)
-    raw["pairs"][0]["evidence"] = "Kaynaktan farklı bir alıntı"
-    assert generation.ground_timeline(task, raw) == raw
+    pair.evidence = "Kaynaktan farklı bir alıntı"
+    assert generation.check(draft, task["blocks"], 1)
 
 
 @pytest.mark.parametrize(

@@ -107,7 +107,7 @@ def _mock_ai_generator(block_id_holder: dict[str, str], *, inject_forbidden: boo
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": "qwen2.5-coder:7b"}]})
+            return httpx.Response(200, json={"models": [{"name": "qwen2.5-coder:7b"}, {"name": "qwen3:4b-instruct"}]})
         if request.url.path == "/api/generate":
             body = responses.pop(0) if responses else "{}"
             return httpx.Response(

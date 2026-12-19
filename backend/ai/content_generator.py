@@ -32,15 +32,23 @@ from .schemas import (
 
 
 def _has_source_evidence(item: LLMItemDraft, blocks: dict[str, SourceBlockInput]) -> bool:
-    """Reject unsupported citations; overlap is a necessary check, not proof."""
+    """Check each cited passage independently. Word overlap alone cannot prove the answer."""
     if not item.source_block_ids or any(bid not in blocks for bid in item.source_block_ids):
         return False
-    text = " ".join(blocks[bid].text for bid in set(item.source_block_ids))
-    evidence = re.sub(r"^Soru\s+\d+:", "", item.prompt, flags=re.I) + " " + item.teacher_answer
-    if _overlap(_content_words(evidence), _content_words(text)):
-        return True
-    numbers = r"\b\d+(?:[.,/]\d+)?\b"
-    return bool(set(re.findall(numbers, evidence)) & set(re.findall(numbers, text)))
+    prompt = re.sub(r"^\s*(?:Soru\s*)?\d+\s*[:.)]\s+", "", item.prompt, flags=re.I)
+    evidence = prompt + " " + item.teacher_answer
+    words = [w for w in _content_words(evidence) if w.isalpha()]
+    figures = set(re.findall(r"\b\d+(?:[.,/]\d+)?\b", evidence))
+    for bid in set(item.source_block_ids):
+        block = blocks[bid]
+        if not block.included or not block.text.strip():
+            return False
+        terms = [w for w in _content_words(block.text) if w.isalpha()]
+        overlap = _overlap(words, terms)
+        shared = figures.intersection(re.findall(r"\b\d+(?:[.,/]\d+)?\b", block.text))
+        if overlap < 2 and not (overlap and (shared or set(words) & set(terms))):
+            return False
+    return True
 
 
 class ContentGenerator:
@@ -306,7 +314,7 @@ class ContentGenerator:
             for kind in target_kinds
         )
         selected_model = model or (self.model_manager.select_best_available_model() if needs_generation else "")
-        runtime_opts = options or (self.model_manager.build_runtime_options(temperature=0.25) if needs_generation else None)
+        runtime_opts = options or (self.model_manager.build_runtime_options(temperature=0.5) if needs_generation else None)
         block_map = {b.id: b for b in included_blocks}
         telemetry_list: list[GenerationTelemetry] = []
 

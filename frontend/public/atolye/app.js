@@ -395,7 +395,10 @@ function preview(lesson, ai, previous) {
                        "tagNote" + i,
                        escapeText(id) + " · Öğretmen notu",
                        item.note,
-                     ),
+                     ) +
+                     (item.hint
+                       ? input("tagHint" + i, escapeText(id) + " · Öğrenci ipucu", item.hint, 180)
+                       : ""),
                  )
                  .join("")
              : `<dl>${tags
@@ -533,6 +536,7 @@ function preview(lesson, ai, previous) {
               {
                 ad: f.get("tagName" + i),
                 note: f.get("tagNote" + i),
+                ...(f.has("tagHint" + i) ? { hint: f.get("tagHint" + i) } : {}),
               },
             ]),
           )

@@ -48,6 +48,8 @@ class ConceptExtractor:
 
         for concept in result.concepts:
             unknown = [bid for bid in concept.source_block_ids if bid not in valid_block_ids]
+            if not concept.source_block_ids:
+                issues.append("Kavrama dayanak olan kaynak blok kimliği eksik.")
             if unknown:
                 issues.append(
                     f"Kavram '{concept.term}' geçersiz kaynak blok kimliği içeriyor: {', '.join(unknown)}"
@@ -64,7 +66,7 @@ class ConceptExtractor:
         source_blocks: list[SourceBlockInput],
         output_language: OutputLanguage = "tr",
         options: OllamaRuntimeOptions | None = None,
-    ) -> tuple[ConceptExtractionResult, GenerationTelemetry, list[str]]:
+    ) -> tuple[ConceptExtractionResult | None, GenerationTelemetry, list[str]]:
         included = [b for b in source_blocks if b.included]
         if not included:
             raise ValueError("En az bir dahil edilmiş (included=True) kaynak blok gereklidir.")
@@ -100,10 +102,9 @@ class ConceptExtractor:
             validator_fn=lambda res: self._validate_extraction(res, valid_block_ids),
         )
 
-        # Normalize any lingering invalid block references deterministically.
-        fallback_block_id = included[0].id
-        for concept in result.concepts:
-            filtered = [bid for bid in concept.source_block_ids if bid in valid_block_ids]
-            concept.source_block_ids = filtered or [fallback_block_id]
-
-        return result, telemetry, warnings
+        # Unlinked concepts must never silently acquire a citation or guide generation.
+        linked = [
+            c for c in result.concepts
+            if c.source_block_ids and set(c.source_block_ids) <= valid_block_ids
+        ]
+        return (result.model_copy(update={"concepts": linked}) if linked else None), telemetry, warnings

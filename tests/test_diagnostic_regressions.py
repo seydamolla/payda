@@ -73,7 +73,7 @@ def _mock_generator(responses):
     )
 
 
-@pytest.mark.parametrize("refs", [None, [], ["unknown"], ["block-3"], ["block-2", "unknown"]])
+@pytest.mark.parametrize("refs", [None, [], ["unknown"], ["block-3"], ["block-2", "unknown"], ["block-2", "block-1"]])
 def test_h3_invalid_model_references_retry_and_prevent_approval(tmp_path, refs):
     draft = json.loads(_sample_variant_json(count=1, with_supports=False))
     if refs is None:
@@ -101,7 +101,11 @@ def test_h3_valid_model_references_preserved(tmp_path, refs):
     generator = _mock_generator([_sample_concept_json("block-2"), json.dumps(draft)])
     app = create_app(data_dir=tmp_path, generator_factory=lambda: generator, run_jobs_in_thread=False)
     client = TestClient(app)
-    updated = _generate(client, _seed_project(app))
+    project = _seed_project(app)
+    if len(refs) == 2:
+        project.sources[0].blocks[0].text = "Tepsinin kalan kesri, satılan kesir çıkarılarak bulunur."
+        app.state.store.save_project(project, expected_rev=project.rev)
+    updated = _generate(client, project)
     revision = updated["current_revision"]
     assert [ref["block_id"] for ref in revision["variants"][0]["items"][0]["source_refs"]] == refs
     assert revision["checks"]["failed_count"] == 0

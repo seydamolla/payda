@@ -121,6 +121,7 @@ def begin(conn, lesson, room=None):
         tags={},
         listened={},
         questions=questions,
+        hints={key: item.hint for key, item in (lesson.misconceptions or {}).items() if item.hint},
         foundation=lesson.foundation,
         strategy=lesson.strategy,
         reading=getattr(lesson, "reading", None),
@@ -174,6 +175,12 @@ def advance(state, body):
             feedback["support"] = state[route]
             feedback["note"] = q["explanation"] + " " + feedback["note"]
         feedback["route"] = route
+    # Keep the route for reporting. Only approved learner hints are public.
+    if "support" in feedback:
+        wrong_step = "probe" if not correct else ("plain" if "plain" in tags else "initial")
+        hint = state.get("hints", {}).get(tags.get(wrong_step))
+        if hint:
+            feedback["support"] = f"{hint} {feedback['support']}"
     return feedback
 
 

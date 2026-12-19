@@ -156,7 +156,10 @@ def _successive_fraction(prompt: str) -> Fraction | None:
             if basis.startswith("zam") and discounts:
                 return None
             rate_text = step["rate"] or step["reverse_rate"]
-            rate = Fraction(re.search(_UNSIGNED_NUMBER, rate_text)[0].replace(",", ".")) / 100
+            rate_digits = re.search(_UNSIGNED_NUMBER, rate_text)[0]
+            if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", rate_digits):
+                return None
+            rate = Fraction(rate_digits.replace(",", ".")) / 100
             change = step["change"] or step["reverse_change"]
             discount = change.startswith(("indirim", "düş", "ucuzl"))
             delta = (initial if initial_basis else current) * rate

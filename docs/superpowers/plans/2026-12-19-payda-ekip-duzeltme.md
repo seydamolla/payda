@@ -79,13 +79,13 @@ Testler — `backend/tests/test_ai_engine.py`, `tests/test_readability_and_examp
 | H6–H7 | `tests/test_planning.py` genel ipuçlarında inceleme uyarısını ve dört kronoloji senaryosunu sınadı. Uyarı mevcut inceleme adımında `backend/planning.py` içinde üretiliyor. Kronoloji biçimlendiricisinin davranışı zaten uygundu. |
 | H8 | `tests/test_tutor_tags.py` yeni model taslağındaki tekrarları denetliyor. İncelemede bulunan 96 ve 96 TL eşdeğerliği ile yüzde işaretinin konumu kapsandı. Eski derslerin açılması korunuyor. |
 
-Tam koşu 516 Python testi geçti, 2 atlandı (`tests/test_documents.py:155` Türkçe Tesseract dil paketi eksik; `tests/test_phone.py:58` ana ortamda `zxingcpp` yok, geçici `qr-lib` ile koşulduğunda 6/6 geçti), 135 alt test geçti. OpenAPI sözleşmesi (`python -m backend.spec`) eşleşti.
+Tam koşu 539 Python testi geçti, 2 atlandı (`tests/test_documents.py:155` Türkçe Tesseract dil paketi eksik; `tests/test_phone.py:58` ana ortamda `zxingcpp` yok, geçici `qr-lib` ile koşulduğunda `test_phone.py` + `test_workshop_phone.py` 8/8 geçti), 135 alt test geçti. OpenAPI sözleşmesi (`python -m backend.spec`), mobil (`8/8`, `typecheck`, `lint`) ve frontend (`check`) geçti.
 
-Ek stres ve sınır-durum testlerinde bulunan 4 küçük açık giderildi:
-- **H3 (`backend/api/service.py`):** İlgisiz kaynak bloğuna bağlanan sorular için ortak kavram/sayı kontrolüyle engelleyici olmayan `WEAK_SOURCE_REF` uyarısı eklendi (`test-results/ground_recheck.py`: 4/4 geçti).
+Ek stres ve sınır-durum testlerinde bulunan açıklar giderildi:
+- **H3 (`backend/api/service.py`):** İlgisiz kaynak bloğuna bağlanan sorular için ortak kavram/sayı kontrolüyle engelleyici olmayan `WEAK_SOURCE_REF` uyarısı eklendi (`test-results/ground_recheck.py`: 4/4 geçti). Ulaşılamayan `"sorun"` kökü temizlendi.
 - **H4 (`backend/ai/content_generator.py`, `backend/api/service.py`):** Beklenen soru sayısından farklı sayıda üretilen varyantlar için engelleyici `QUESTION_COUNT_MISMATCH` bulgusu eklendi (onay 422 ile durdurulur; bozuk JSON tekrarında kilitli soru ve 25 puanlık anahtar korunur).
-- **H6 (`backend/planning.py`):** Genel ipucu kalıbı genişletildi; 7/7 genel ipucu uyarı üretti, 3/3 somut ara adım uyarısız geçti.
-- **H8 (`backend/tutor.py`):** `_answer_identity` Türkçe binlik ayraç (`1.000 TL` / `1000 TL` / `1.000,00 TL`) ve ön ekli para birimini (`₺96` / `96 TL`) eşleyecek şekilde güncellendi; 24/24 tekrar çifti reddedildi.
+- **H6 (`backend/planning.py`):** Genel ipucu kalıbı `"Soruyu bir kez daha oku."`, `"Lütfen dikkatlice oku."`, `"Düşünerek çöz."`, `"Adım adım düşün."`, `"Dikkatli bir şekilde oku."` gibi kalıpları da yakalayacak şekilde genişletildi; somut ara adımlar uyarısız geçti.
+- **H8 / H1–H2 (`backend/tutor.py`, `backend/quality/numeric_checker.py`):** Türkçe binlik ayraç (`1.000 TL` / `1000 TL` / `1.000,00 TL`) ve ön ekli para birimi (`₺96` / `96 TL`) ayrıştırması `_percentage`, `_successive`, `_answer_identity`, transfer cevap sızıntısı ve denklem kontrolünde birleştirildi; belirsiz `%1.000` oranı `REVIEW` döndürecek şekilde engellendi; 24/24 tekrar çifti reddedildi.
 
 Diğer doğrulamalar ve ortam sınırları:
 - `matrix-check.py`: 7.248 ardışık yüzde kontrolünde 0 fark; 3.249 öğrenci yolu senaryosu tamamlandı.

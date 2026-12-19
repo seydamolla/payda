@@ -55,6 +55,7 @@ def test_explicit_targets_verify_exact_amounts(prompt, correct, wrong):
     "100 TL'ye önce %20 zam, sonra %10 indirim. Net azalma kaç TL?",
     "100 TL'ye önce %20 indirim, sonra %20 zam. İndirim sonrası fiyat kaç TL?",
     "100 TL'ye önce %20 indirim, sonra zamlı fiyat üzerinden %20 zam. Son fiyat kaç TL?",
+    "100 TL'ye önce %1.000 zam, sonra %20 indirim. Son fiyat kaç TL?",
 ])
 def test_unrecognized_or_ambiguous_targets_require_review(prompt):
     assert [issue.severity for issue in numeric_checker.arithmetic_issues(prompt, "96 TL", "answer")] == ["REVIEW"]

@@ -192,6 +192,46 @@ def _local_model(client):
     raise OllamaError("No supported local model installed")
 
 
+def _parse_number(raw):
+    if "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+", raw):
+        raw = raw.replace(".", "")
+    return Decimal(raw)
+
+
+def _parse_tl_option(option, *, allow_dotted_fraction=None, require_currency=False):
+    match = re.fullmatch(
+        r"(₺|tl)?\s*([+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?))\s*(tl|₺)?",
+        _option(option),
+    )
+    if not match or (match[1] and match[3]):
+        return None
+    if require_currency and not (match[1] or match[3]):
+        return None
+    raw = match[2]
+    if (
+        allow_dotted_fraction is not None
+        and allow_dotted_fraction != allow_dotted_fraction.to_integral_value()
+        and re.fullmatch(r"[+-]?\d{1,3}\.\d{3}", raw)
+        and Decimal(raw) == allow_dotted_fraction
+    ):
+        return Decimal(raw)
+    return _parse_number(raw)
+
+
+def _grouped_digits(int_digits):
+    sign = ""
+    if int_digits[:1] in "+-":
+        sign, int_digits = int_digits[0], int_digits[1:]
+    groups = []
+    while len(int_digits) > 3:
+        groups.append(int_digits[-3:])
+        int_digits = int_digits[:-3]
+    groups.append(int_digits)
+    return re.escape(sign) + r"\.?".join(reversed(groups))
+
+
 def _percentage(question):
     """Verify direct percentage questions without relying on a second model guess."""
     match = re.fullmatch(
@@ -204,8 +244,10 @@ def _percentage(question):
     amount, rate = map(int, match.groups())
     expected = Decimal(amount * rate) / 100
     for index, option in enumerate([question.correct, *question.wrong]):
-        value = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(?:tl|₺)?", _option(option))
-        if not value or (Decimal(value[1].replace(",", ".")) == expected) != (index == 0):
+        value = _parse_tl_option(
+            option, allow_dotted_fraction=expected if index == 0 else None
+        )
+        if value is None or value < 0 or (value == expected) != (index == 0):
             raise HTTPException(422, "Yüzde hesabını ve seçenekleri kontrol edip yeniden deneyin.")
     return amount, rate, str(expected).replace(".", ",")
 
@@ -216,8 +258,10 @@ def _successive(question):
         return None
 
     for index, option in enumerate([question.correct, *question.wrong]):
-        value = re.fullmatch(r"([+-]?\d+(?:[.,]\d+)?)\s*(?:tl|₺)?", _option(option))
-        if not value or (Decimal(value[1].replace(",", ".")) == result) != (index == 0):
+        value = _parse_tl_option(
+            option, allow_dotted_fraction=result if index == 0 else None
+        )
+        if value is None or (value == result) != (index == 0):
             raise HTTPException(422, "Cevap anahtarı hesapla uyuşmuyor.")
     return result
 
@@ -230,13 +274,8 @@ def _answer_identity(text):
     )
     if amount and not (amount[1] and amount[3]):
         # Both price validators accept the lira suffix as optional.
-        raw = amount[2]
-        if "," in raw:
-            raw = raw.replace(".", "").replace(",", ".")
-        elif re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+", raw):
-            raw = raw.replace(".", "")
         percent = amount[1] == "%" or amount[3] == "%"
-        return Decimal(raw), percent
+        return _parse_number(amount[2]), percent
     return value
 
 
@@ -384,13 +423,18 @@ def check_lesson(lesson):
             422,
             "Üç sorunun doğru yanıtı da aynı. Farklı bir uygulama örneği hazırlayın.",
         )
-    key = _option(lesson.transfer.correct)
-    number = re.fullmatch(r"%?\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:tl|₺|%)?", key)
-    if number:
-        digits = re.escape(number[1].replace(",", ".")).replace(r"\.", "[.,]")
-        pattern = rf"(?<!\w){digits}(?:tl)?(?!\w)"
+    ident = _answer_identity(lesson.transfer.correct)
+    if isinstance(ident, tuple):
+        num, _ = ident
+        num_str = "0" if num == 0 else format(num.normalize(), "f")
+        if "." in num_str:
+            int_part, frac_part = num_str.split(".")
+            digits = rf"{_grouped_digits(int_part)}[.,]{re.escape(frac_part)}0*"
+        else:
+            digits = rf"{_grouped_digits(num_str)}(?:[.,]0+)?"
+        pattern = rf"(?<![\w.,]){digits}(?:\s*(?:tl|₺|%))?(?![\w.,]\d|\w)"
     else:
-        pattern = rf"(?<!\w){re.escape(key)}(?!\w)"
+        pattern = rf"(?<!\w){re.escape(_option(lesson.transfer.correct))}(?!\w)"
     if _normalize(lesson.foundation) == _normalize(lesson.strategy):
         raise HTTPException(422, "Temel bilgi ve yöntem desteği farklı olmalı.")
     before_transfer = (
@@ -419,14 +463,12 @@ def check_lesson(lesson):
         _successive(question)
         # Compare the key with a standalone worked currency equation.
         # Narrative explanations can also contain intermediate amounts.
-        key_amount = re.fullmatch(r"([+-]?\d+(?:[.,]\d+)?)\s*tl", _option(question.correct))
+        key_amount = _parse_tl_option(question.correct, require_currency=True)
         equation = re.fullmatch(
-            r"[\d.,+*/×÷−()\s-]+=[ \t]*([+-]?\d+(?:[.,]\d+)?)\s*(?:tl)?",
+            r"[\d.,+*/×÷−()\s-]+=[ \t]*(?:₺\s*)?([+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?))\s*(?:tl|₺)?",
             _normalize(question.explanation),
         )
-        if key_amount and equation and Decimal(key_amount[1].replace(",", ".")) != Decimal(
-            equation[1].replace(",", ".")
-        ):
+        if key_amount is not None and equation and key_amount != _parse_number(equation[1]):
             raise HTTPException(422, "Cevap anahtarı çözümdeki sonuçla uyuşmuyor.")
         issues = arithmetic_issues(question.prompt, question.correct, "correct")
         issues.extend(arithmetic_issues("", question.explanation, "explanation"))

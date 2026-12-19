@@ -31,7 +31,7 @@ from .store import NotFoundError, PaydaStore, RevisionConflictError, utc_now_iso
 
 
 _GROUNDING_STOP_STEMS = {
-    "soru", "sorun", "ceva", "yanı", "hang", "nede", "nası",
+    "soru", "ceva", "yanı", "hang", "nede", "nası",
     "nedi", "bulu", "hesa", "yazı", "seçi", "veri", "önce", "sonr",
 }
 

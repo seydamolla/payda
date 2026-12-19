@@ -179,7 +179,8 @@ def alignment_warnings(rev):
     generic_hint = re.compile(
         r"(?:(?:nedeni|nedenini|soruyu|cevabı|yanıtı|bunu|metni|biraz|önce|"
         r"sonra|yalnız|yalnızca|sadece|doğru|dikkatli|dikkatlice|dikkatle|"
-        r"iyice|iyi|tekrar|yeniden|daha)\s+)*"
+        r"iyice|iyi|tekrar|yeniden|daha|lütfen|bir|kez|kere|defa|"
+        r"düşünerek|adım|şekilde|biçimde)\s+)*"
         r"(?:düşün(?:ün|ünüz)?|oku(?:yun|yunuz)?|bul(?:un|unuz)?|"
         r"çöz(?:ün|ünüz)?|incele(?:yin|yiniz)?|cevapla(?:yın|yınız)?|yanıtla(?:yın|yınız)?)"
     )

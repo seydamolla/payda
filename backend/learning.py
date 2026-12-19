@@ -36,7 +36,7 @@ attempts = Table(
 
 
 class Draft(Input):
-    source: str = Field(min_length=3, max_length=4500)
+    source: str = Field(min_length=3, max_length=60_000)
     goal: str = Field(min_length=3, max_length=200)
 
 
@@ -147,6 +147,7 @@ def begin(conn, lesson, room=None):
         tags={},
         listened={},
         questions=questions,
+        hints={tag: item.hint for tag, item in (lesson.misconceptions or {}).items() if item.hint},
         foundation=lesson.foundation,
         strategy=lesson.strategy,
         reading=getattr(lesson, "reading", None),
@@ -203,6 +204,11 @@ def advance(state, body):
             feedback["support"] = state[route]
             feedback["note"] = q["explanation"] + " " + feedback["note"]
         feedback["route"] = route
+    if "support" in feedback:
+        wrong_step = "probe" if not correct else ("plain" if "plain" in tags else "initial")
+        hint = state.get("hints", {}).get(tags.get(wrong_step))
+        if hint:
+            feedback["hint"] = hint
     return feedback
 
 

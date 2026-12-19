@@ -13,6 +13,8 @@ from .schemas import HardwareProfile, ModelRecommendation, OllamaRuntimeOptions
 # Curated catalog prioritizing strong Turkish instruction-following and local VRAM fit.
 _MODEL_CATALOG: tuple[tuple[str, str, float, str, int, int], ...] = (
     # (name, family, size_hint_gb, turkish_rating, min_vram_mb, min_ram_gb)
+    ("qwen3:4b-instruct", "qwen", 2.5, "strong", 4_000, 8),
+    ("qwen3:8b", "qwen", 5.2, "strong", 7_500, 12),
     ("qwen2.5:14b-instruct-q4_K_M", "qwen", 9.0, "strong", 11_000, 16),
     ("qwen2.5:7b-instruct-q4_K_M", "qwen", 4.7, "strong", 6_000, 8),
     ("gemma2:9b-instruct-q4_K_M", "gemma", 5.5, "strong", 7_500, 12),
@@ -130,7 +132,8 @@ def select_local_model(installed: list[str], preferred: str | None = None) -> st
     def score(name: str):
         lower = name.lower()
         family = 2 if "qwen" in lower else 1 if "gemma" in lower else 0
-        return (name == "qwen3:4b-instruct", "coder" not in lower, family, "instruct" in lower, name)
+        order = {"qwen3:4b-instruct": 3, "qwen3:8b": 2, "llama3.2:latest": 1}
+        return (order.get(lower, 0), "coder" not in lower, family, "instruct" in lower, name)
 
     return max(candidates, key=score)
 
@@ -268,13 +271,13 @@ class ModelManager:
         is_low_ram = low_memory if low_memory is not None else hw.ram_available_gb < 4.5
 
         if hw.gpu_available and (hw.vram_total_mb or 0) >= 11_000:
-            num_ctx = 6144 if not is_low_ram else 4096
+            num_ctx = 8192 if not is_low_ram else 4096
             num_batch = 512
             num_gpu = 99
             keep_alive = "10m"
         elif hw.gpu_available and (hw.vram_total_mb or 0) >= 6_000:
             # RTX 4060 8 GB tier: keep context conservative when host RAM is tight.
-            num_ctx = 3072 if is_low_ram else 4096
+            num_ctx = 3072 if is_low_ram else 8192
             num_batch = 256 if is_low_ram else 512
             num_gpu = 99
             keep_alive = "3m" if is_low_ram else "5m"

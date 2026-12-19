@@ -7,6 +7,7 @@ import re
 import uuid
 
 from ..quality.semantic_checker import _content_words, _overlap
+from .source_tools import select_blocks
 from .concept_extractor import ConceptExtractor
 from .model_manager import ModelManager
 from .ollama_client import OllamaClient, OllamaGenerateResult
@@ -33,9 +34,9 @@ from .schemas import (
 
 def _unsupported_blocks(item: LLMItemDraft, blocks: dict[str, SourceBlockInput]) -> list[str]:
     """Require evidence independently. Lexical overlap is a filter, not proof of meaning."""
-    evidence = re.sub(r"^Soru\s+\d+:", "", item.prompt, flags=re.I) + " " + item.teacher_answer
+    evidence = re.sub(r"^\s*(?:Soru\s*)?\d+\s*[:.)]\s+", "", item.prompt, flags=re.I) + " " + item.teacher_answer
     numbers = re.compile(r"\b\d+(?:[.,/]\d+)?\b")
-    words = _content_words(evidence)
+    words = [w for w in _content_words(evidence) if w.isalpha()]
     values = set(numbers.findall(evidence))
     unsupported = []
     for bid in dict.fromkeys(item.source_block_ids):
@@ -43,10 +44,23 @@ def _unsupported_blocks(item: LLMItemDraft, blocks: dict[str, SourceBlockInput])
         if block and block.included and block.teacher_confirmed:
             common = _overlap(words, _content_words(block.text))
             shared_values = values.intersection(numbers.findall(block.text))
-            if common >= 2 or (common and shared_values) or len(shared_values) >= 2:
+            if common >= 2 or (common and shared_values):
                 continue
         unsupported.append(bid)
     return unsupported
+
+
+def _has_source_evidence(item, blocks):
+    return bool(item.source_block_ids) and not _unsupported_blocks(item, blocks)
+
+
+def _excerpt(item, text):
+    """Select a contiguous quote near the strongest match, not the first paragraph."""
+    tokens = _content_words(item.prompt + " " + item.teacher_answer)
+    spans = [line[max(0, m.start()-65):m.start()+200].strip()
+             for line in text.splitlines()
+             for m in re.finditer(r"\w+", line) if _overlap([m[0].casefold()], tokens)]
+    return max(spans, key=lambda s: _overlap(tokens, _content_words(s)), default="")
 
 
 class ContentGenerator:
@@ -153,7 +167,7 @@ class ContentGenerator:
         block_map: dict[str, SourceBlockInput],
     ) -> list[SourceRef]:
         # A partially invalid citation must not become a verified reference by filtering.
-        if not item_draft.source_block_ids or _unsupported_blocks(item_draft, block_map):
+        if not _has_source_evidence(item_draft, block_map):
             return []
         refs: list[SourceRef] = []
         seen: set[str] = set()
@@ -164,7 +178,7 @@ class ContentGenerator:
                     SourceRef(
                         source_id=blk.source_id,
                         block_id=blk.id,
-                        excerpt=blk.text.strip()[:160],
+                        excerpt=_excerpt(item_draft, blk.text),
                     )
                 )
                 seen.add(bid)
@@ -312,8 +326,14 @@ class ContentGenerator:
             for kind in target_kinds
         )
         selected_model = model or (self.model_manager.select_best_available_model() if needs_generation else "")
-        runtime_opts = options or (self.model_manager.build_runtime_options(temperature=0.25) if needs_generation else None)
+        runtime_opts = options or (self.model_manager.build_runtime_options(temperature=0.55) if needs_generation else None)
         block_map = {b.id: b for b in included_blocks}
+        if len(block_map) != len(included_blocks):
+            raise ValueError("Kaynak blok kimlikleri benzersiz olmalı.")
+        if needs_generation and sum(len(b.text) for b in included_blocks) > 6000:
+            included_blocks = select_blocks(self.client, included_blocks, request.learning_goal)
+            request = request.model_copy(update={"source_blocks": included_blocks})
+            block_map = {b.id: b for b in included_blocks}
         telemetry_list: list[GenerationTelemetry] = []
 
         concept_result: ConceptExtractionResult | None = None

@@ -50,6 +50,26 @@ class Reply(Input):
     listened: bool = False
 
 
+class WrongChoice(Input):
+    id: str
+    ad: str
+    count: int
+
+
+class ClassroomReport(Input):
+    name: str
+    skill: str
+    started: int
+    completed: int
+    initial: int
+    transfer: int
+    confident_errors: int
+    routes: dict[str, int]
+    wrong_choices: list[WrongChoice] | None = None
+    wrong_choices_by_step: dict[str, list[WrongChoice]] | None = None
+    listened: int | None = None
+
+
 def digest(key):
     return sha256(key.encode()).hexdigest()
 
@@ -196,15 +216,16 @@ def routes(engine):
 
     @api.post("/rooms/{code}/join")
     def join(code: str):
+        code = code.strip().upper()
         with engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
             lesson = conn.scalar(
-                select(rooms.c.lesson).where(rooms.c.code == code.strip().upper())
+                select(rooms.c.lesson).where(rooms.c.code == code)
             )
             if not lesson:
                 raise HTTPException(404, "Sınıf kodu bulunamadı.")
             return begin(
-                conn, tutor.Lesson.model_validate(lesson), code.strip().upper()
+                conn, tutor.Lesson.model_validate(lesson), code
             )
 
     @api.post("/solo")
@@ -243,8 +264,9 @@ def routes(engine):
                 conn.execute(update(attempts).where(where).values(state=state))
             return present(x_attempt, state, feedback)
 
-    @api.get("/rooms/{code}")
+    @api.get("/rooms/{code}", response_model=ClassroomReport, response_model_exclude_none=True)
     def report(code: str, x_owner: str = Header(max_length=100)):
+        code = code.strip().upper()
         with engine.connect() as conn:
             # Keep the authorization and counts in the same SQLite read snapshot.
             conn.exec_driver_sql("BEGIN")
@@ -267,27 +289,35 @@ def routes(engine):
             routes=dict(Counter(s["route"] for s in done)),
         )
         misconceptions = room.lesson.get("misconceptions") or {}
-        wrong_counts = Counter(
-            tag for state in states if (tag := state.get("tags", {}).get("initial")) is not None
-        )
+        counts = {}
+        for state in states:
+            for step, tag in state.get("tags", {}).items():
+                if tag is not None:
+                    counts.setdefault(step, Counter())[tag] += 1
         listened = sum(any(state.get("listened", {}).values()) for state in done)
         # Legacy reports keep their original shape unless this activity uses the new fields.
         if (
-            wrong_counts
+            counts
             or listened
             or misconceptions
             or room.lesson.get("plain")
             or any(room.lesson[step].get("wrong_tags") for step in ("initial", "probe", "transfer"))
         ):
-            stats["wrong_choices"] = [
-                {"id": tag, "ad": misconceptions.get(tag, {}).get("ad", tag), "count": count}
-                for tag, count in sorted(wrong_counts.items(), key=lambda item: (-item[1], item[0]))
-            ]
+            by_step = {
+                step: [
+                    {"id": tag, "ad": misconceptions.get(tag, {}).get("ad", tag), "count": count}
+                    for tag, count in sorted(counter.items(), key=lambda pair: (-pair[1], pair[0]))
+                ]
+                for step, counter in counts.items()
+            }
+            stats["wrong_choices"] = by_step.get("initial", [])
+            stats["wrong_choices_by_step"] = by_step
             stats["listened"] = listened
         return stats
 
     @api.delete("/rooms/{code}")
     def close(code: str, x_owner: str = Header(max_length=100)):
+        code = code.strip().upper()
         with engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
             owner(conn, code, x_owner)

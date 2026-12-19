@@ -40,3 +40,32 @@ export async function extract(
     method: result.method,
   };
 }
+
+export async function projectApi<T>(
+  path: string,
+  signal: AbortSignal,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const response = await fetch("/api/v1/" + path, {
+    method,
+    signal,
+    cache: "no-store",
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (response.status === 409)
+    throw new Error(
+      "Proje sürümü değişti (409). Kaynağı kontrol edip yeniden deneyin.",
+    );
+  if (!response.ok || !data)
+    throw new Error(
+      typeof data?.detail === "string"
+        ? data.detail + " (" + response.status + ")"
+        : response.status === 422
+          ? "Ders ve kaynak bilgilerini kontrol edin (422)."
+          : "Yerel üretim servisi yanıt vermedi.",
+    );
+  return data;
+}

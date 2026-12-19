@@ -1,3 +1,4 @@
+import { validatedGoal } from '../validation/learningGoal';
 import type {
   Block,
   CheckSummary,
@@ -194,12 +195,14 @@ export function createPaydaApi(client: PaydaApiClient = defaultApiClient) {
       projectId: string,
       payload: GenerateProjectPayload
     ): Promise<GenerateAcceptedResponse> {
+      const goal = validatedGoal(payload.learning_goal);
+      if (!goal) return Promise.reject(new Error('Öğrenme hedefi 5 ile 800 karakter arasında olmalı.'));
       return client.request<GenerateAcceptedResponse>({
         method: 'POST',
         path: `/projects/${encodeURIComponent(projectId)}/generate`,
         baseRev: payload.base_rev,
         body: {
-          learning_goal: payload.learning_goal,
+          learning_goal: goal,
           support_preferences: payload.support_preferences,
           regenerate_item_id: payload.regenerate_item_id,
           variant_kind: payload.variant_kind,

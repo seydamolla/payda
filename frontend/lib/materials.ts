@@ -7,7 +7,8 @@ export type Material = Source & {
   id: string;
   lesson: Lesson;
   content: Generation;
-  origin: "manual" | "example" | "import";
+  origin: "manual" | "example" | "import" | "queue";
+  serverRevision?: number;
   original?: Generation;
   approvedAt?: number;
   updatedAt: number;

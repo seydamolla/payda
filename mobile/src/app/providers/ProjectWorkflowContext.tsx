@@ -130,11 +130,17 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     async (err: unknown, fallbackDraftProject?: Project, note?: string) => {
       if (isPaydaApiError(err)) {
         setLastError(err);
-        if (err.code === 'NETWORK_UNAVAILABLE' || err.code === 'SERVICE_UNAVAILABLE') {
+        if (err.code === 'NETWORK_UNAVAILABLE' || err.code === 'SERVICE_UNAVAILABLE' || err.code === 'REVISION_CONFLICT') {
           if (err.code === 'NETWORK_UNAVAILABLE') {
             setIsOfflineMode(true);
           }
           if (fallbackDraftProject) {
+            const previous = await offlineDraftStore.getDraft(fallbackDraftProject.id);
+            if (previous && (previous.base_rev !== fallbackDraftProject.rev ||
+                previous.project_snapshot.updated_at !== project?.updated_at)) {
+              setLastError('Daha yeni bir yerel taslak var. Kaydınızı korumak için projeyi yeniden açın.');
+              return;
+            }
             const saved = await offlineDraftStore.saveDraft(
               fallbackDraftProject,
               fallbackDraftProject.rev,
@@ -148,7 +154,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         setLastError(err instanceof Error ? err.message : 'Beklenmeyen bir hata oluştu.');
       }
     },
-    []
+    [project]
   );
 
   const refreshProjectsList = useCallback(async () => {
@@ -196,6 +202,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
           return existingDraft.project_snapshot;
         }
 
+        setOfflineDraft(null);
         setProject(serverProject);
         await offlineDraftStore.setActiveProjectId(serverProject.id);
         return serverProject;
@@ -204,6 +211,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         if (fallbackDraft) {
           setProject(fallbackDraft.project_snapshot);
           setOfflineDraft(fallbackDraft);
+          await offlineDraftStore.setActiveProjectId(projectId);
         }
         await handleApiFailure(err);
         return fallbackDraft?.project_snapshot ?? null;
@@ -214,32 +222,29 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     [handleApiFailure]
   );
 
+  const flushDraft = useCallback(async (current: Project): Promise<Project> => {
+    const synced = await offlineDraftStore.syncPending(current, offlineDraft, paydaApi.syncDraft);
+    if (synced !== current) {
+      setProject(synced);
+      setOfflineDraft(null);
+      setIsOfflineMode(false);
+    }
+    return synced;
+  }, [offlineDraft]);
+
   const syncLatestFromServer = useCallback(async () => {
     if (!project) return;
     setIsLoading(true);
     setLastError(null);
     try {
-      if (isLocalOnlyProjectId(project.id) || offlineDraft?.is_dirty) {
-        const snapshot = offlineDraft?.project_snapshot ?? project;
-        const syncedProject = await paydaApi.syncDraft(snapshot, offlineDraft?.base_rev ?? project.rev);
-        await offlineDraftStore.clearDraft(project.id);
-        await offlineDraftStore.setActiveProjectId(syncedProject.id);
-        setOfflineDraft(null);
-        setIsOfflineMode(false);
-        setProject(syncedProject);
-        return;
-      }
-
-      const serverProject = await paydaApi.getProject(project.id);
-      setIsOfflineMode(false);
-
-      setProject(serverProject);
+      const synced = await flushDraft(project);
+      if (synced === project) await loadProjectById(project.id);
     } catch (err) {
       await handleApiFailure(err);
     } finally {
       setIsLoading(false);
     }
-  }, [handleApiFailure, offlineDraft, project]);
+  }, [flushDraft, handleApiFailure, loadProjectById, project]);
 
   const createNewProject = useCallback(
     async (payload: CreateProjectPayload): Promise<Project | null> => {
@@ -351,6 +356,10 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     setIsLoading(true);
     setLastError(null);
     try {
+      if (offlineDraft?.is_dirty || (await offlineDraftStore.getDraft(project.id))?.is_dirty) {
+        setLastError('Eşitlenmemiş çalışma silinmedi. Önce taslağı sunucuyla eşitleyin.');
+        return false;
+      }
       if (!project.id.startsWith('local-')) {
         await paydaApi.deleteProject(project.id);
       }
@@ -367,7 +376,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     } finally {
       setIsLoading(false);
     }
-  }, [handleApiFailure, project]);
+  }, [handleApiFailure, offlineDraft, project]);
 
   const addTextSource = useCallback(
     async (text: string): Promise<boolean> => {
@@ -411,16 +420,18 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
 
       setIsLoading(true);
       setLastError(null);
+      let current = project;
       try {
+        current = await flushDraft(project);
         const source = await paydaApi.addTextSource(project.id, {
-          base_rev: project.rev,
+          base_rev: current.rev,
           kind: 'text',
           text,
         });
         const refreshed = await paydaApi.getProject(project.id);
         setProject({
           ...refreshed,
-          sources: refreshed.sources.length > 0 ? refreshed.sources : [...project.sources, source],
+          sources: refreshed.sources.length > 0 ? refreshed.sources : [...current.sources, source],
         });
         setIsOfflineMode(false);
         return true;
@@ -428,9 +439,9 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         const now = new Date().toISOString();
         const localSourceId = `local-src-${Date.now()}`;
         const updatedLocal: Project = {
-          ...project,
+          ...current,
           sources: [
-            ...project.sources,
+            ...current.sources,
             {
               id: localSourceId,
               project_id: project.id,
@@ -456,7 +467,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         setIsLoading(false);
       }
     },
-    [handleApiFailure, project]
+    [flushDraft, handleApiFailure, project]
   );
 
   const uploadFileSource = useCallback(
@@ -470,15 +481,17 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       }
       setIsLoading(true);
       setLastError(null);
+      let current = project;
       try {
+        current = await flushDraft(project);
         const source = await paydaApi.uploadFileSource(project.id, {
           ...payload,
-          base_rev: project.rev,
+          base_rev: current.rev,
         });
         const refreshed = await paydaApi.getProject(project.id);
         setProject({
           ...refreshed,
-          sources: refreshed.sources.length > 0 ? refreshed.sources : [...project.sources, source],
+          sources: refreshed.sources.length > 0 ? refreshed.sources : [...current.sources, source],
         });
         setIsOfflineMode(false);
         return true;
@@ -489,7 +502,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         setIsLoading(false);
       }
     },
-    [handleApiFailure, project]
+    [flushDraft, handleApiFailure, project]
   );
 
   const saveSourceBlocks = useCallback(
@@ -523,18 +536,18 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       }
       setIsLoading(true);
       setLastError(null);
+      let current = project;
       try {
+        current = await flushDraft(project);
         await paydaApi.updateSourceBlocks(project.id, sourceId, {
-          base_rev: project.rev,
+          base_rev: current.rev,
           blocks,
         });
         const refreshed = await paydaApi.getProject(project.id);
         setProject(refreshed);
-        await offlineDraftStore.clearDraft(project.id);
-        setOfflineDraft(null);
         return true;
       } catch (err) {
-        const updatedSources = project.sources.map((src) =>
+        const updatedSources = current.sources.map((src) =>
           src.id === sourceId
             ? {
                 ...src,
@@ -543,7 +556,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
             : src
         );
         const updatedLocal: Project = {
-          ...project,
+          ...current,
           sources: updatedSources,
           updated_at: new Date().toISOString(),
         };
@@ -553,7 +566,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         setIsLoading(false);
       }
     },
-    [handleApiFailure, project]
+    [flushDraft, handleApiFailure, project]
   );
 
   const pollJobUntilDone = useCallback(async (jobId: string): Promise<Job | null> => {
@@ -597,9 +610,11 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       }
       setIsLoading(true);
       setLastError(null);
+      let current = project;
       try {
+        current = await flushDraft(project);
         const accepted = await paydaApi.generateProject(project.id, {
-          base_rev: project.rev,
+          base_rev: current.rev,
           learning_goal: params.learning_goal,
           support_preferences: params.support_preferences,
           regenerate_item_id: params.regenerate_item_id,
@@ -624,12 +639,10 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
             : 'Üretim sunucuda devam ediyor. Daha sonra güncel çalışmayı yükleyin.'));
           return false;
         }
-        await offlineDraftStore.clearDraft(project.id);
-        setOfflineDraft(null);
         return true;
       } catch (err) {
         const localDraftProject: Project = {
-          ...project,
+          ...current,
           learning_goal: params.learning_goal,
           support_preferences: params.support_preferences,
           updated_at: new Date().toISOString(),
@@ -640,7 +653,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         setIsLoading(false);
       }
     },
-    [handleApiFailure, pollJobUntilDone, project]
+    [flushDraft, handleApiFailure, pollJobUntilDone, project]
   );
 
   const updateRevisionItem = useCallback(

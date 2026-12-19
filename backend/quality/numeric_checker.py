@@ -9,6 +9,7 @@ import re
 from collections import deque
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal, localcontext
 from fractions import Fraction
 
 from .issue_manager import Issue
@@ -77,6 +78,48 @@ _PERCENT_QUESTION = re.compile(
 _DISCOUNT_AMOUNT = re.compile(r"\bindirim\s+(?:tutar[ıi]|miktar[ıi])" + _QUESTION_TAIL, re.IGNORECASE)
 _DISCOUNT_PRICE = re.compile(r"\bindirim(?:li|\s+sonrası)\s+fiyat[ıi]?" + _QUESTION_TAIL, re.IGNORECASE)
 
+# A deliberately bounded grammar for two consecutive changes to one TL price.
+# The full sentence must match: identifying the rates alone cannot establish
+# either their calculation bases or the question's requested quantity.
+_SUCCESSIVE_PREFIX = re.compile(
+    rf"^(?:(?:bir\s+)?(?:ürünün\s+)?(?:başlangıç\s+|ilk\s+)?fiyatı\s+)?"
+    rf"(?P<amount>\d{{1,3}}(?:\.\d{{3}})+(?:,\d{{1,50}})?|\d{{1,50}}(?:[.,]\d{{1,50}})?)"
+    r"\s*(?:tl|₺)(?:['’](?:lik|lık|ye|ya|nin|nın))?"
+    r"(?:\s+(?:olan\s+)?bir\s+[^\W\d_]+|\s+ürün(?:e|ün)?|\s+için)?"
+    r"(?:\s+fiyatına)?"
+    r"[\s.,]*(?:önce\s+|ilk\s+olarak\s+)?", re.IGNORECASE,
+)
+_SUCCESSIVE_TARGET = re.compile(
+    r"(?<!\w)(?:(?P<price>(?:son\s+|nihai\s+|indirimli\s+|indirim\s+sonrası\s+)?fiyat[ıi]?)|"
+    r"(?P<discount>indirim(?:\s+(?:tutar[ıi]|miktar[ıi]))?)|"
+    r"(?P<decrease>(?:ilk\s+fiyata\s+göre\s+)?(?:net|toplam)\s+(?:azalma|düşüş)(?:\s+miktar[ıi])?))"
+    r"\s+(?:kaç(?:tır)?(?:\s+tl)?|ne\s+kadar(?:dır)?|nedir)(?:\s+(?:olur|eder|olmuştur))?\s*[?.]?$"
+    r"|(?<!\w)(?P<payment>kaç\s+tl\s+ödenir)\s*[?.]?$"
+    r"|(?<!\w)(?P<decreased>(?:fiyat\s+)?(?:net\s+)?kaç\s+tl\s+(?:azalmıştır|azalır|düşmüştür|düşer))\s*[?.]?$",
+    re.IGNORECASE,
+)
+_CHANGE = (
+    r"(?:zam(?:lan(?:ıyor|ır|dı|mış))?|artış|art(?:ıyor|ır)|artır(?:ılıyor|ılır|ıldı)|yüksel(?:iyor|tiliyor)|"
+    r"indirim(?:e\s+gir(?:iyor|er|di))?|düş(?:üyor|ürülüyor|er)|ucuzl(?:uyor|ar|adı))"
+)
+_RATE = r"(?:%\s*|yüzde\s+)\d{1,50}(?:[.,]\d{1,50})?"
+_BASIS = (
+    r"(?:(?:ilk|başlangıçtaki|başlangıç|eski|orijinal|yeni|zamlı|zam\s+sonrası|güncel)\s+"
+    r"(?:fiyat(?:ı|a|ın|ının)?|tutar(?:ı|a|ın|ının)?)(?:\s+üzerinden)?)"
+)
+_SUCCESSIVE_STEP = re.compile(
+    rf"(?:(?P<basis>{_BASIS})\s+)?"
+    rf"(?:(?P<rate>{_RATE})(?P<part>['’]s?[ıiuü]\s+kadar)?\s+(?P<change>{_CHANGE})|"
+    rf"(?P<reverse_change>{_CHANGE})\s*:?\s+(?P<reverse_rate>{_RATE}))"
+    r"(?:\s+(?:yapılırsa|yapılıyor|yapılır|yapıldı|uygulanırsa|uygulanıyor|uygulanır|uygulandı))?(?!\w)",
+    re.IGNORECASE,
+)
+_SUCCESSIVE_LINK = re.compile(
+    r"\s*(?:[,.;]\s*(?:(?:ve\s+)?(?:sonra|ardından|daha\s+sonra)\s+)?|"
+    r"(?:ve\s+(?:(?:sonra|ardından|daha\s+sonra)\s+)?|(?:sonra|ardından|daha\s+sonra)\s+))",
+    re.IGNORECASE,
+)
+
 
 def _number(raw: str) -> Fraction:
     raw = raw.replace("−", "-")
@@ -85,6 +128,69 @@ def _number(raw: str) -> Fraction:
     elif re.fullmatch(r"-?\d{1,3}(?:\.\d{3})+", raw):
         raw = raw.replace(".", "")
     return Fraction(raw)
+
+
+def _successive_fraction(prompt: str) -> Fraction | None:
+    if len(prompt) > 512:
+        return None
+    prompt = prompt.strip().translate(str.maketrans({"I": "ı", "İ": "i"})).lower()
+    prefix = _SUCCESSIVE_PREFIX.match(prompt)
+    target = _SUCCESSIVE_TARGET.search(prompt)
+    if not prefix or not target:
+        return None
+    changes = prompt[prefix.end():target.start()].rstrip(" ,.;\t\n")
+    first = _SUCCESSIVE_STEP.match(changes)
+    link = _SUCCESSIVE_LINK.match(changes, first.end()) if first else None
+    second = _SUCCESSIVE_STEP.fullmatch(changes, link.end()) if link else None
+    if not first or not second:
+        return None
+    try:
+        initial = _number(prefix["amount"])
+        current = initial
+        discounts = []
+        for index, step in enumerate((first, second)):
+            basis = step["basis"] or ""
+            initial_basis = basis.startswith(("ilk", "başlangıç", "eski", "orijinal"))
+            if (index == 0 and basis and not initial_basis) or (step["part"] and not basis):
+                return None
+            if basis.startswith("zam") and discounts:
+                return None
+            rate_text = step["rate"] or step["reverse_rate"]
+            rate_digits = re.search(_UNSIGNED_NUMBER, rate_text)[0]
+            if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", rate_digits):
+                return None
+            rate = Fraction(rate_digits.replace(",", ".")) / 100
+            change = step["change"] or step["reverse_change"]
+            discount = change.startswith(("indirim", "düş", "ucuzl"))
+            delta = (initial if initial_basis else current) * rate
+            if discount:
+                if rate > 1 or delta > current:
+                    return None
+                discounts.append(delta)
+                current -= delta
+            else:
+                current += delta
+        if target["discount"]:
+            # Multiple discounts make an unqualified discount amount ambiguous.
+            return discounts[0] if len(discounts) == 1 else None
+        if target["decrease"] or target["decreased"]:
+            return initial - current if current <= initial else None
+        if (target["price"] or "").startswith("indirim") and not discount:
+            return None
+        return current
+    except ValueError:
+        return None
+
+
+def successive_amount(prompt: str) -> Decimal | None:
+    """Return the exact requested value of a supported successive TL calculation."""
+    result = _successive_fraction(prompt)
+    if result is None:
+        return None
+    with localcontext() as context:
+        # Literal decimal rates and money amounts always produce terminating decimals.
+        context.prec = len(str(abs(result.numerator))) + result.denominator.bit_length()
+        return Decimal(result.numerator) / Decimal(result.denominator)
 
 
 def _unit(raw: str | None) -> tuple[str, Fraction | int]:
@@ -322,6 +428,19 @@ def arithmetic_issues(prompt: str, answer: str, path: str) -> list[Issue]:
         return issues
 
     prompt_tokens = _tokens(prompt)
+    rates = [token for token in prompt_tokens if token.key[0] == "percent"]
+    if len(rates) >= 2 or len(re.findall(r"%|\byüzde\b", prompt, re.IGNORECASE)) >= 2:
+        expected = _successive_fraction(prompt)
+        result = _answer_result(answer, "TRY")
+        if expected is None or result is None:
+            return [_review(path, prompt)]
+        # A three-place decimal point can also be a Turkish thousands separator.
+        # Do not block an exact decimal answer solely on that ambiguity.
+        dotted = re.fullmatch(r"\s*([+-]?\d{1,3}\.\d{3})\s*(?:TL|₺)?\s*", answer, re.I)
+        if dotted and result[0] != expected and Fraction(dotted[1]) == expected:
+            return [_review(path, prompt)]
+        issue = _wrong_result(path, expected, result[0], result[1], prompt)
+        return [issue] if issue else []
     if any(token.key[0] == "date" for token in prompt_tokens):
         return issues
 
@@ -350,7 +469,6 @@ def arithmetic_issues(prompt: str, answer: str, path: str) -> list[Issue]:
         except ValueError:
             return [_review(path, conversion[0])]
 
-    rates = [token for token in prompt_tokens if token.key[0] == "percent"]
     if rates and len(prompt_tokens) > 1:
         amounts = [token for token in prompt_tokens if token.key[0] != "percent"]
         if len(rates) != 1 or len(amounts) != 1:

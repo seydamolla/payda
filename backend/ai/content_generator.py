@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+import re
 import uuid
 
+from ..quality.semantic_checker import _content_words, _overlap
 from .concept_extractor import ConceptExtractor
 from .model_manager import ModelManager
 from .ollama_client import OllamaClient, OllamaGenerateResult
@@ -13,7 +15,6 @@ from .retry_manager import RetryManager
 from .schemas import (
     AnswerKeyEntry,
     ConceptExtractionResult,
-    EvaluationCriterion,
     GeneratedItem,
     GeneratedVariant,
     GenerationFinding,
@@ -28,6 +29,18 @@ from .schemas import (
     VariantKind,
     VariantSupportConfig,
 )
+
+
+def _has_source_evidence(item: LLMItemDraft, blocks: dict[str, SourceBlockInput]) -> bool:
+    """Reject unsupported citations; overlap is a necessary check, not proof."""
+    if not item.source_block_ids or any(bid not in blocks for bid in item.source_block_ids):
+        return False
+    text = " ".join(blocks[bid].text for bid in set(item.source_block_ids))
+    evidence = re.sub(r"^Soru\s+\d+:", "", item.prompt, flags=re.I) + " " + item.teacher_answer
+    if _overlap(_content_words(evidence), _content_words(text)):
+        return True
+    numbers = r"\b\d+(?:[.,/]\d+)?\b"
+    return bool(set(re.findall(numbers, evidence)) & set(re.findall(numbers, text)))
 
 
 class ContentGenerator:
@@ -71,7 +84,7 @@ class ContentGenerator:
         draft: LLMVariantDraft,
         expected_count: int,
         supports: VariantSupportConfig,
-        valid_block_ids: set[str],
+        block_map: dict[str, SourceBlockInput],
     ) -> list[str]:
         issues: list[str] = []
         if len(draft.items) != expected_count:
@@ -112,11 +125,16 @@ class ContentGenerator:
             if supports.glossary and not item.glossary_terms:
                 issues.append(f"Soru {idx} için kavram sözlüğü (glossary_terms) eksik.")
 
-            bad_refs = [bid for bid in item.source_block_ids if bid not in valid_block_ids]
-            if bad_refs:
+            bad_refs = [bid for bid in item.source_block_ids if bid not in block_map]
+            if not item.source_block_ids:
+                issues.append(f"Soru {idx} için source_block_ids boş.")
+            elif bad_refs:
                 issues.append(
                     f"Soru {idx} geçersiz source_block_ids içeriyor: {', '.join(bad_refs)}"
                 )
+
+            elif not _has_source_evidence(item, block_map):
+                issues.append(f"Soru {idx}: source_block_ids ile içerik bağı bulunamadı.")
 
         if supports.second_language and not (draft.second_language_note or "").strip():
             issues.append("İkinci dil desteği açık olmasına rağmen second_language_note boş.")
@@ -127,8 +145,10 @@ class ContentGenerator:
     def _build_source_refs(
         item_draft: LLMItemDraft,
         block_map: dict[str, SourceBlockInput],
-        fallback_block: SourceBlockInput,
     ) -> list[SourceRef]:
+        # A partially invalid citation must not become a verified reference by filtering.
+        if not _has_source_evidence(item_draft, block_map):
+            return []
         refs: list[SourceRef] = []
         seen: set[str] = set()
         for bid in item_draft.source_block_ids:
@@ -142,14 +162,6 @@ class ContentGenerator:
                     )
                 )
                 seen.add(bid)
-        if not refs:
-            refs.append(
-                SourceRef(
-                    source_id=fallback_block.source_id,
-                    block_id=fallback_block.id,
-                    excerpt=fallback_block.text.strip()[:160],
-                )
-            )
         return refs
 
     def _convert_draft_to_variant(
@@ -157,16 +169,17 @@ class ContentGenerator:
         *,
         variant_kind: VariantKind,
         supports: VariantSupportConfig,
-        draft: LLMVariantDraft,
+        draft: LLMVariantDraft | None,
         block_map: dict[str, SourceBlockInput],
-        fallback_block: SourceBlockInput,
         locked_items: list[GeneratedItem],
+        existing_answer_keys: list[AnswerKeyEntry],
         regenerate_item_id: str | None = None,
     ) -> tuple[GeneratedVariant, list[AnswerKeyEntry]]:
         items: list[GeneratedItem] = []
         answer_keys: list[AnswerKeyEntry] = []
+        key_map = {entry.item_id: entry for entry in existing_answer_keys}
 
-        if regenerate_item_id and locked_items:
+        if regenerate_item_id and draft is not None:
             # Keep locked and untouched items intact, swapping only the regenerated slot.
             replacement_draft = draft.items[0]
             for existing in locked_items:
@@ -177,50 +190,23 @@ class ContentGenerator:
                         draft=replacement_draft,
                         supports=supports,
                         block_map=block_map,
-                        fallback_block=fallback_block,
                     )
                     items.append(new_item)
                     answer_keys.append(self._materialize_answer_key(existing.id, replacement_draft))
                 else:
                     items.append(existing)
-                    answer_keys.append(
-                        AnswerKeyEntry(
-                            item_id=existing.id,
-                            answer=existing.teacher_answer or "Mevcut onaylı cevap korundu.",
-                            explanation="Kilitli veya değiştirilmeyen soru.",
-                            total_points=10,
-                            rubric=[
-                                EvaluationCriterion(
-                                    criterion="Önceki madde korundu",
-                                    points=10,
-                                    expected_evidence="Öğretmen incelemesiyle doğrulanan yanıt.",
-                                )
-                            ],
-                        )
-                    )
+                    if existing.id in key_map:
+                        answer_keys.append(key_map[existing.id])
         else:
             # Preserve locked items verbatim, appending newly generated items up to target order.
             order_cursor = 1
             for existing in locked_items:
                 if existing.is_locked:
                     items.append(existing.model_copy(update={"order": order_cursor}))
-                    answer_keys.append(
-                        AnswerKeyEntry(
-                            item_id=existing.id,
-                            answer=existing.teacher_answer or "Mevcut onaylı cevap korundu.",
-                            explanation="Kilitli soru olduğu için önceki yanıt korundu.",
-                            total_points=10,
-                            rubric=[
-                                EvaluationCriterion(
-                                    criterion="Kilitli madde korundu",
-                                    points=10,
-                                    expected_evidence="Öğretmen incelemesiyle doğrulanan yanıt.",
-                                )
-                            ],
-                        )
-                    )
+                    if existing.id in key_map:
+                        answer_keys.append(key_map[existing.id])
                     order_cursor += 1
-            for item_draft in draft.items:
+            for item_draft in draft.items if draft else []:
                 item_id = f"{variant_kind}-{uuid.uuid4().hex[:8]}"
                 new_item = self._materialize_item(
                     item_id=item_id,
@@ -228,7 +214,6 @@ class ContentGenerator:
                     draft=item_draft,
                     supports=supports,
                     block_map=block_map,
-                    fallback_block=fallback_block,
                 )
                 items.append(new_item)
                 answer_keys.append(self._materialize_answer_key(item_id, item_draft))
@@ -254,7 +239,6 @@ class ContentGenerator:
         draft: LLMItemDraft,
         supports: VariantSupportConfig,
         block_map: dict[str, SourceBlockInput],
-        fallback_block: SourceBlockInput,
     ) -> GeneratedItem:
         item = GeneratedItem(
             id=item_id,
@@ -267,7 +251,7 @@ class ContentGenerator:
             glossary_terms=(
                 draft.glossary_terms if supports.glossary and draft.glossary_terms else None
             ),
-            source_refs=self._build_source_refs(draft, block_map, fallback_block),
+            source_refs=self._build_source_refs(draft, block_map),
             is_locked=False,
         )
         return item.model_copy(update={"estimated_pages": self._estimate_item_pages(item, supports)})
@@ -311,14 +295,23 @@ class ContentGenerator:
                 )
             )
 
-        selected_model = model or self.model_manager.select_best_available_model()
-        runtime_opts = options or self.model_manager.build_runtime_options(temperature=0.25)
+        target_kinds: list[VariantKind]
+        if request.target_variant_kind:
+            target_kinds = [request.target_variant_kind]
+        else:
+            target_kinds = [k for k in ("standard", "supported") if k in request.support_preferences]
+
+        needs_generation = bool(request.regenerate_item_id) or any(
+            sum(item.is_locked for item in request.locked_items.get(kind, [])) < request.question_count
+            for kind in target_kinds
+        )
+        selected_model = model or (self.model_manager.select_best_available_model() if needs_generation else "")
+        runtime_opts = options or (self.model_manager.build_runtime_options(temperature=0.25) if needs_generation else None)
         block_map = {b.id: b for b in included_blocks}
-        fallback_block = included_blocks[0]
         telemetry_list: list[GenerationTelemetry] = []
 
         concept_result: ConceptExtractionResult | None = None
-        if run_concept_analysis and not request.regenerate_item_id:
+        if needs_generation and run_concept_analysis and not request.regenerate_item_id:
             concept_result, concept_tel, concept_warnings = self.concept_extractor.extract(
                 model=selected_model,
                 subject=request.subject,
@@ -338,12 +331,6 @@ class ContentGenerator:
                     )
                 )
 
-        target_kinds: list[VariantKind]
-        if request.target_variant_kind:
-            target_kinds = [request.target_variant_kind]
-        else:
-            target_kinds = [k for k in ("standard", "supported") if k in request.support_preferences]
-
         system_prompt = self.prompt_engine.build_system_prompt(request.output_language)
         variants: list[GeneratedVariant] = []
         teacher_answer_keys: dict[VariantKind, list[AnswerKeyEntry]] = {}
@@ -359,7 +346,9 @@ class ContentGenerator:
                     (i for i in existing_items if i.id == request.regenerate_item_id),
                     None,
                 )
-                if target_item and target_item.is_locked:
+                if target_item is None:
+                    raise ValueError(f"Yeniden üretilecek soru bulunamadı (item_id={request.regenerate_item_id}).")
+                if target_item.is_locked:
                     raise ValueError(
                         f"Kilitli soru yeniden üretilemez (item_id={request.regenerate_item_id})."
                     )
@@ -369,8 +358,21 @@ class ContentGenerator:
                 ]
             else:
                 locked_only = [i for i in existing_items if i.is_locked]
-                expected_count = max(1, request.question_count - len(locked_only))
+                expected_count = max(0, request.question_count - len(locked_only))
                 locked_prompts = [i.prompt for i in locked_only]
+
+            if expected_count == 0:
+                variant, keys = self._convert_draft_to_variant(
+                    variant_kind=kind,
+                    supports=supports,
+                    draft=None,
+                    block_map=block_map,
+                    locked_items=existing_items,
+                    existing_answer_keys=request.existing_answer_keys.get(kind, []),
+                )
+                variants.append(variant)
+                teacher_answer_keys[kind] = keys
+                continue
 
             def _invoke_variant(
                 _attempt: int,
@@ -404,10 +406,12 @@ class ContentGenerator:
                     d,
                     _exp,
                     _sup,
-                    set(block_map.keys()),
+                    block_map,
                 ),
             )
             telemetry_list.append(tel)
+            if len(draft.items) != expected_count:
+                raise ValueError("Model istenen sayıda soru üretmedi. Yeniden deneyin.")
 
             if draft.material_intro.strip():
                 material_intros[kind] = draft.material_intro.strip()
@@ -419,8 +423,8 @@ class ContentGenerator:
                 supports=supports,
                 draft=draft,
                 block_map=block_map,
-                fallback_block=fallback_block,
                 locked_items=existing_items,
+                existing_answer_keys=request.existing_answer_keys.get(kind, []),
                 regenerate_item_id=request.regenerate_item_id,
             )
             variants.append(variant.model_copy(update={
@@ -436,7 +440,13 @@ class ContentGenerator:
                         variant_kind=kind,
                         code="AI_QUALITY_CHECK",
                         message=issue,
-                        severity="blocking" if "yasaklı ifade" in issue.lower() else "warning",
+                        severity=(
+                            "blocking"
+                            if "yasaklı ifade" in issue.lower()
+                            or "source_block_ids" in issue
+                            or "soru üretilmeliydi" in issue.lower()
+                            else "warning"
+                        ),
                     )
                 )
 

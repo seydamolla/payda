@@ -12,16 +12,16 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m backend.spec
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8231
 ```
 
-API belgesi http://127.0.0.1:8000/docs adresindedir. Çevrimdışı sözleşme contracts/openapi.yaml dosyasında.
+API belgesi http://127.0.0.1:8231/docs adresindedir. Çevrimdışı sözleşme contracts/openapi.yaml dosyasında.
 SQLite dosyası data/payda.sqlite, alternatif konum için PAYDA_DB kullanılır. Testler geçici dosya kullanır.
 
 ## İlk deneme
 
 ```powershell
-$base = 'http://127.0.0.1:8000/api/v1'
+$base = 'http://127.0.0.1:8231/api/v1'
 Invoke-RestMethod "$base/health"
 $project = Invoke-RestMethod -Method Post -Uri "$base/projects" -ContentType 'application/json; charset=utf-8' -InFile contracts/project.json
 Invoke-RestMethod "$base/projects/$($project.id)"
@@ -49,7 +49,7 @@ Hata türü urn:payda:http:{durum}. Kırıcı değişiklikler /api/v2 altında p
 ## Üretim kuyruğu
 
 Tek Uvicorn süreci kullanın. Ollama yerelde 127.0.0.1:11434 üzerinde çalışmalı.
-Varsayılan model qwen3:4b-instruct. Başka bir yerel model için PAYDA_MODEL ayarlanabilir.
+Varsayılan model qwen3:4b-instruct. Son provada bu model üç denemede guidance kontrolünden geçemedi. Aynı örnek yüklü llama3.2:latest ile tamamlandı. Sonuç model çıktısına bağlıdır. Bu modeli denemek için PowerShell oturumunda sunucuyu veya örneği başlatmadan önce `$env:PAYDA_MODEL = "llama3.2:latest"` ayarlayın.
 Geçici veritabanında bir Türkçe sorusu üretmek için depo kökünde çalıştırın.
 
 ```powershell
@@ -64,7 +64,11 @@ POST /api/v1/projects/{id}/generate için örnek gövde aşağıdadır.
 ```
 
 Aynı isteği tekrar gönderirken aynı Idempotency-Key başlığını kullanın.
-202 yanıtındaki job_id ile GET /api/v1/jobs/{job_id} çağırın.
+202 yanıtındaki Location başlığı işin göreli adresidir. job_id ile GET /api/v1/jobs/{job_id} de kullanılabilir.
+Web istemcisi her kaynak yazımından sonra GET /api/v1/projects/{id} ile güncel rev değerini alıp bir sonraki base_rev olarak göndermeli. Başarıda current_revision.rev ile işin result_rev değerini karşılaştırın. Arada başka bir yazım varsa güncel projeyi yeniden gösterin. FAILED veya CANCELLED durumunda sorgulamayı durdurun. 409 durumunda güncel sürümü yükleyin, 422 durumunda girdiyi düzeltin.
+
+Model kurmadan aynı akışı, dışlanan blok kontrolünü ve 202, 409, 422 yanıtlarını denemek için depo kökünde `python -m pytest -q tests/test_jobs.py::test_web_generation_contract` çalıştırın. Örnek HTTP istekleri `tests/test_jobs.py` içindeki `prepare` ve `test_web_generation_contract` fonksiyonlarında yer alır.
+
 QUEUED ve RUNNING sırasında bekleyin. SUCCEEDED olunca projeyi yeniden okuyun.
 current_revision içinde iki sürüm ve öğretmen yanıtları bulunur. Bu veri yalnızca öğretmen içindir.
 Kaynak alıntısı kontrol edilir. Anlam ve pedagojik uygunluk öğretmen incelemesi gerektirir.
@@ -184,3 +188,16 @@ yeniden açılır. Arayüz bu ortak yanıt davranışını öğretmene bildirmel
   istekleri kontrolleri yeniden çalıştırır. Baskı sırasında sürüm değişirse 409 döner.
 
 Deneme verileri ve kalan sınırlamalar [kontrol notunda](docs/adim-5-kontrol.md).
+
+## Servis ve veri sahipliği
+
+| Bileşen | Adres ve sağlık kontrolü | Kimlik | Verinin sahibi |
+| --- | --- | --- | --- |
+| Web ve atölye, `backend.main:app` | 127.0.0.1:8231, `/api/v1/health` | Sunucunun verdiği proje UUID’si, sınıfta `X-Owner` ve `X-Attempt` | `PAYDA_DB` veya `data/payda.sqlite` |
+| Atölyeye QR ile katılım | 8232, geçici erişim | `X-Payda-Session` ve atölye oturumu | Web atölyesinin kayıtları |
+| Web materyal kitaplığı | Tarayıcı | Tarayıcı profili ve site adresi | IndexedDB, `payda-materials` |
+| Mobil uygulama, `backend.api.main:app` | 127.0.0.1:8000, `/health` | Mobil servisin proje kimliği ve revizyonu | `PAYDA_DATA_DIR` (varsayılan `backend/.data`) içinde `payda_v4.sqlite3`, `uploads` ve `exports` |
+
+Aynı ders adı iki serviste bağımsız projeler oluşturur. Tarayıcı taslağını sunucuya aktarırken dönen kimliği saklayın. Bir servisin proje kimliğini diğerine göndermeyin. Sınıf anahtarları kalıcı kullanıcı hesabı sağlamaz. Ortak depoya geçiş için önce yedek, kimlik eşlemesi, taşıma ve geri dönüş planı gerekir.
+
+Mobil üretimde hedef, baş ve son boşluklar temizlendikten sonra 5–800 karakter olmalı. Sınır dışındaki istekler kuyruğa girmeden 422 döner.

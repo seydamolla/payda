@@ -1153,6 +1153,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Accepted'
+          headers:
+            Location:
+              schema:
+                type: string
         '404':
           description: Not Found
           content:
@@ -3684,7 +3688,8 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/ClassroomReport'
         '404':
           description: Not Found
           content:
@@ -4218,6 +4223,67 @@ components:
       - pending_teacher_review_count
       - last_run_at
       title: Checks
+    ClassroomReport:
+      properties:
+        name:
+          type: string
+          title: Name
+        skill:
+          type: string
+          title: Skill
+        started:
+          type: integer
+          title: Started
+        completed:
+          type: integer
+          title: Completed
+        initial:
+          type: integer
+          title: Initial
+        transfer:
+          type: integer
+          title: Transfer
+        confident_errors:
+          type: integer
+          title: Confident Errors
+        routes:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Routes
+        wrong_choices:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/WrongChoice'
+            type: array
+          - type: 'null'
+          title: Wrong Choices
+        wrong_choices_by_step:
+          anyOf:
+          - additionalProperties:
+              items:
+                $ref: '#/components/schemas/WrongChoice'
+              type: array
+            type: object
+          - type: 'null'
+          title: Wrong Choices By Step
+        listened:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Listened
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - skill
+      - started
+      - completed
+      - initial
+      - transfer
+      - confident_errors
+      - routes
+      title: ClassroomReport
     CreateProject:
       properties:
         subject:
@@ -5230,4 +5296,22 @@ components:
       - items
       - estimated_pages
       title: Variant
+    WrongChoice:
+      properties:
+        id:
+          type: string
+          title: Id
+        ad:
+          type: string
+          title: Ad
+        count:
+          type: integer
+          title: Count
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - ad
+      - count
+      title: WrongChoice
 security: []

@@ -29,6 +29,13 @@ export function reconcileDraftWithServer(
   draft: OfflineDraft,
   serverProject: Project
 ): DraftReconciliationResult {
+  if (draft.project_id !== serverProject.id || draft.project_snapshot.id !== serverProject.id) {
+    return {
+      status: 'CONFLICT', localBaseRev: draft.base_rev, serverRev: serverProject.rev,
+      canProceedToOnlineSync: false,
+      message: 'Taslak bu projeye ait değil. Doğru projeyi yeniden açın.',
+    };
+  }
   if (draft.base_rev === serverProject.rev) {
     return {
       status: 'MATCHED',
@@ -103,7 +110,7 @@ export class OfflineDraftStore {
       is_dirty: true,
       can_approve: false,
       project_snapshot: project,
-      pending_note: pendingNote,
+      ...(pendingNote !== undefined ? { pending_note: pendingNote } : {}),
       saved_at: new Date().toISOString(),
     };
     await this.storage.setItem(`${DRAFT_PREFIX}${project.id}`, JSON.stringify(draft));
@@ -123,6 +130,48 @@ export class OfflineDraftStore {
     } catch {
       return null;
     }
+  }
+
+  // Only an acknowledged full snapshot may clear a pending draft.
+  async syncPending(
+    project: Project,
+    active: OfflineDraft | null,
+    send: (snapshot: Project, rev: number) => Promise<Project>
+  ): Promise<Project> {
+    if (active && (active.project_id !== project.id || active.project_snapshot.id !== project.id)) {
+      throw new Error('Açık proje ile taslak eşleşmiyor. Projeyi yeniden açın.');
+    }
+    const stored = await this.getDraft(project.id);
+    const draft = stored ?? active;
+    if (!draft?.is_dirty) return project;
+    const check = reconcileDraftWithServer(draft, project);
+    if (!check.canProceedToOnlineSync) throw new Error(check.message);
+    const snapshot = draft.project_snapshot;
+    const synced = await send(snapshot, draft.base_rev);
+    if ((!isLocalOnlyProjectId(project.id) && synced.id !== project.id) ||
+        synced.rev <= draft.base_rev ||
+        synced.learning_goal !== snapshot.learning_goal ||
+        !(Object.keys(snapshot.support_preferences) as (keyof Project['support_preferences'])[]).every(kind => {
+          const prefs = snapshot.support_preferences[kind];
+          return Object.entries(prefs).every(([key, value]) =>
+            synced.support_preferences[kind]?.[key as keyof typeof prefs] === value);
+        }) ||
+        !snapshot.sources.every(source => {
+          const saved = synced.sources.find(s => s.id === source.id);
+          return saved && source.blocks.every(block => saved.blocks.some(b =>
+            b.id === block.id && b.text === block.text && b.order === block.order &&
+            b.included === block.included && b.teacher_confirmed === block.teacher_confirmed
+          ));
+        })) {
+      throw new Error('Sunucu taslağın tamamını doğrulamadı. Yerel çalışma korundu.');
+    }
+    const latest = await this.getDraft(project.id);
+    if (JSON.stringify(latest) !== JSON.stringify(stored)) {
+      throw new Error('Eşitleme sırasında taslak değişti. Yeni değişiklikler korundu.');
+    }
+    await this.setActiveProjectId(synced.id);
+    await this.clearDraft(project.id);
+    return synced;
   }
 
   async clearDraft(projectId: string): Promise<void> {

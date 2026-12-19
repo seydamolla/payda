@@ -176,3 +176,26 @@ def test_reject_unsafe_or_unsupported_drafts(patch):
 
     draft = Draft.model_validate({"pairs": [{**PAIR, **patch}]})
     assert check(draft, [{"text": "Bir görüş."}], 1)
+
+
+def test_web_generation_contract(tmp_path):
+    async def generate(task, feedback):
+        return {"pairs": [PAIR]}
+
+    with client(tmp_path, generate) as c:
+        path = prepare(c)
+        latest = c.get(path).json()
+        assert latest["rev"] == 2
+        assert c.post(path + "/generate", json=dict(BODY, base_rev=1)).status_code == 409
+        assert c.post(path + "/generate", json=dict(BODY, learning_goal="  ")).status_code == 422
+        response = c.post(path + "/generate", json=dict(BODY, base_rev=latest["rev"]))
+        assert response.status_code == 202
+        assert response.headers["Location"] == ROOT + "/jobs/" + response.json()["job_id"]
+        job = result(c, response.headers["Location"])
+        assert job["status"] == "SUCCEEDED"
+        saved = c.get(path).json()
+        assert saved["rev"] == job["result_rev"] == saved["current_revision"]["rev"]
+        for variant in saved["current_revision"]["variants"]:
+            ref = variant["items"][0]["source_refs"][0]
+            assert ref["source_id"] == latest["sources"][0]["id"]
+            assert ref["block_id"] == latest["sources"][0]["blocks"][0]["id"]

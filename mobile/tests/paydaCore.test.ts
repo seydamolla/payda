@@ -1,3 +1,4 @@
+import { connectionHint } from '../src/core/config/env';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PaydaApiClient } from '../src/core/api/client';
@@ -382,4 +383,93 @@ test('uploadFileSource forwards base_rev and contrast_preset in FormData', async
   assert.equal(capturedBody.get('base_rev'), '2');
   assert.equal(capturedBody.get('contrast_preset'), 'document');
   assert.equal(capturedBody.get('kind'), 'image');
+});
+
+test('switching to B cannot send or clear a pending A, even at the same revision', async () => {
+  const store = new OfflineDraftStore(createMemoryStorage());
+  const a = makeProject();
+  const b = { ...a, id: 'proj-2' };
+  const draft = await store.saveDraft(a, a.rev);
+  let sent = false;
+  const send = async () => { sent = true; return b; };
+  assert.equal(reconcileDraftWithServer(draft, b).canProceedToOnlineSync, false);
+  await assert.rejects(() => store.syncPending(b, draft, send));
+  await assert.rejects(() => store.syncPending(b, { ...draft, project_id: b.id }, send));
+  assert.equal(await store.syncPending(b, null, send), b);
+  assert.equal(sent, false);
+  assert.deepEqual(await store.getDraft(a.id), draft);
+});
+
+test('pending source survives conflict, disconnection, partial response and restart', async () => {
+  const storage = createMemoryStorage();
+  const store = new OfflineDraftStore(storage);
+  const p = makeProject();
+  p.sources.push({ id: 's', project_id: p.id, kind: 'text', created_at: p.created_at,
+    blocks: [{ id: 'b', source_id: 's', text: 'Gönderilmemiş metin', order: 1, included: true, teacher_confirmed: true }] });
+  const draft = await store.saveDraft(p, p.rev);
+  for (const status of [409, 503]) {
+    await assert.rejects(() => store.syncPending(p, draft, async () => { throw new Error(String(status)); }));
+    assert.deepEqual(await new OfflineDraftStore(storage).getDraft(p.id), draft);
+  }
+  await assert.rejects(() => store.syncPending(p, draft, async () => makeProject(2)));
+  assert.deepEqual(await store.getDraft(p.id), draft);
+  const current = await store.syncPending(p, draft, async (snapshot, rev) => ({ ...snapshot, rev: rev + 1 }));
+  assert.equal(current.rev, 2);
+  assert.equal(current.sources[0].blocks[0].text, 'Gönderilmemiş metin');
+  assert.equal(await store.getDraft(p.id), null);
+});
+
+test('newer edits made during sync are not cleared', async () => {
+  const store = new OfflineDraftStore(createMemoryStorage());
+  const p = makeProject();
+  const draft = await store.saveDraft(p, p.rev);
+  await assert.rejects(() => store.syncPending(p, draft, async () => {
+    await store.saveDraft({ ...p, learning_goal: 'Yeni hedef' }, p.rev);
+    return makeProject(2);
+  }));
+  assert.equal((await store.getDraft(p.id))?.project_snapshot.learning_goal, 'Yeni hedef');
+});
+
+test('physical USB connection hint uses configured loopback port only', () => {
+  assert.ok(connectionHint('http://localhost:8000/api/v1').includes('adb reverse tcp:8000 tcp:8000'));
+  assert.ok(connectionHint('http://127.0.0.1:9000').includes('tcp:9000'));
+  assert.ok(!connectionHint('http://10.0.2.2:8000/api/v1').includes('adb reverse'));
+});
+
+test('generation trims goals and validates boundaries before sending HTTP', async () => {
+  const sent: string[] = [];
+  const api = createPaydaApi(new PaydaApiClient({ fetchImpl: async (_, init) => {
+    sent.push(JSON.parse(String(init?.body)).learning_goal);
+    return new Response('{}');
+  }}));
+  const send = (goal: string) => api.generateProject('proj-1', {
+    learning_goal: '  ' + goal + '  ', base_rev: 1, support_preferences: makeProject().support_preferences,
+  });
+  for (const length of [4, 801]) await assert.rejects(() => send('a'.repeat(length)));
+  for (const length of [5, 800]) await send('a'.repeat(length));
+  assert.deepEqual(sent, ['a'.repeat(5), 'a'.repeat(800)]);
+});
+
+test('sync rejects a response for another project and unconfirmed support choices', async () => {
+  const store = new OfflineDraftStore(createMemoryStorage());
+  const p = makeProject();
+  const draft = await store.saveDraft(p, p.rev);
+  await assert.rejects(() => store.syncPending(p, draft, async () => ({ ...makeProject(2), id: 'other' })));
+  const partial = makeProject(2);
+  partial.support_preferences.supported.hints = false;
+  await assert.rejects(() => store.syncPending(p, draft, async () => partial));
+  assert.deepEqual(await store.getDraft(p.id), draft);
+});
+
+test('a local-only draft may receive a permanent id after server acknowledgement', async () => {
+  const store = new OfflineDraftStore(createMemoryStorage());
+  const p = { ...makeProject(0), id: 'local-7' };
+  const draft = await store.saveDraft(p, p.rev);
+  const server = await store.syncPending(p, draft, async (snapshot, rev) => {
+    assert.equal(snapshot.id, p.id);
+    assert.equal(rev, 0);
+    return makeProject(1);
+  });
+  assert.equal(await store.getActiveProjectId(), server.id);
+  assert.equal(await store.getDraft(p.id), null);
 });

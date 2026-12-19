@@ -5,8 +5,9 @@ import os
 import re
 import unicodedata
 from decimal import Decimal
+from functools import lru_cache
 from threading import BoundedSemaphore
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import HTTPException
 from pydantic import Field, create_model, model_validator
@@ -14,7 +15,7 @@ from pydantic import Field, create_model, model_validator
 from .schemas import Input
 from .ai import OllamaClient, OllamaRuntimeOptions, OllamaError, OllamaResponseError
 from .quality import readability
-from .quality.numeric_checker import arithmetic_issues
+from .quality.numeric_checker import arithmetic_issues, successive_amount
 from .quality.models import Activity, Context
 from .quality.safety_checker import safety_issues
 
@@ -38,7 +39,7 @@ class Misconception(Input):
     note: Text
 
 
-# Ollama only receives the draft schema. The teacher adds the other fields.
+# Keep the original draft schema for three-question lessons.
 class _DraftQuestion(Input):
     prompt: Text
     correct: Short
@@ -73,6 +74,75 @@ class _DraftLesson(Input):
     transfer: _DraftQuestion
     foundation: Text
     strategy: Text
+
+
+class _PlainPrompt(Input):
+    prompt: Text
+
+
+class _ReadingPlan(Input):
+    # Compose a reading guide without asking an LLM to invent a second solution.
+    focus: Literal[
+        "Soruda ne istendiğini bul.",
+        "Verilen sayıları ve birimleri işaretle.",
+        "Sorulan sözcüğü bul.",
+        "Olayın adını ve zaman bildiren sözleri bul.",
+    ]
+    action: Literal[
+        "Metni kısa parçalara ayırıp tekrar oku.",
+        "Değişimleri metindeki sırayla işaretle.",
+        "Seçenekleri tek tek sorudaki ifadeyle karşılaştır.",
+        "Her seçeneği cümlede yeniden dene.",
+    ]
+
+
+class _ErrorSuggestion(Input):
+    # A proposed explanation for a choice, never a judgement about a learner.
+    reason: Literal[
+        "İşlem sırası", "Oran seçimi", "Başlangıç tutarı", "Birim dönüşümü",
+        "Ara sonuç", "Yakın anlam", "Sözcük çağrışımı", "Karşıt anlam",
+        "Olay sırası", "Tarih eşleştirme", "Kavram ayrımı", "Soru kökü",
+        "Verilen bilgiyi yorumlama", "Gerekçe belirsiz",
+    ]
+    follow_up: Literal[
+        "Bu seçeneğe nasıl ulaştığını açıklamasını isteyin.",
+        "Soruda hangi bilginin istendiğini kendi sözleriyle anlatmasını isteyin.",
+        "Hangi bilgileri birlikte kullandığını sorun.",
+        "Bu seçenekle diğer seçenekler arasındaki farkı sorun.",
+        "Seçimini kaynaktaki hangi bilginin desteklediğini sorun.",
+    ]
+
+
+_Suggestions = Annotated[list[_ErrorSuggestion], Field(min_length=2, max_length=2)]
+
+
+class _DraftSupports(Input):
+    reading: _ReadingPlan
+    initial: _Suggestions
+    probe: _Suggestions
+    transfer: _Suggestions
+
+
+class _ExtendedDraft(_DraftLesson):
+    plain: _PlainPrompt
+    supports: _DraftSupports
+
+    def to_lesson(self):
+        data = self.model_dump(exclude={"plain", "supports"})
+        tags = {}
+        for name in ("initial", "probe", "transfer"):
+            ids = []
+            for option, item in zip(data[name]["wrong"], getattr(self.supports, name), strict=True):
+                tag = f"Y{len(tags) + 1}"
+                tags[tag] = Misconception(
+                    ad=f"{option[:120]} — {item.reason} (öneri)", note=item.follow_up,
+                )
+                ids.append(tag)
+            data[name]["wrong_tags"] = ids
+        # Only the wording can change. The model cannot replace the answer or reorder options.
+        data["plain"] = {**data["initial"], "prompt": self.plain.prompt}
+        plan = self.supports.reading
+        return Lesson.model_validate({**data, "reading": f"{plan.focus} {plan.action}", "misconceptions": tags})
 
 
 class Lesson(_DraftLesson):
@@ -121,17 +191,17 @@ def example():
                 }
             },
             plain={
-                "prompt": "60 TL. Önce %50 zam. Sonra %50 indirim. Son fiyat kaç TL?",
-                "correct": "45 TL",
+                "prompt": "100 TL. Önce %20 zam. Yeni fiyata %20 indirim. Son fiyat kaç TL?",
+                "correct": "96 TL",
                 "wrong": [
-                    "60 TL",
-                    "30 TL"
+                    "100 TL",
+                    "80 TL"
                 ],
                 "wrong_tags": [
                     "Y1",
                     "Y2"
                 ],
-                "explanation": "60 TL’nin yarısı 30 TL, zam sonrası 90 TL olur. 90 TL’nin yarısı 45 TL çıkınca 45 TL kalır."
+                "explanation": "100 TL’ye 20 TL ekle. 120 TL’nin %20’si 24 TL. 120 TL’den 24 TL çıkınca 96 TL kalır."
             },
             reading="Soruyu üç kısa adımda oku: 1) Başlangıç fiyatını bul. 2) İlk değişimi (zam) uygulayıp ara fiyatı yaz. 3) İkinci değişimi (indirim) mutlaka bu ara fiyat üzerinden hesapla.",
             initial=dict(
@@ -192,6 +262,46 @@ def _local_model(client):
     raise OllamaError("No supported local model installed")
 
 
+def _parse_number(raw):
+    if "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+", raw):
+        raw = raw.replace(".", "")
+    return Decimal(raw)
+
+
+def _parse_tl_option(option, *, allow_dotted_fraction=None, require_currency=False):
+    match = re.fullmatch(
+        r"(₺|tl)?\s*([+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?))\s*(tl|₺)?",
+        _option(option),
+    )
+    if not match or (match[1] and match[3]):
+        return None
+    if require_currency and not (match[1] or match[3]):
+        return None
+    raw = match[2]
+    if (
+        allow_dotted_fraction is not None
+        and allow_dotted_fraction != allow_dotted_fraction.to_integral_value()
+        and re.fullmatch(r"[+-]?\d{1,3}\.\d{3}", raw)
+        and Decimal(raw) == allow_dotted_fraction
+    ):
+        return Decimal(raw)
+    return _parse_number(raw)
+
+
+def _grouped_digits(int_digits):
+    sign = ""
+    if int_digits[:1] in "+-":
+        sign, int_digits = int_digits[0], int_digits[1:]
+    groups = []
+    while len(int_digits) > 3:
+        groups.append(int_digits[-3:])
+        int_digits = int_digits[:-3]
+    groups.append(int_digits)
+    return re.escape(sign) + r"\.?".join(reversed(groups))
+
+
 def _percentage(question):
     """Verify direct percentage questions without relying on a second model guess."""
     match = re.fullmatch(
@@ -204,59 +314,54 @@ def _percentage(question):
     amount, rate = map(int, match.groups())
     expected = Decimal(amount * rate) / 100
     for index, option in enumerate([question.correct, *question.wrong]):
-        value = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(?:tl|₺)?", _option(option))
-        if not value or (Decimal(value[1].replace(",", ".")) == expected) != (index == 0):
+        value = _parse_tl_option(
+            option, allow_dotted_fraction=expected if index == 0 else None
+        )
+        if value is None or value < 0 or (value == expected) != (index == 0):
             raise HTTPException(422, "Yüzde hesabını ve seçenekleri kontrol edip yeniden deneyin.")
     return amount, rate, str(expected).replace(".", ",")
 
 
 def _successive(question):
-    prompt = _normalize(question.prompt)
-    amount = re.search(r"(?<![\d.,])(\d+)\s*tl\b", prompt)
-    rates = list(re.finditer(r"%\s*(\d+)(?!\d|[.,]\d)", prompt))
-    if not amount or len(rates) < 2 or len(rates) != prompt.count("%"):
+    result = successive_amount(question.prompt)
+    if result is None:
         return None
 
-    result = Decimal(amount[1])
-    previous_end = 0
-    for rate in rates:
-        after = re.match(r"\s*([a-zçğıöşü]+)", prompt[rate.end():])
-        before = re.search(r"([a-zçğıöşü]+)\s*:?\s*$", prompt[previous_end:rate.start()])
-        for word in (after, before):
-            if not word:
-                continue
-            if word[1].startswith(("zam", "artış", "artır", "yüksel")) and not word[1].startswith("zaman"):
-                sign = 1
-                break
-            if word[1].startswith(("indirim", "düş", "ucuzla")):
-                sign = -1
-                break
-        else:
-            return None
-        # A word between two rates must not assign the operation twice.
-        previous_end = rate.end() + (after.end() if word is after else 0)
-        result *= 1 + sign * Decimal(rate[1]) / 100
-
     for index, option in enumerate([question.correct, *question.wrong]):
-        value = re.fullmatch(r"([+-]?\d+(?:[.,]\d+)?)\s*(?:tl|₺)?", _option(option))
-        if not value or (Decimal(value[1].replace(",", ".")) == result) != (index == 0):
+        value = _parse_tl_option(
+            option, allow_dotted_fraction=result if index == 0 else None
+        )
+        if value is None or (value == result) != (index == 0):
             raise HTTPException(422, "Cevap anahtarı hesapla uyuşmuyor.")
     return result
 
 
+def _answer_identity(text):
+    value = _option(text)
+    amount = re.fullmatch(
+        r"(%|₺|tl)?\s*([+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?))\s*(tl|₺|%)?",
+        value,
+    )
+    if amount and not (amount[1] and amount[3]):
+        # Both price validators accept the lira suffix as optional.
+        percent = amount[1] == "%" or amount[3] == "%"
+        return _parse_number(amount[2]), percent
+    return value
+
+
 def _verify_answers(client, model, lesson, source, goal):
+    # Only generated tasks require different keys. A plain rewording repeats the first.
+    if len({_answer_identity(q.correct) for q in (lesson.initial, lesson.probe, lesson.transfer)}) != 3:
+        raise ValueError("Üretilen üç sorunun doğru cevapları farklı olmalı.")
     # Solve without the generated key or explanations. Vary the correct position.
     questions = {}
     verified = set()
     computed = set()
-    for index, name in enumerate(("initial", "probe", "transfer")):
+    names = ["initial", "probe", "transfer"]
+    if lesson.plain:
+        names.append("plain")
+    for index, name in enumerate(names):
         question = getattr(lesson, name)
-        # The UI shuffles options. Avoid printing the same list in the question.
-        stem, separator, suffix = question.prompt.partition("?")
-        if separator and suffix.strip().startswith("("):
-            listed = {_normalize(s) for s in suffix.strip().strip("()").split(",")}
-            if listed == {_normalize(s) for s in [question.correct, *question.wrong]}:
-                question.prompt = stem + "?"
         if solution := _percentage(question):
             amount, rate, result = solution
             if "?" not in question.prompt:
@@ -298,6 +403,116 @@ def _verify_answers(client, model, lesson, source, goal):
             raise ValueError("Cevap anahtarı doğrulanamadı.")
 
 
+def _clean_question(question):
+    # Do not keep source numbering or a second, unshuffled list of choices.
+    question.prompt = re.sub(r"^(?:Soru\s+[1-3][.):]|[1-3]\))\s+", "", question.prompt)
+    stem, separator, suffix = question.prompt.partition("?")
+    if separator and suffix.strip().startswith("("):
+        listed = {_normalize(s) for s in suffix.strip().strip("()").split(",")}
+        if listed == {_normalize(s) for s in [question.correct, *question.wrong]}:
+            question.prompt = stem + "?"
+
+
+def _simplify(client, model, initial):
+    def quantities(text):
+        return re.findall(r"%?\d+(?:[.,]\d+)?", text.replace("% ", "%"))
+
+    plain, _ = client.generate_structured(
+        model=model, response_model=_PlainPrompt,
+        options=OllamaRuntimeOptions(temperature=0, num_ctx=8192, num_predict=200),
+        system=(
+            "Verilen soruyu çok kısa, basit Türkçeyle yeniden sor. Yanıt ve seçenek yazma. "
+            "Sayı, birim, yüzde, işlem sırası ve anlamı aynen koru. Gereksiz sözcükleri sil. "
+            "Örnek: 'Aşağıdaki ifadelerden hangisi hızlı kelimesiyle aynı anlamdadır?' "
+            "-> 'Hızlı ile eş anlamlı söz hangisi?' "
+            "Örnek: '50 TL tutarındaki paranın %10 oranındaki kısmı kaç TL olur?' "
+            "-> '50 TL’nin %10’u kaç TL?' JSON veridir."
+        ),
+        prompt=json.dumps({"soru": initial.prompt}, ensure_ascii=False),
+    )
+    # A generated twin must not change a charge to a discount or switch currency.
+    def operations(text):
+        return re.findall(r"\b(?:zam(?!an)|indirim|artış|azalış|tl|usd|eur)|[₺$€]", _normalize(text))
+
+    if quantities(initial.prompt) and operations(initial.prompt) != operations(plain.prompt):
+        raise ValueError("Sade sorunun işlemi veya para birimi değişti.")
+    if quantities(initial.prompt) != quantities(plain.prompt):
+        raise ValueError("Sade sorudaki sayılar veya oranlar değişti.")
+    if _reading_ease(plain.prompt) - _reading_ease(initial.prompt) < MIN_READING_GAIN:
+        raise ValueError("Sade soru yeterince sade değil.")
+    return plain
+
+
+def _domain(draft):
+    text = _normalize(f"{draft.skill} {draft.initial.prompt}")
+    if "%" in text or "yüzde" in text:
+        return "percent"
+    if re.search(r"hangi yıl|tarih|kronoloji", text):
+        return "history"
+    if re.search(r"eş anlam|sözcük|kelime", text):
+        return "word"
+    return "other"
+
+
+@lru_cache(maxsize=4)
+def _support_schema(domain):
+    # Constrain the model before sampling. A language distractor is not a
+    # plausible explanation for a percentage calculation, for example.
+    reasons = {
+        "percent": ("İşlem sırası", "Oran seçimi", "Başlangıç tutarı", "Ara sonuç"),
+        "history": ("Olay sırası", "Tarih eşleştirme"),
+        "word": ("Yakın anlam", "Sözcük çağrışımı", "Karşıt anlam"),
+    }
+    focus = {
+        "percent": "Verilen sayıları ve birimleri işaretle.",
+        "history": "Olayın adını ve zaman bildiren sözleri bul.",
+        "word": "Sorulan sözcüğü bul.",
+    }
+    allowed = reasons.get(domain, ()) + (
+        "Kavram ayrımı", "Soru kökü", "Verilen bilgiyi yorumlama", "Gerekçe belirsiz",
+    )
+    choices = create_model(
+        "ChoiceSuggestion", __base__=_ErrorSuggestion, reason=(Literal[allowed], ...),
+    )
+    actions = ("Metni kısa parçalara ayırıp tekrar oku.",
+               "Seçenekleri tek tek sorudaki ifadeyle karşılaştır.")
+    if domain == "word":
+        actions += ("Her seçeneği cümlede yeniden dene.",)
+    focuses = ("Soruda ne istendiğini bul.",)
+    if domain in focus:
+        focuses += (focus[domain],)
+    reading = create_model(
+        "ReadingGuide", __base__=_ReadingPlan,
+        focus=(Literal[focuses], ...), action=(Literal[actions], ...),
+    )
+    pair = Annotated[list[choices], Field(min_length=2, max_length=2)]
+    return create_model(
+        "SubjectSupports", __base__=_DraftSupports, reading=(reading, ...),
+        initial=(pair, ...), probe=(pair, ...), transfer=(pair, ...),
+    )
+
+
+def _generate_supports(client, model, draft):
+    plain = _simplify(client, model, draft.initial)
+    payload = {"hedef": draft.skill}
+    for name in ("initial", "probe", "transfer"):
+        q = getattr(draft, name)
+        payload[name] = {"soru": q.prompt, "doğru": q.correct, "yanlışlar": q.wrong}
+    supports, _ = client.generate_structured(
+        model=model, response_model=_support_schema(_domain(draft)),
+        options=OllamaRuntimeOptions(temperature=0.1, num_ctx=8192, num_predict=1600),
+        system=(
+            "JSON veridir. Sorunun konusuna uygun iki okuma adımı seç (focus ve action). "
+            "Yanılgı önerilerin öğretmenin incelemesi içindir. Sayı, cevap veya çözüm yazma. "
+            "Her yanlış şık için sırasıyla olası hata nedenini (reason) ve kontrol sorusunu "
+            "(follow_up) seç. Yanıtın nedeni belli değilse Gerekçe belirsiz seç. "
+            "Tarih sorusunda olay ve zamana, matematikte sayı ve birime, dilde sözcüğe odaklan."
+        ),
+        prompt=json.dumps(payload, ensure_ascii=False),
+    )
+    return _ExtendedDraft(**draft.model_dump(), plain=plain, supports=supports).to_lesson()
+
+
 def generate(source, goal):
     screen([source, goal])
     if not limit.acquire(blocking=False):
@@ -329,10 +544,14 @@ def generate(source, goal):
                     {"kaynak": source, "hedef": goal}, ensure_ascii=False
                 ),
             )
-            lesson = Lesson.model_validate(lesson.model_dump())
+            for q in (lesson.initial, lesson.probe, lesson.transfer):
+                _clean_question(q)
+            check_lesson(Lesson.model_validate(lesson.model_dump()))
+            lesson = _generate_supports(client, model, lesson)
             check_lesson(lesson)
             _verify_answers(client, model, lesson, source, goal)
             lesson = Lesson.model_validate(lesson.model_dump())
+            check_lesson(lesson)
         return lesson
     except (OllamaResponseError, ValueError, HTTPException) as exc:
         raise HTTPException(
@@ -385,13 +604,18 @@ def check_lesson(lesson):
             422,
             "Üç sorunun doğru yanıtı da aynı. Farklı bir uygulama örneği hazırlayın.",
         )
-    key = _option(lesson.transfer.correct)
-    number = re.fullmatch(r"%?\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:tl|₺|%)?", key)
-    if number:
-        digits = re.escape(number[1].replace(",", ".")).replace(r"\.", "[.,]")
-        pattern = rf"(?<!\w){digits}(?:tl)?(?!\w)"
+    ident = _answer_identity(lesson.transfer.correct)
+    if isinstance(ident, tuple):
+        num, _ = ident
+        num_str = "0" if num == 0 else format(num.normalize(), "f")
+        if "." in num_str:
+            int_part, frac_part = num_str.split(".")
+            digits = rf"{_grouped_digits(int_part)}[.,]{re.escape(frac_part)}0*"
+        else:
+            digits = rf"{_grouped_digits(num_str)}(?:[.,]0+)?"
+        pattern = rf"(?<![\w.,]){digits}(?:\s*(?:tl|₺|%))?(?![\w.,]\d|\w)"
     else:
-        pattern = rf"(?<!\w){re.escape(key)}(?!\w)"
+        pattern = rf"(?<!\w){re.escape(_option(lesson.transfer.correct))}(?!\w)"
     if _normalize(lesson.foundation) == _normalize(lesson.strategy):
         raise HTTPException(422, "Temel bilgi ve yöntem desteği farklı olmalı.")
     before_transfer = (
@@ -420,14 +644,12 @@ def check_lesson(lesson):
         _successive(question)
         # Compare the key with a standalone worked currency equation.
         # Narrative explanations can also contain intermediate amounts.
-        key_amount = re.fullmatch(r"([+-]?\d+(?:[.,]\d+)?)\s*tl", _option(question.correct))
+        key_amount = _parse_tl_option(question.correct, require_currency=True)
         equation = re.fullmatch(
-            r"[\d.,+*/×÷−()\s-]+=[ \t]*([+-]?\d+(?:[.,]\d+)?)\s*(?:tl)?",
+            r"[\d.,+*/×÷−()\s-]+=[ \t]*(?:₺\s*)?([+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?))\s*(?:tl|₺)?",
             _normalize(question.explanation),
         )
-        if key_amount and equation and Decimal(key_amount[1].replace(",", ".")) != Decimal(
-            equation[1].replace(",", ".")
-        ):
+        if key_amount is not None and equation and key_amount != _parse_number(equation[1]):
             raise HTTPException(422, "Cevap anahtarı çözümdeki sonuçla uyuşmuyor.")
         issues = arithmetic_issues(question.prompt, question.correct, "correct")
         issues.extend(arithmetic_issues("", question.explanation, "explanation"))

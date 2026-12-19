@@ -433,7 +433,7 @@ function preview(lesson, ai, previous) {
   <button class="link" id="editSource">← Kaynağa dön</button>
   <form><label>Sınıf adı<input name="room" placeholder="Ör. 8-A" required maxlength="64"></label>
   ${input("skill", "Beceri", lesson.skill, 180)}
-  ${ai && lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
+  ${lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
   ${summary}
   ${questionKeys
     .map(
@@ -502,6 +502,19 @@ function preview(lesson, ai, previous) {
   }
   const reading = form.elements.namedItem("reading");
   if (reading) reading.minLength = 4;
+  if (lesson.plain) {
+    for (const suffix of ["correct", "0", "1", "Tag0", "Tag1"]) {
+      const original = form.elements.namedItem("initial" + suffix);
+      const twin = form.elements.namedItem("plain" + suffix);
+      if (!twin) continue;
+      if (twin.tagName === "SELECT") twin.disabled = true;
+      else twin.readOnly = true;
+      const mirror = () => { twin.value = original.value; };
+      original.addEventListener("input", mirror);
+      original.addEventListener("change", mirror);
+      mirror();
+    }
+  }
   const approval = form.elements.namedItem("approved");
   form.oninput = ({ target }) => {
     if (target.name?.startsWith("tagName")) {
@@ -550,6 +563,10 @@ function preview(lesson, ai, previous) {
         : lesson[k].wrong_tags;
       if (selected?.length === 2 && selected.every(Boolean))
         edited[k].wrong_tags = selected;
+    }
+    if (edited.plain) {
+      const { prompt, explanation } = edited.plain;
+      edited.plain = { ...edited.initial, prompt, explanation };
     }
     run(async () => {
       const payload = {

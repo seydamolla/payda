@@ -413,10 +413,23 @@ def _clean_question(question):
             question.prompt = stem + "?"
 
 
-def _simplify(client, model, initial):
+def _check_twin(initial, plain):
     def quantities(text):
         return re.findall(r"%?\d+(?:[.,]\d+)?", text.replace("% ", "%"))
 
+    def operations(text):
+        text = _normalize(text).replace("₺", " tl ").replace("$", " usd ").replace("€", " eur ")
+        units = set(re.findall(r"\b(?:tl|usd|eur|kg|gram|litre|km|cm|metre)\b", text))
+        actions = re.findall(r"\b(?:zam(?!an)|indirim|artış|azalış|artır|azalt|düş|yüksel)", text)
+        return units, actions
+
+    if quantities(initial.prompt) != quantities(plain.prompt):
+        raise ValueError("Sade sorudaki sayılar veya oranlar değişti.")
+    if quantities(initial.prompt) and operations(initial.prompt) != operations(plain.prompt):
+        raise ValueError("Sade sorunun işlemi veya birimi değişti.")
+
+
+def _simplify(client, model, initial):
     plain, _ = client.generate_structured(
         model=model, response_model=_PlainPrompt,
         options=OllamaRuntimeOptions(temperature=0, num_ctx=8192, num_predict=200),
@@ -430,14 +443,7 @@ def _simplify(client, model, initial):
         ),
         prompt=json.dumps({"soru": initial.prompt}, ensure_ascii=False),
     )
-    # A generated twin must not change a charge to a discount or switch currency.
-    def operations(text):
-        return re.findall(r"\b(?:zam(?!an)|indirim|artış|azalış|tl|usd|eur)|[₺$€]", _normalize(text))
-
-    if quantities(initial.prompt) and operations(initial.prompt) != operations(plain.prompt):
-        raise ValueError("Sade sorunun işlemi veya para birimi değişti.")
-    if quantities(initial.prompt) != quantities(plain.prompt):
-        raise ValueError("Sade sorudaki sayılar veya oranlar değişti.")
+    _check_twin(initial, plain)
     if _reading_ease(plain.prompt) - _reading_ease(initial.prompt) < MIN_READING_GAIN:
         raise ValueError("Sade soru yeterince sade değil.")
     return plain
@@ -663,6 +669,13 @@ def check_lesson(lesson):
         if re.search(r"(?:doğru )?(?:cevap|yanıt)\s*[:=]", question.prompt, re.I):
             raise HTTPException(422, "Soru metninden yanıtı kaldırın.")
     if lesson.plain:
+        if any(getattr(lesson.plain, key) != getattr(lesson.initial, key)
+               for key in ("correct", "wrong", "wrong_tags")):
+            raise HTTPException(422, "Sade sorunun yanıtları ve etiketleri ilk soruyla aynı olmalı.")
+        try:
+            _check_twin(lesson.initial, lesson.plain)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         if _reading_ease(lesson.plain.prompt) - _reading_ease(lesson.initial.prompt) < MIN_READING_GAIN:
             raise HTTPException(422, "Sade soru yeterince sade değil.")
     return review

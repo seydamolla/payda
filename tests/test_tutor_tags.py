@@ -21,12 +21,7 @@ def data():
 
 @pytest.fixture
 def simple(data):
-    data["plain"] = dict(
-        prompt="100 TL’nin %25’i kaç TL?",
-        correct="25 TL",
-        wrong=["20 TL", "50 TL"],
-        explanation="100 × 25 / 100 = 25 TL.",
-    )
+    data["plain"] = dict(data["initial"], prompt=tutor.example().plain.prompt)
     data["reading"] = "Soruyu kısa bölümler halinde oku."
     return data
 

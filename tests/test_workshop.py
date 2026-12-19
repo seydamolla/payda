@@ -313,6 +313,7 @@ def test_publish_compares_currency_key_with_worked_equation(browser, correct, st
         "wrong": ["300 TL", "310,50 TL" if correct == "348 TL" else "348 TL"],
         "explanation": "300 × 1,15 × 0,90 = 310,50 TL.",
     }
+    lesson.update(plain=None, reading=None)
     # The multi-factor worked equation is flagged for teacher review even when the key is computable.
     response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson, "reviewed": ["initial"]})
     assert response.status_code == status
@@ -402,12 +403,7 @@ def _reading_lesson(*, tagged=True, plain=True):
             "Y3": {"ad": "Bir fazlasını ekleme", "note": "Eklenen miktarı kontrol et."},
         }
     if plain:
-        lesson["plain"] = {
-            "prompt": "10 artı 4 kaç eder?",
-            "correct": "14",
-            "wrong": ["12", "16"],
-            "explanation": "10 + 4 = 14.",
-        }
+        lesson["plain"] = {**lesson["initial"], "prompt": "16 + 7 kaç?"}
         lesson["reading"] = "Sorunun verdiği iki sayıyı sırayla bul."
     return tutor.Lesson.model_validate(lesson).model_dump(exclude_none=True)
 
@@ -456,7 +452,7 @@ def test_tagged_report_counts_shuffled_initial_options(reading_workshop, monkeyp
     for index, review in enumerate(reviews):
         if index == 1:  # This student has listened but has not finished.
             continue
-        transfer = _reading_answer(client, review, "14", listened=True)
+        transfer = _reading_answer(client, review, "23", listened=True)
         assert _reading_answer(client, transfer, "32")["step"] == "done"
 
     report = client.get(path, headers=owner).json()
@@ -479,11 +475,11 @@ def test_plain_correct_selects_reading_and_prunes_attempt(reading_workshop):
     plain = _reading_answer(client, initial, "21")
     assert plain["step"] == "plain"
     assert plain["feedback"]["note"] == "Aynı soruyu daha kısa soralım."
-    transfer = _reading_answer(client, plain, "14", listened=True)
+    transfer = _reading_answer(client, plain, "23", listened=True)
     assert transfer["step"] == "transfer"
     assert transfer["feedback"]["route"] == "reading"
     assert transfer["feedback"]["support"] == "Sorunun verdiği iki sayıyı sırayla bul."
-    assert transfer["feedback"]["note"] == "10 + 4 = 14."
+    assert transfer["feedback"]["note"] == "16 + 7 = 23."
     finished = _reading_answer(client, transfer, "32")
     assert finished["scores"] == {"initial": False, "plain": True, "transfer": True}
     assert client.get(path, headers=owner).json()["listened"] == 1
@@ -499,7 +495,7 @@ def test_plain_incorrect_falls_back_to_probe(reading_workshop):
     client, _ = reading_workshop
     path, _ = _reading_room(client)
     plain = _reading_answer(client, client.post(path + "/join").json(), "21")
-    probe = _reading_answer(client, plain, "12")
+    probe = _reading_answer(client, plain, "21")
     assert probe["step"] == "probe"
     assert probe["feedback"]["note"] == "Ön bilgiyi kısa bir soruyla kontrol edelim."
     assert _reading_answer(client, probe, "7")["feedback"]["route"] == "strategy"
@@ -558,14 +554,14 @@ def test_report_counts_only_initial_tags(reading_workshop):
     client, db = reading_workshop
     path, owner = _reading_room(client)
     plain = _reading_answer(client, client.post(path + "/join").json(), "21")
-    probe = _reading_answer(client, plain, "12")
+    probe = _reading_answer(client, plain, "21")
     transfer = _reading_answer(client, probe, "8")
     assert transfer["feedback"]["route"] == "foundation"
     assert _reading_answer(client, transfer, "32")["step"] == "done"
 
     with sqlite3.connect(db) as conn:
         state = json.loads(conn.execute("SELECT state FROM practice").fetchone()[0])
-    assert state["tags"] == {"initial": "Y1", "probe": "Y3"}
+    assert state["tags"] == {"initial": "Y1", "plain": "Y1", "probe": "Y3"}
     report = client.get(path.lower(), headers=owner).json()
     assert report["wrong_choices"] == [{"id": "Y1", "ad": "Eksik toplama", "count": 1}]
     assert report["wrong_choices_by_step"]["initial"] == report["wrong_choices"]
@@ -663,3 +659,14 @@ def test_review_unparsed_price(browser):
     assert browser.post(R+"/publish", json=payload).status_code == 422
     payload["reviewed"] = ["initial"]
     assert browser.post(R+"/publish", json=payload).status_code == 201
+
+
+@pytest.mark.parametrize("update", [
+    dict(prompt="İki ile iki kaç eder?", correct="Dört", wrong=["Üç", "Beş"]),
+    dict(wrong_tags=["Y2", "Y1"]), dict(wrong=["120 TL", "80 TL"]),
+    dict(prompt="100 USD. Önce %20 zam. Yeni fiyata %20 indirim. Son fiyat kaç USD?"),
+])
+def test_plain_cannot_change_task(browser, update):
+    lesson = tutor.example().model_dump()
+    lesson["plain"].update(update)
+    assert browser.post(R + "/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 422

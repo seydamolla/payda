@@ -25,6 +25,7 @@ def test_successive_price_target_and_wrong_keys(target, key):
     lesson = tutor.example()
     q = lesson.initial
     q.prompt = "100 TL önce %20 zamlanıyor, sonra %20 indirim uygulanıyor. " + target
+    lesson.plain = lesson.reading = None  # This case changes the requested quantity.
     q.correct = key + " TL"
     assert tutor._successive(q) == Decimal(key)
     tutor.check_lesson(lesson)

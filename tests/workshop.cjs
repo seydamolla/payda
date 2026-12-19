@@ -151,9 +151,9 @@ async function liveExtended(p) {
       question.correct = amount(question.correct);
       question.wrong = question.wrong.map(amount);
       assert.equal(new Set([question.correct, ...question.wrong]).size, 3);
-      await p.fill("[name=" + step + "correct]", question.correct);
+      if (step !== "plain") await p.fill("[name=" + step + "correct]", question.correct);
       for (const [i, option] of question.wrong.entries())
-        await p.fill("[name=" + step + i + "]", option);
+        if (step !== "plain") await p.fill("[name=" + step + i + "]", option);
       question.prompt = reviewed[step];
       await field.fill(question.prompt);
       await warning.waitFor({ state: "hidden" });
@@ -550,7 +550,8 @@ async function contracts(browser, width) {
         await warning.waitFor({ state: "hidden" });
         await p.fill("[name=tagName0]", "İki oranı birbirine eşitleme");
         await p.fill("[name=reading]", lesson.reading + " Tekrar oku.");
-        await p.selectOption("[name=plainTag1]", "Y3");
+        await p.selectOption("[name=initialTag1]", "Y3");
+        assert(await p.locator("[name=plainTag1]").isDisabled());
         await p.fill("[name=plain]", lesson.plain.prompt + " Hesapla.");
       }
       await fits(p);

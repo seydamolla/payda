@@ -415,3 +415,17 @@ def test_model_benchmark_multi_subject_and_report() -> None:
     assert "qwen2.5-coder:7b" in report
     assert score_turkish_quality("Öğrenci verilen kesir problemini adım adım ve düzenli biçimde çözer.") > 40
     assert score_concept_coverage("Kesir ve payda hesabı ile kalan tepsi", ["kesir", "payda", "tepsi"]) == 100.0
+
+
+@pytest.mark.parametrize("refs", [[], ["missing"]])
+def test_unlinked_concepts_stay_unlinked(refs):
+    raw = json.loads(_sample_concept_json())
+    for c in raw["concepts"]:
+        c["source_block_ids"] = refs
+    extractor = ConceptExtractor(client=_mock_ollama_client([json.dumps(raw)] * 2),
+                                 retry_manager=RetryManager(max_attempts=2, sleep_fn=lambda _: None))
+    out, telemetry, warnings = extractor.extract(
+        model="test", subject="Matematik", grade_level=5, source_blocks=_make_source_blocks())
+    assert telemetry.total_attempts == 2
+    assert all(c.source_block_ids == [] for c in out.concepts)
+    assert len(warnings) >= len(out.concepts)

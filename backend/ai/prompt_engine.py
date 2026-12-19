@@ -179,7 +179,7 @@ class PromptEngine:
 
         concept_section = ""
         if concept_analysis is not None:
-            terms = ", ".join(c.term for c in concept_analysis.concepts[:10])
+            terms = ", ".join(c.term for c in concept_analysis.concepts[:10] if c.source_block_ids)
             concept_section = (
                 f"\nTespit Edilen Konu: {concept_analysis.analysis.detected_topic}\n"
                 f"Öncelikli Kavramlar: {terms}\n"

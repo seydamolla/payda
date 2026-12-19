@@ -47,12 +47,14 @@ class ConceptExtractor:
                 break
 
         for concept in result.concepts:
+            if not concept.source_block_ids:
+                issues.append(f"Kavram '{concept.term}' için kaynak bloğu eksik. Kaynağı kontrol edin.")
+                continue
             unknown = [bid for bid in concept.source_block_ids if bid not in valid_block_ids]
             if unknown:
                 issues.append(
                     f"Kavram '{concept.term}' geçersiz kaynak blok kimliği içeriyor: {', '.join(unknown)}"
                 )
-                break
         return issues
 
     def extract(
@@ -100,10 +102,10 @@ class ConceptExtractor:
             validator_fn=lambda res: self._validate_extraction(res, valid_block_ids),
         )
 
-        # Normalize any lingering invalid block references deterministically.
-        fallback_block_id = included[0].id
+        # Never infer a citation from paragraph order after repair fails.
         for concept in result.concepts:
-            filtered = [bid for bid in concept.source_block_ids if bid in valid_block_ids]
-            concept.source_block_ids = filtered or [fallback_block_id]
+            concept.source_block_ids = [
+                bid for bid in dict.fromkeys(concept.source_block_ids) if bid in valid_block_ids
+            ]
 
         return result, telemetry, warnings

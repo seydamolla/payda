@@ -435,6 +435,7 @@ function preview(lesson, ai, previous) {
   ${input("skill", "Beceri", lesson.skill, 180)}
   ${lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
   <p class="helper">İlk soru, takip sorusu ve yeni uygulama aynı beceriyi ölçmeli. Özellikle sözel sorularda anlamı ve istenen bilgiyi hedefle karşılaştır.</p>
+  ${ai && lesson.skill === "Bir tutarın belirtilen yüzdesini hesaplama" ? '<p class="helper">Yüzde soruları kaynak tutarlarından hesaplandı. Yerel model okuma ve yanılgı önerilerini seçti.</p>' : ""}
   ${summary}
   ${questionKeys
     .map(

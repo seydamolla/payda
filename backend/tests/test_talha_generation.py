@@ -237,3 +237,44 @@ def test_shared_local_selection(monkeypatch):
     assert select_local_model([coder, assistant]) == coder
     with pytest.raises(ModelUnavailable):
         select_local_model([assistant])
+
+
+def test_price_data_uses_discount_amount_not_final_price():
+    source = "300 TL olan montta %20, 80 TL olan atkıda %25 ve 240 TL olan çantada %10 indirim."
+    draft, plain = tutor._direct_prices(source, "Bir tutarın yüzdesini hesaplar.")
+    assert [q.correct for q in (draft.initial, draft.probe, draft.transfer)] == ["60 TL", "20 TL", "24 TL"]
+    assert tutor._direct_prices(source, "İndirimli fiyatı hesapla") is None
+    assert tutor._direct_prices(source, "Ardışık yüzde değişimleri") is None
+    assert tutor._direct_prices(source, "Paragrafın ana düşüncesini bul") is None
+    assert tutor._reading_ease(plain.prompt) - tutor._reading_ease(draft.initial.prompt) >= 15
+
+
+def test_stage_repairs_do_not_repeat_a_valid_draft(monkeypatch):
+    base, plain, supports = _draft_inputs()
+    client = Mock()
+    client.list_model_names.return_value = ["test"]
+    client.generate_structured.side_effect = [(base, None), (tutor._PlainPrompt(prompt="Yanlış soru?"), None),
+                                               (plain, None), (supports, None)]
+    from contextlib import nullcontext
+    monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
+    lesson = tutor.generate("Yüzdeler", "Yüzde değişimini hesapla")
+    assert lesson.plain.prompt == plain.prompt
+    calls = client.generate_structured.call_args_list
+    assert len(calls) == 4
+    assert calls[1].kwargs["system"] != calls[2].kwargs["system"]
+
+
+def test_concept_inflections_and_no_answer_in_question():
+    client = Mock()
+    data = tutor._Concepts(items=[
+        dict(term="Buharlaşma", description="Sıvının ısınarak gaz hâline geçmesi", short_description="Su gaz olur"),
+        dict(term="Yoğuşma", description="Gazın sıvı hale gelmesi", short_description="Gaz sıvı olur"),
+        dict(term="Donma", description="Sıvının katı hale gelmesi", short_description="Su buz olur"),
+    ])
+    client.generate_structured.return_value = data, None
+    source = "Buharlaşma, yoğuşmadır ve donma"
+    draft, _ = tutor._concept_lesson(client, "test", source, "Hâl değişimleri", "")
+    assert draft.probe.correct == "Yoğuşma"
+    data.items[0].description = "Buharlaşma olayının adı"
+    with pytest.raises(ValueError, match="Tanım"):
+        tutor._concept_lesson(client, "test", source, "Hâl değişimleri", "")

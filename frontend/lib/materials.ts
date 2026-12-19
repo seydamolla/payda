@@ -146,18 +146,22 @@ export async function listMaterials(): Promise<Material[]> {
   }
 }
 
-export async function checkApproval(m: Material) {
+export async function getMaterial(id: string): Promise<Material | undefined> {
   const db = await openLibrary();
   try {
-    const req = db.transaction(storeName).objectStore(storeName).get(m.id);
-    return await new Promise<boolean>((resolve, reject) => {
-      req.onsuccess = () =>
-        resolve(!!req.result?.approvedAt && req.result.revision === m.revision);
+    const req = db.transaction(storeName).objectStore(storeName).get(id);
+    return await new Promise<Material | undefined>((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
   } finally {
     db.close();
   }
+}
+
+export async function checkApproval(m: Material) {
+  const stored = await getMaterial(m.id);
+  return !!stored?.approvedAt && stored.revision === m.revision;
 }
 
 export type Action = "edit" | "approve" | "withdraw" | "delete";

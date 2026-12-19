@@ -28,13 +28,16 @@ function highlighted(text: string, issues: WarningItem[]) {
 export function Result({
   draft: d,
   onPrepare,
+  hide,
+  setHide,
 }: {
   draft: Draft;
+  hide: boolean;
+  setHide: (value: boolean) => void;
   onPrepare: (source: Source) => void;
 }) {
   const [status, setStatus] = useState("");
   const [manual, setManual] = useState(false);
-  const [hide, setHide] = useState(false);
   const names: Record<string, string> = {
     ocr: "Fotoğraftan okundu",
     pdf: "PDF metni",

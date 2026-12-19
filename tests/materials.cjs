@@ -107,6 +107,29 @@ async function suite(engine, tag, profile) {
     await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await p.waitForFunction(() => !!navigator.serviceWorker.controller);
     await shot("home");
+    await go("Ders ayarları");
+    await p.getByLabel("Materyal adı").waitFor();
+    assert.equal(new URL(p.url()).searchParams.get("ekran"), "ders-ayarlari");
+    await p.goBack();
+    await go("Karşılaştırma");
+    await button("Örneği kaydet").waitFor();
+    await p.reload();
+    await button("Örneği kaydet").waitFor();
+    await go("Kaynaklara dön");
+    await go("Mobil tahta");
+    await p.getByText("Örnek tahta", { exact: true }).waitFor();
+    await go("Sonraki soru");
+    await shot("example-board");
+    await go("Tahtadan çık");
+    await go("Materyallerim");
+    await p.getByText("İlk materyalinizi hazırlayın").waitFor();
+    await go("Kaynaklara dön");
+    assert.equal(p.url(), url);
+    console.log(
+      "PASS",
+      tag,
+      "empty library shortcuts, back, reload and demo board",
+    );
     await p.getByLabel("Kaynak dosyası").setInputFiles({
       name: "ders.pdf",
       mimeType: "application/pdf",
@@ -218,6 +241,19 @@ async function suite(engine, tag, profile) {
     assert(!(await p.locator("header").isVisible()));
     await shot("board");
     await go("Tahtadan çık");
+    await go("Kaynaklara dön");
+    await p.getByLabel("Materyal seç").waitFor();
+    await shot("saved-home");
+    await go("Mobil tahta");
+    await p.getByRole("dialog", { name: "Ders tahtası" }).waitFor();
+    const boardLink = p.url();
+    assert(new URL(boardLink).searchParams.get("materyal"));
+    assert(
+      !/GİZLİ CEVAP|YALNIZ ÖĞRETMEN/.test(
+        await p.locator("body").textContent(),
+      ),
+    );
+    await go("Tahtadan çık");
     await go("Materyallerim");
     await p.getByLabel("Onay durumu").selectOption("approved");
     await p.getByLabel("Materyal ara").fill("bilimleri");
@@ -225,7 +261,6 @@ async function suite(engine, tag, profile) {
     await shot("library");
     await ctx.setOffline(true);
     await p.reload({ waitUntil: "domcontentloaded" });
-    await go("Materyallerim");
     await go("Aç");
     await button("Tahta modu").waitFor();
     await go("Ders ayarları");
@@ -233,6 +268,19 @@ async function suite(engine, tag, profile) {
     await go("Ayarları kaydet");
     await button("Onayı incele").waitFor();
     assert.equal(await button("Tahta modu").count(), 0);
+    await p.goto(boardLink);
+    await button("Karşılaştırmaya git").waitFor();
+    assert.equal(await p.getByRole("dialog").count(), 0);
+    await shot("board-approval");
+    await go("Örnek tahtayı aç");
+    await p.getByText("Örnek tahta", { exact: true }).waitFor();
+    await go("Tahtadan çık");
+    await p.getByLabel("Materyal seç").waitFor();
+    await go("Mobil tahta");
+    await go("Karşılaştırmaya git");
+    await p
+      .getByRole("heading", { name: "Yeni başlık", exact: true })
+      .waitFor();
     await go("Soru ekle");
     await p.getByLabel("Soru metni").fill("Ek soru");
     await go("Kaydet");
@@ -283,6 +331,10 @@ async function suite(engine, tag, profile) {
         .fill("Öğrenci iletişimi: private@example.org");
       await go("Metni çıkar");
       await p.getByRole("checkbox").check();
+      await go("Karşılaştırma");
+      await button("Örneği kaydet").waitFor();
+      await go("Kaynaklara dön");
+      assert(await p.getByRole("checkbox").isChecked());
       await go("Materyal hazırla");
       await p.getByLabel("Ders", { exact: true }).selectOption("Matematik");
       await p.getByLabel("Öğrenme hedefi").fill("Yeni konu hedefi");

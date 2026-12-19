@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { Mark, SampleArt } from "./Art";
 import { LessonForm } from "./LessonForm";
+import { Board } from "./Board";
+import { library, type Studio } from "../hooks/useStudio";
 import { Review } from "./Review";
 import { lessonError } from "../lib/lesson";
 import {
@@ -24,7 +26,6 @@ import {
   writeMaterial,
   waterSource,
   type Material,
-  type Source,
   type Action,
 } from "../lib/materials";
 import "../styles/materials.css";
@@ -40,17 +41,16 @@ const lower = (text: string) =>
   text.toLocaleLowerCase("tr-TR").replaceAll("ı", "i");
 
 export function Materials({
-  initial,
-  onClose,
+  studio,
+  navigate,
 }: {
-  initial: Source | "library";
-  onClose: () => void;
+  studio: Studio;
+  navigate: (next: Studio | null, push?: boolean, scroll?: boolean) => void;
 }) {
+  const current = studio.material;
+  const setup = studio.screen === "ders-ayarlari";
+  const onClose = () => navigate(null);
   const [list, setList] = useState<Material[]>([]);
-  const [current, setCurrent] = useState<Material | null>(() =>
-    initial === "library" ? null : createMaterial(initial),
-  );
-  const [setup, setSetup] = useState(initial !== "library");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [remove, setRemove] = useState<Material | null>(null);
@@ -88,11 +88,13 @@ export function Materials({
       setQuery("");
       setStatus("all");
     }
-    setCurrent(m);
-    setSetup(settings);
+    navigate(
+      m
+        ? { screen: settings ? "ders-ayarlari" : "karsilastirma", material: m }
+        : library,
+    );
     setError("");
     setRemove(null);
-    window.scrollTo(0, 0);
   }
   async function save(m: Material, action: Action = "edit"): Promise<boolean> {
     if (busy) return false;
@@ -104,7 +106,7 @@ export function Materials({
         setList((prev) => prev.filter((x) => x.id !== m.id));
         setRemove(null);
       } else if (setup) open(next);
-      else setCurrent(next);
+      else navigate({ screen: "karsilastirma", material: next }, false, false);
       return true;
     } catch (e) {
       setError(
@@ -131,17 +133,72 @@ export function Materials({
         ].join(" "),
       ).includes(lower(query.trim())),
   );
-  const back = () =>
-    current?.revision === 0 && initial !== "library" ? onClose() : open(null);
+  if (studio.screen === "tahta") {
+    const m = studio.material;
+    if (m.approvedAt || (m.revision === 0 && m.origin === "example"))
+      return (
+        <main>
+          <Board
+            example={!m.revision}
+            variant={m.content.variants[0]}
+            wide={m.lesson.supports.wide_spacing}
+            onClose={onClose}
+          />
+        </main>
+      );
+    return (
+      <main className="shell materials">
+        <button onClick={onClose}>
+          <ArrowLeft />
+          Kaynaklara dön
+        </button>
+        <section className="surface mlEmpty boardGate">
+          <h1>Mobil tahta</h1>
+          <h2>{m.title}</h2>
+          <p>
+            Bu materyal henüz taslak. Tahtada göstermek için karşılaştırma
+            ekranında soruları kontrol edip öğretmen onayı verin.
+          </p>
+          <button className="primary" onClick={() => open(m)}>
+            Karşılaştırmaya git <ArrowRight />
+          </button>
+          <button
+            onClick={() =>
+              navigate({
+                screen: "tahta",
+                material: createMaterial(waterSource),
+              })
+            }
+          >
+            Örnek tahtayı aç
+          </button>
+        </section>
+      </main>
+    );
+  }
   return (
     <>
       <header>
         <div className="shell mlTop">
           <div className="identity">
-            <span className="brand">
-              <Mark />
-              Payda
-            </span>
+            {current ? (
+              <button
+                className="brand homeBrand"
+                disabled={busy}
+                aria-label="Kaynaklara dön"
+                title="Kaynaklara dön"
+                onClick={onClose}
+              >
+                <ArrowLeft />
+                <Mark />
+                Payda
+              </button>
+            ) : (
+              <span className="brand">
+                <Mark />
+                Payda
+              </span>
+            )}
             <span>Öğretmen alanı</span>
           </div>
           {!setup && (
@@ -299,7 +356,7 @@ export function Materials({
             key={current.id}
             m={current}
             busy={busy}
-            onCancel={() => (current.revision ? open(current) : back())}
+            onCancel={() => (current.revision ? open(current) : onClose())}
             save={save}
           />
         ) : (
@@ -336,7 +393,11 @@ function Settings({
     <>
       <div className="mlTitle">
         <div>
-          <h1>{m.revision ? "Ders ayarları" : "Materyal hazırla"}</h1>
+          <h1>
+            {m.revision || m.origin === "example"
+              ? "Ders ayarları"
+              : "Materyal hazırla"}
+          </h1>
           <p>
             Öğrencileriniz için etkinliğin hedefini ve destekleri belirleyin.
           </p>

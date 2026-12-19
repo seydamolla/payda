@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   FolderOpen,
-  LibraryBig,
   Camera as CameraIcon,
   Check,
   ChevronRight,
@@ -31,7 +30,14 @@ import { preparePhoto } from "../lib/photo";
 import { ImageEditor } from "../components/ImageEditor";
 import { Materials } from "../components/Materials";
 import { PdfPreview } from "../components/PdfPreview";
-import { uid, waterText as example, type Source } from "../lib/materials";
+import { LessonShortcuts } from "../components/LessonShortcuts";
+import { useStudio, library } from "../hooks/useStudio";
+import {
+  createMaterial,
+  uid,
+  waterText as example,
+  type Source,
+} from "../lib/materials";
 import { Result } from "../components/Result";
 import { Camera } from "../components/Camera";
 import { extract } from "../lib/api";
@@ -69,7 +75,8 @@ const labelOf = (d: Draft) =>
   "Adsız kaynak";
 
 export default function Home() {
-  const [studio, setStudio] = useState<Source | "library" | null>(null);
+  const { studio, navigate, visit, loading: opening, message } = useStudio();
+  const [maskedDraft, setMaskedDraft] = useState<string>();
   const [tab, setTab] = useState<Tab>("file"),
     [draft, setDraft] = useState<Draft | null>(null);
   const [entries, setEntries] = useState<Draft[]>([]),
@@ -258,21 +265,14 @@ export default function Home() {
       controller.current = null;
     }
   }
-  function openStudio(source: Source | "library") {
-    if (busy) return;
-    setStudio(source);
-    window.scrollTo(0, 0);
+  function openStudio(source: Source) {
+    if (!busy)
+      navigate(
+        { screen: "ders-ayarlari", material: createMaterial(source) },
+        true,
+      );
   }
-  if (studio)
-    return (
-      <Materials
-        initial={studio}
-        onClose={() => {
-          setStudio(null);
-          window.scrollTo(0, 0);
-        }}
-      />
-    );
+  if (studio) return <Materials studio={studio} navigate={navigate} />;
   const selected = draft?.file;
   const ok = !!(selected || draft?.raw.trim());
   return (
@@ -310,16 +310,6 @@ export default function Home() {
               </span>
               <RefreshCw />
             </button>
-            <button
-              className="libraryLink"
-              aria-label="Materyallerim"
-              title="Materyallerim"
-              disabled={busy}
-              onClick={() => openStudio("library")}
-            >
-              <LibraryBig />
-              <span>Materyallerim</span>
-            </button>
             <PhoneLink />
           </div>
         </div>
@@ -337,6 +327,12 @@ export default function Home() {
             </button>
           )}
         </div>
+        <LessonShortcuts
+          busy={busy || opening}
+          visit={visit}
+          openLibrary={() => navigate(library, true)}
+        />
+        {message && <p role="alert">{message}</p>}
         <NetworkNotice />
         <div className="workspace">
           <div className="editor">
@@ -556,7 +552,15 @@ export default function Home() {
             </section>
             <div ref={result} style={{ scrollMarginTop: 16 }}>
               {draft && draft.pages.length > 0 && (
-                <Result key={draft.id} draft={draft} onPrepare={openStudio} />
+                <Result
+                  key={draft.id}
+                  draft={draft}
+                  onPrepare={openStudio}
+                  hide={maskedDraft === draft.id}
+                  setHide={(value) =>
+                    setMaskedDraft(value ? draft.id : undefined)
+                  }
+                />
               )}
             </div>
             <div className="privacy">

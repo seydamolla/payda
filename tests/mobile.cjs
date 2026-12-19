@@ -68,6 +68,35 @@ async function run(engine, profile, tag) {
     assert.equal(await p.evaluate(() => location.hash), "");
     assert.equal(await p.evaluate(() => isSecureContext), false);
     await capture(p, tag + "-home");
+    const learn = origin + "/api/v1/learn";
+    const lesson = await (await desk.request.get(learn + "/example")).json();
+    const room = await (
+      await desk.request.post(learn + "/publish", {
+        data: { name: "8-A", lesson, approved: true },
+      })
+    ).json();
+    await p.locator('a[href="/atolye/"]').tap();
+    await p.fill("#code", room.code);
+    assert.equal(await p.locator("#code").inputValue(), room.code);
+    assert(await p.evaluate(() => !!sessionStorage.getItem("payda-phone")));
+    await btn(p, "Başla →").tap();
+    await p.locator("#answerForm").waitFor();
+    for (const choice of ["100 TL", "30 TL", "198 TL"]) {
+      await p.locator("label.pick").filter({ hasText: choice }).tap();
+      await p.locator("select").selectOption("sure");
+      await btn(p, "Yanıtla →").tap();
+    }
+    await p.locator("#again").waitFor();
+    const report = await (
+      await desk.request.get(learn + "/rooms/" + room.code, {
+        headers: { "X-Owner": room.key },
+      })
+    ).json();
+    assert.equal(report.routes.strategy, 1);
+    assert.equal(report.transfer, 1);
+    await p.locator("header a").tap();
+    await p.getByText("Yerel servis hazır").waitFor();
+    console.log("PASS", profile, "paired QR student and teacher report");
     const button = (name) => btn(p, name);
     await button("Kamera").tap();
     const native = p.locator('input[capture="environment"]');

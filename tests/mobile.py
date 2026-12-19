@@ -8,10 +8,12 @@ from unittest.mock import patch
 import uvicorn
 
 from backend import phone
-from backend.demo import app
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from backend.main import create_app
 
 
-def run():
+def run(app):
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=18231, log_level="error"))
     worker = Thread(target=server.run, daemon=True)
     worker.start()
@@ -35,4 +37,5 @@ def run():
 
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    with TemporaryDirectory() as folder:
+        raise SystemExit(run(create_app(Path(folder) / "mobile.sqlite")))

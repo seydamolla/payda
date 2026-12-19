@@ -49,6 +49,9 @@ class SourceRef(Input):
     excerpt: Annotated[str, Field(min_length=2, max_length=800)]
 
 
+WorkshopSourceRef = SourceRef
+
+
 # Keep the original draft schema for three-question lessons.
 class _DraftQuestion(Input):
     prompt: Text
@@ -512,7 +515,7 @@ def _domain(draft):
 
 
 @lru_cache(maxsize=4)
-def _support_schema(domain):
+def _support_schema(domain, *, require_hints=False):
     # Constrain the model before sampling. A language distractor is not a
     # plausible explanation for a percentage calculation, for example.
     reasons = {
@@ -530,6 +533,7 @@ def _support_schema(domain):
     )
     choices = create_model(
         "ChoiceSuggestion", __base__=_ErrorSuggestion, reason=(Literal[allowed], ...),
+        **({"hint": (Short, ...)} if require_hints else {}),
     )
     actions = ("Metni kısa parçalara ayırıp tekrar oku.",
                "Seçenekleri tek tek sorudaki ifadeyle karşılaştır.")
@@ -549,6 +553,25 @@ def _support_schema(domain):
     )
 
 
+def _filter_generated_hints(lesson):
+    unsafe = set(_unsafe_hints(lesson))
+    for question in (lesson.initial, lesson.probe, lesson.transfer):
+        tags = question.wrong_tags or []
+        hints = [_normalize(lesson.misconceptions[tag].hint or "") for tag in tags]
+        if len(set(hints)) < len(tags):
+            unsafe.update(tags)
+    for tag, item in (lesson.misconceptions or {}).items():
+        if item.hint and (
+            tag in unsafe
+            or not item.hint.endswith("?")
+            or re.search(r"[0-9%×÷=+*/?!;]", item.hint[:-1])
+        ):
+            item.hint = None
+
+
+PRICE_PAIR = re.compile(r"(?<![\d.,])(\d{1,10})\s*TL\b[^%?!\d.;]{0,40}%\s*(\d{1,3})(?!\d|[.,]\d)", re.I)
+
+
 def _direct_prices(source, goal):
     """Build verifiable direct percentages only for three unambiguous TL/rate pairs."""
     target = _normalize(goal)
@@ -556,7 +579,7 @@ def _direct_prices(source, goal):
         return None
     if re.search(r"ardışık|indirimli fiyat|son fiyat|zamlı|öden|değişim", _normalize(source + " " + goal)):
         return None
-    pairs = re.findall(r"(?<![\d.,])(\d{1,10})\s*TL\b[^%?!\d.;]{0,40}%\s*(\d{1,3})(?!\d|[.,]\d)", source, re.I)
+    pairs = PRICE_PAIR.findall(source)
     if len(pairs) != 3 or source.count("%") != 3:
         return None
 
@@ -1000,7 +1023,7 @@ def _guidance(client, model, draft, plain, repair):
     return Lesson(skill=draft.skill, misconceptions=tags, **data)
 
 
-def generate(source, goal):
+def generate(source, goal, *, progress=None):
     if not source.strip() or not goal.strip():
         raise HTTPException(422, "Üretim için kaynak ve öğrenme hedefi gerekli.")
     screen([source, goal])
@@ -1029,6 +1052,8 @@ def generate(source, goal):
                             {**data, "alan": field, "hata": _reason(exc)}, 650)
 
             stage = "Sorular"
+            if progress:
+                progress("QUESTION_GENERATION")
             direct = _direct_prices(context["kaynak"], goal)
             if direct:
                 draft, plain = direct
@@ -1103,6 +1128,8 @@ def generate(source, goal):
             if not direct and draft.generation_method in ("llm", "hybrid") and signature in _recent_sets:
                 raise ValueError("Önceki soru setini tekrarlama. Farklı bir bağlam seçin.")
             stage = "Okuma ve yanılgı desteği"
+            if progress:
+                progress("SUPPORT_GENERATION")
             lesson = _guidance(client, model, draft, plain, repair)
             lesson.generation_method = "hybrid" if direct else draft.generation_method
             lesson.source_id = sha256(source.encode()).hexdigest()
@@ -1113,6 +1140,8 @@ def generate(source, goal):
                     n: getattr(lesson, n).prompt for n in _STEPS
                 }) or None
             stage = "Son doğrulama"
+            if progress:
+                progress("VALIDATION")
             check_lesson(lesson)
             check_alignment(lesson)
             if not direct and lesson.generation_method in ("llm", "hybrid"):
@@ -1144,6 +1173,35 @@ def _reading_ease(text):
     return round(198.825 - 40.175 * word - 2.610 * sentence, 2)
 
 
+def _answer_pattern(answer):
+    ident = _answer_identity(answer)
+    if isinstance(ident, tuple):
+        num, _ = ident
+        num_str = "0" if num == 0 else format(num.normalize(), "f")
+        if "." in num_str:
+            int_part, frac_part = num_str.split(".")
+            digits = rf"{_grouped_digits(int_part)}[.,]{re.escape(frac_part)}0*"
+        else:
+            digits = rf"{_grouped_digits(num_str)}(?:[.,]0+)?"
+        pattern = rf"(?<![\w.,]){digits}(?:\s*(?:tl|₺|%))?(?![\w.,]\d|\w)"
+    else:
+        pattern = rf"(?<!\w){re.escape(_option(answer))}(?!\w)"
+    return pattern
+
+
+def _unsafe_hints(lesson):
+    transfer = _answer_pattern(lesson.transfer.correct)
+    for question in (lesson.initial, lesson.plain, lesson.probe, lesson.transfer):
+        if not question:
+            continue
+        for tag in question.wrong_tags or []:
+            hint = lesson.misconceptions[tag].hint
+            if hint and any(re.search(pattern, _normalize(hint)) for pattern in (
+                transfer, _answer_pattern(question.correct)
+            )):
+                yield tag
+
+
 def check_lesson(lesson, *, discard_unsafe_hints=False):
     review = []
     values = [lesson.skill, lesson.foundation, lesson.strategy]
@@ -1173,18 +1231,12 @@ def check_lesson(lesson, *, discard_unsafe_hints=False):
             422,
             "Üç sorunun doğru yanıtı da aynı. Farklı bir uygulama örneği hazırlayın.",
         )
-    ident = _answer_identity(lesson.transfer.correct)
-    if isinstance(ident, tuple):
-        num, _ = ident
-        num_str = "0" if num == 0 else format(num.normalize(), "f")
-        if "." in num_str:
-            int_part, frac_part = num_str.split(".")
-            digits = rf"{_grouped_digits(int_part)}[.,]{re.escape(frac_part)}0*"
+    pattern = _answer_pattern(lesson.transfer.correct)
+    for tag in _unsafe_hints(lesson):
+        if discard_unsafe_hints:
+            lesson.misconceptions[tag].hint = None
         else:
-            digits = rf"{_grouped_digits(num_str)}(?:[.,]0+)?"
-        pattern = rf"(?<![\w.,]){digits}(?:\s*(?:tl|₺|%))?(?![\w.,]\d|\w)"
-    else:
-        pattern = rf"(?<!\w){re.escape(_option(lesson.transfer.correct))}(?!\w)"
+            raise HTTPException(422, "İpucu doğru cevabı açıklamamalı.")
     for item in (lesson.misconceptions or {}).values():
         for field in ("hint", "follow_up"):
             text = getattr(item, field)

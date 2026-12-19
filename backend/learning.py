@@ -6,6 +6,7 @@ from time import time as solo_clock
 from collections import Counter
 from hashlib import sha256
 from typing import Literal
+from uuid import UUID
 
 
 from fastapi import APIRouter, HTTPException, Header, Response
@@ -14,7 +15,9 @@ from sqlalchemy import Table, Column, String, JSON, Integer, select, insert, upd
 
 from .database import Base, now
 from .schemas import Input
-from . import tutor
+from . import tutor, workshop_jobs
+from .workshop_jobs import Draft
+from .workshop_metrics import Outcomes, TransferRate, insights
 
 rooms = Table(
     "classrooms",
@@ -35,12 +38,8 @@ attempts = Table(
 )
 
 
-class Draft(Input):
-    source: str = Field(min_length=3, max_length=60_000)
-    goal: str = Field(min_length=3, max_length=200)
-
-
 class Publish(Input):
+    generation_id: UUID | None = None
     name: str = Field(min_length=1, max_length=64)
     lesson: tutor.Lesson
     approved: bool = Field(strict=True)
@@ -52,6 +51,34 @@ class Reply(Input):
     choice: int = Field(strict=True, ge=0, le=2)
     confidence: Literal["sure", "unsure", "guess"]
     listened: bool = False
+
+
+class PublishedRoom(Input):
+    code: str
+    key: str
+
+
+class PublicQuestion(Input):
+    prompt: str
+    options: list[str]
+
+
+class WorkshopFeedback(Input):
+    correct: bool
+    note: str
+    route: Literal["direct", "reading", "foundation", "strategy"] | None = None
+    support: str | None = None
+    hint: str | None = None
+
+
+class WorkshopStep(Input):
+    id: str
+    skill: str
+    step: Literal["initial", "plain", "probe", "transfer", "done"]
+    feedback: WorkshopFeedback | None
+    question: PublicQuestion | None = None
+    scores: dict[str, bool] | None = None
+    suggestion: str | None = None
 
 
 class WrongChoice(Input):
@@ -74,6 +101,11 @@ class ClassroomReport(Input):
     listened: int | None = None
     selected_options: dict[str, dict[str, str]] | None = None
     untagged_errors: dict[str, int] | None = None
+    outcomes: Outcomes | None = None
+    recovery: TransferRate | None = None
+    transfer_by_route: dict[str, TransferRate] | None = None
+    transfer_by_confidence: dict[str, TransferRate] | None = None
+    transfer_by_misconception: dict[str, TransferRate] | None = None
 
 
 def digest(key):
@@ -147,7 +179,7 @@ def begin(conn, lesson, room=None):
         tags={},
         listened={},
         questions=questions,
-        hints={tag: item.hint for tag, item in (lesson.misconceptions or {}).items() if item.hint},
+        hints={tag: m.hint for tag, m in (lesson.misconceptions or {}).items() if m.hint},
         foundation=lesson.foundation,
         strategy=lesson.strategy,
         reading=getattr(lesson, "reading", None),
@@ -205,28 +237,34 @@ def advance(state, body):
             feedback["note"] = q["explanation"] + " " + feedback["note"]
         feedback["route"] = route
     if "support" in feedback:
-        wrong_step = "probe" if not correct else ("plain" if "plain" in tags else "initial")
-        hint = state.get("hints", {}).get(tags.get(wrong_step))
-        if hint:
-            feedback["hint"] = hint
+        # An uncertain guess is weak evidence. Prefer a confirmed error on the
+        # prerequisite, then a confident initial error, then the latest error.
+        candidates = ["probe", "plain", "initial"]
+        if state["confidence"]["initial"] == "sure":
+            candidates = ["probe", "initial", "plain"]
+        for name in candidates:
+            hint = state.get("hints", {}).get(tags.get(name))
+            if hint:
+                feedback["hint"] = hint
+                break
     return feedback
 
 
 def routes(engine):
     api = APIRouter(prefix="/learn", tags=["Öğrenme atölyesi"])
 
-    @api.get("/example")
+    @api.get("/example", response_model_exclude_none=True)
     def example() -> tutor.Lesson:
         return tutor.example()
 
-    @api.post("/draft")
+    @api.post("/draft", response_model_exclude_none=True)
     def draft(body: Draft) -> tutor.Lesson:
         lesson = tutor.generate(body.source, body.goal)
         tutor.check_lesson(lesson)
         return lesson
 
-    @api.post("/publish", status_code=201)
-    def publish(body: Publish):
+    @api.post("/publish", status_code=201, response_model=PublishedRoom)
+    def publish(body: Publish, x_generation_key: str | None = Header(default=None, max_length=128)):
         if not body.approved:
             raise HTTPException(409, "Önce tüm soruları ve cevapları inceleyin.")
         labels = dict(initial="İlk soru", plain="Sade soru", probe="Takip sorusu", transfer="Yeni uygulama")
@@ -238,6 +276,17 @@ def routes(engine):
         key = secrets.token_urlsafe(32)
         with engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
+            if body.generation_id is not None:
+                job = workshop_jobs.owned(conn, body.generation_id, x_generation_key)
+                if job.status != "SUCCEEDED":
+                    raise HTTPException(409, "Tamamlanmamış etkinlik yayımlanamaz.")
+                workshop_jobs.check_refs(body.lesson, job.request["source"])
+                if any(q and not q.source_refs for q in (
+                    body.lesson.initial, body.lesson.plain, body.lesson.probe, body.lesson.transfer
+                )):
+                    raise HTTPException(422, "Yayımlamadan önce eksik kaynak bağlantılarını tamamlayın.")
+            elif workshop_jobs.references(body.lesson):
+                raise HTTPException(422, "Kaynak bağlantıları için generation_id gerekli.")
             while True:
                 code = secrets.token_hex(4).upper()
                 if not conn.scalar(select(rooms.c.code).where(rooms.c.code == code)):
@@ -253,7 +302,7 @@ def routes(engine):
             )
         return dict(code=code, key=key)
 
-    @api.post("/rooms/{code}/join")
+    @api.post("/rooms/{code}/join", response_model=WorkshopStep, response_model_exclude_unset=True)
     def join(code: str):
         code = code.strip().upper()
         with engine.begin() as conn:
@@ -267,7 +316,7 @@ def routes(engine):
                 conn, tutor.Lesson.model_validate(lesson), code
             )
 
-    @api.post("/solo")
+    @api.post("/solo", response_model=WorkshopStep, response_model_exclude_unset=True)
     def solo(body: Draft | None = None):
         lesson = tutor.generate(body.source, body.goal) if body else tutor.example()
         tutor.check_lesson(lesson)
@@ -284,7 +333,7 @@ def routes(engine):
                 raise HTTPException(404, "Bireysel çalışma bulunamadı.")
         return Response(status_code=204)
 
-    @api.post("/answer")
+    @api.post("/answer", response_model=WorkshopStep, response_model_exclude_unset=True)
     def answer(body: Reply, x_attempt: str = Header(max_length=100)):
         with engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
@@ -317,8 +366,8 @@ def routes(engine):
                 ))
             return present(x_attempt, state, feedback)
 
-    @api.get("/rooms/{code}", response_model=ClassroomReport, response_model_exclude_none=True)
-    def report(code: str, x_owner: str = Header(max_length=100)):
+    @api.get("/rooms/{code}", response_model=ClassroomReport, response_model_exclude_unset=True)
+    def report(code: str, x_owner: str = Header(max_length=100), include_insights: bool = False):
         code = code.strip().upper()
         with engine.connect() as conn:
             # Keep the authorization and counts in the same SQLite read snapshot.
@@ -382,6 +431,8 @@ def routes(engine):
             stats["wrong_choices"] = by_step.get("initial", [])
             stats["wrong_choices_by_step"] = by_step
             stats["listened"] = listened
+        if include_insights or "wrong_choices" in stats:
+            stats.update(insights(done))
         return stats
 
     @api.delete("/rooms/{code}")

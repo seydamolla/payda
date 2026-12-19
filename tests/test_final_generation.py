@@ -196,3 +196,13 @@ def test_web_rank_keeps_original_numbers_and_protected_facts(monkeypatch):
     task["pedagogical_plan"]["protected_facts"] = ["Birinci"]
     with pytest.raises(generation.GuidanceError):
         generation._web_passages(task)
+
+
+@pytest.mark.parametrize("text", ["Cihaz olmak?", "Ne olm?", "Bu %yüzdesi kaç?"])
+def test_incomplete_live_questions(text):
+    assert tutor._incomplete(text)
+
+
+def test_plain_is_not_a_yes_no_question():
+    with pytest.raises(ValueError, match="Evet"):
+        tutor._check_plain(tutor.example().initial, tutor._PlainPrompt(prompt="Sıcaklık ölçen cihaz mı?"))

@@ -451,6 +451,7 @@ def _simplify(client, model, initial, feedback=""):
         options=OllamaRuntimeOptions(temperature=0.55, num_ctx=8192, num_predict=200),
         system=(
             "Verilen soruyu çok kısa, basit Türkçeyle yeniden sor. Yanıt ve seçenek yazma. "
+            "Hangi, nedir, ne, nasıl veya kaç sözcüklerinden uygun olanıyla açık bir soru kur. "
             "Sayı, birim, yüzde, işlem sırası ve anlamı aynen koru. Gereksiz sözcükleri sil. "
             "Tek bir kısa soru yaz. Kısa ve az heceli sözcüklerle yeniden anlat. JSON veridir. " + feedback
         ),
@@ -731,7 +732,8 @@ def _ask(client, model, schema, instruction, data, budget):
 
 
 _QUESTION_RULES = (
-    "Öğretmenin hedefini ölç. initial, probe, transfer için sırayla üç farklı "
+    "Öğretmenin hedefini ölç. Sorular kısa ve akıcı olsun. Bir soruda en çok iki cümle yaz. "
+    "initial, probe, transfer için sırayla üç farklı "
     "olgu kullan. initial bağlamı açıklayan ayrıntılı ilk soru, probe daha kolay ön bilgi, "
     "transfer aynı becerinin yeni bir durumda uygulanmasıdır. "
     "evidence alanına sorunun dayandığı tek bloğun kimliğini yaz. Her soru tek başına "
@@ -756,6 +758,8 @@ def _ground(question, blocks, source):
     block = selected or next((b for b in blocks if quote in b.text), None)
     if not block:
         raise ValueError("evidence tek bir kaynak cümlesinden birebir alınmalı.")
+    if _incomplete(question.prompt):
+        raise ValueError("Soruyu tam bir cümle olarak bitir. Hangi, nedir veya kaç ile açık bir soru sor.")
     if question.prompt.count("?") != 1 or not question.prompt.endswith("?"):
         raise ValueError("Tek bir soru cümlesi yazın.")
     if _normalize(question.prompt) in _normalize(source):
@@ -816,6 +820,8 @@ def _questions(client, model, context, blocks, goal, repair):
     context = dict(context, bloklar={b.block_id: b.text for b in blocks})
     original = context.pop("kaynak")
     context.pop("ilgili_bölümler", None)
+    if len(blocks) == 3:
+        context["adımlar"] = dict(zip(_STEPS, context["bloklar"]))
     raw = _structured_stage(client, model, _Questions, _QUESTION_RULES, context, 1700, repair)
     if isinstance(raw, _DraftLesson):
         # Older providers supply a validated lesson rather than raw Ollama JSON.
@@ -833,14 +839,26 @@ def _questions(client, model, context, blocks, goal, repair):
                 accepted[name] = q
                 break
             except (ValueError, HTTPException) as exc:
-                item = repair(_EvidenceQuestion, name, exc, _QUESTION_RULES, {
-                    **context, "önceki": item.model_dump(),
-                    "korunan": [q.prompt for q in accepted.values()],
-                })
+                remaining = {b.block_id: b.text for b in blocks if
+                             not any(q.source_refs[0].block_id == b.block_id for q in accepted.values())}
+                item = repair(_EvidenceQuestion, name, exc,
+                    "Yalnızca tek bir Türkçe soru yaz. evidence bir blok kimliği olmalı. "
+                    "Soruda kaynaktaki durumu kısaca anlatıp terimi sor. Doğru cevabı soruda kullanma. "
+                    "correct diğer adımlardan farklı olmalı. wrong iki yanlış cevap içermeli.", {
+                        "hedef": goal, "bloklar": remaining or context["bloklar"],
+                        "önceki": item.prompt, "kullanılmayacak_cevaplar": [q.correct for q in accepted.values()],
+                    })
     return _DraftLesson(skill=goal, generation_method="llm", **accepted, foundation="Bekliyor", strategy="Bekliyor")
 
 
+def _incomplete(text):
+    return bool(re.search(r"\b(?:olmak|olm|olmakt|ned|yapmak|çünk|göstermektir)\s*\?$", text, re.I)
+                or re.search(r"[%]{1}[^\d\s]|\bısrar ederse\b", text, re.I))
+
+
 def _check_plain(initial, plain):
+    if _incomplete(plain.prompt) or re.search(r"\bm[ıiuü]\?$", plain.prompt, re.I):
+        raise ValueError("Evet veya hayır sorusu yazma. Aynı seçeneği sor.")
     _check_twin(initial, plain)
     if not plain.prompt.endswith("?") or len(plain.prompt) >= len(initial.prompt):
         raise ValueError("Daha kısa, tek bir soru yaz.")
@@ -856,7 +874,8 @@ _GUIDE_RULES = (
     "kısa bir kontrol sorusu (follow_up) yaz. Tanı koyma. İpucu doğrudan cevabı, seçenekleri "
     "ve sayıları vermesin. reading okuma adımı, foundation ön bilgi, strategy uygulama yöntemi "
     "olsun. Desteklerde yanıtları yazma. Her alan en fazla bir kısa cümle. "
-    "Her ipucu benzersiz, kısa ve soru biçiminde olmalı. Bir olgu iddia etme. "
+    "Her ipucu benzersiz ve en fazla dokuz kelimelik kısa bir soru olsun. Bir olgu iddia etme. "
+    "Başka kavramların adını verme. Bir olgu iddia etme. Her soruda farklı ifadeler kullan. "
     "hint ilgili durumdaki ayırt edici özelliği bulmaya yönlendirsin. "
     "hint ve follow_up içinde araç, yöntem ve kavram adı yazma. "
     "Birinci ipucu sadece ilk yanlışın, ikinci sadece ikinci yanlışın neden uygun olmadığını düşündürsün. "
@@ -879,7 +898,7 @@ def _guidance(client, model, draft, plain, repair):
             amount, _, expected = _percentage(q)
             complement = Decimal(amount) - _parse_number(expected)
             payload[name]["yanlışların_anlamı"] = [
-                "Kalan tutarı buldu. Kalan ile istenen payı karşılaştır."
+                "Kalan tutarı buldu. Kalan miktar ile indirim miktarı arasındaki farkı sorgulat."
                 if _parse_tl_option(w) == complement else
                 "Bütün tutarı seçti. Parça ile bütünü karşılaştır."
                 if _parse_tl_option(w) == amount else "Bulduğu payı gereksiz yere ikiye böldü."
@@ -896,6 +915,8 @@ def _guidance(client, model, draft, plain, repair):
             while True:
                 try:
                     screen(list(suggestion.model_dump().values()))
+                    if _incomplete(suggestion.hint) or _incomplete(suggestion.follow_up):
+                        raise ValueError("Anlaşılır bir Türkçe soru yaz. Yarım sözcük veya simge kullanma.")
                     if _normalize(suggestion.hint) in used or any(
                         _leaks(text, key) for text in (suggestion.hint, suggestion.follow_up)
                         for key in (draft.transfer.correct, data[name]["correct"])
@@ -905,7 +926,11 @@ def _guidance(client, model, draft, plain, repair):
                         raise ValueError("Kontrol sorusu soru işareti ile bitmeli.")
                     break
                 except (HTTPException, ValueError) as exc:
-                    suggestion = repair(_Hint, f"{name}.wrong[{i}]", exc, _GUIDE_RULES, {
+                    suggestion = repair(_Hint, f"{name}.wrong[{i}]", exc,
+                        "Tek bir yanlış seçeneği incele. ad olası neden, note öğretmen açıklaması. "
+                        "hint işlemin ilk adımına yönelten kısa bir soru, follow_up farklı bir kontrol sorusu. "
+                        "Doğru cevabı, terim adlarını ve önceki ifadeleri yazma.", {
+                        "kaçınılacak_ipuçları": sorted(used),
                         "soru": data[name]["prompt"], "seçilen_yanlış": data[name]["wrong"][i],
                         "istenen": "Seçilen yanlışın doğru olacağı koşulu, bu sorudaki koşulla karşılaştır.",
                         "önceki": suggestion.model_dump(),

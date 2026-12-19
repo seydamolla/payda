@@ -188,6 +188,103 @@ def test_generated_keys_must_differ_but_legacy_lessons_still_open(correct):
 def test_percent_placement_does_not_distinguish_generated_answers():
     assert tutor._answer_identity("%96") == tutor._answer_identity("96,00 %")
     assert tutor._answer_identity("%96") != tutor._answer_identity("96 TL")
+    assert tutor._answer_identity("%96") != tutor._answer_identity("₺96")
+    assert tutor._answer_identity("1.000 TL") == tutor._answer_identity("1000 TL")
+    assert tutor._answer_identity("1.000 TL") == tutor._answer_identity("1.000,00 TL")
+    assert tutor._answer_identity("96 TL") == tutor._answer_identity("₺96")
+    assert tutor._answer_identity("%96 TL") != tutor._answer_identity("96 TL")
+
+
+@pytest.mark.parametrize("left,right", [
+    ("1.000 TL", "1000 TL"),
+    ("96 TL", "₺96"),
+    ("1.000 TL", "1.000,00 TL"),
+])
+def test_grouped_and_prefixed_currency_duplicates_rejected(left, right):
+    lesson = tutor.example()
+    lesson.initial.correct = left
+    lesson.probe.correct = right
+    with pytest.raises(ValueError, match="farklı"):
+        tutor._verify_answers(Mock(), "test", lesson, "test", lesson.skill)
+
+
+@pytest.mark.parametrize("prompt,correct,wrong", [
+    ("1.000 TL'ye önce %20 zam, sonra ilk fiyatın %20'si kadar indirim yapılırsa son fiyat kaç TL?", "1.000 TL", ["960 TL", "800 TL"]),
+    ("1.000,50 TL'ye önce %20 zam, sonra %20 indirim. Son fiyat kaç TL?", "960,48 TL", ["1.000,50 TL", "800 TL"]),
+    ("100 TL'ye önce %20 zam, sonra %20 indirim. Son fiyat kaç TL?", "₺96", ["₺100", "₺80"]),
+    ("100 TL'ye önce %20 zam, sonra %20 indirim. İndirim tutarı kaç TL?", "₺24", ["₺96", "₺20"]),
+    ("1 TL'ye önce %20 zam, sonra ilk fiyatın %20'si kadar indirim. Son fiyat kaç TL?", "1 TL", ["1.000 TL", "0,96 TL"]),
+])
+def test_successive_accepts_grouped_and_prefixed_tl(prompt, correct, wrong):
+    q = tutor.Question(prompt=prompt, correct=correct, wrong=wrong, explanation="Adım adım hesapla.")
+    assert tutor._successive(q) is not None
+
+
+@pytest.mark.parametrize("prompt,correct,wrong", [
+    ("5000 TL'nin %20'si kaç TL?", "1.000 TL", ["500 TL", "2.000 TL"]),
+    ("500 TL'nin %20'si kaç TL?", "₺100", ["₺50", "₺200"]),
+])
+def test_percentage_accepts_grouped_and_prefixed_tl(prompt, correct, wrong):
+    q = tutor.Question(prompt=prompt, correct=correct, wrong=wrong, explanation="Adım adım hesapla.")
+    assert tutor._percentage(q) is not None
+
+
+def test_successive_rejects_grouped_thousand_as_one():
+    q = tutor.Question(
+        prompt="1 TL'ye önce %20 zam, sonra ilk fiyatın %20'si kadar indirim. Son fiyat kaç TL?",
+        correct="1.000 TL",
+        wrong=["0,96 TL", "1,20 TL"],
+        explanation="Adım adım hesapla.",
+    )
+    with pytest.raises(HTTPException) as exc:
+        tutor._successive(q)
+    assert exc.value.status_code == 422
+
+
+@pytest.mark.parametrize("transfer_correct,strategy_text,should_block", [
+    ("₺198", "Sonuç 198 TL çıkar.", True),
+    ("1.000 TL", "Sonuç 1000 TL çıkar.", True),
+    ("1000 TL", "Sonuç 1.000 TL çıkar.", True),
+    ("1.000 TL", "Sonuç 1000,5 TL çıkar.", False),
+])
+def test_check_lesson_transfer_leak_currency_variants(transfer_correct, strategy_text, should_block):
+    lesson = tutor.example()
+    lesson.plain = lesson.reading = None
+    lesson.transfer = tutor.Question(
+        prompt="Test transfer sorusu nedir?",
+        correct=transfer_correct,
+        wrong=["50 TL", "60 TL"],
+        explanation="Açıklama.",
+    )
+    lesson.strategy = strategy_text
+    if should_block:
+        with pytest.raises(HTTPException) as exc:
+            tutor.check_lesson(lesson)
+        assert exc.value.status_code == 422
+    else:
+        tutor.check_lesson(lesson)
+
+
+@pytest.mark.parametrize("correct,explanation,should_block", [
+    ("1.000 TL", "800 + 200 = 1000 TL", False),
+    ("₺96", "120 - 30 = 90 TL", True),
+    ("1.000,50 TL", "800 + 100,50 = 900,50 TL", True),
+])
+def test_check_lesson_equation_currency_variants(correct, explanation, should_block):
+    lesson = tutor.example()
+    lesson.plain = lesson.reading = None
+    lesson.transfer = tutor.Question(
+        prompt="Özel toplama sorusu nedir?",
+        correct=correct,
+        wrong=["10 TL", "20 TL"],
+        explanation=explanation,
+    )
+    if should_block:
+        with pytest.raises(HTTPException) as exc:
+            tutor.check_lesson(lesson)
+        assert exc.value.status_code == 422
+    else:
+        tutor.check_lesson(lesson)
 
 
 def test_check_lesson_distinguishes_discount_from_final_price():

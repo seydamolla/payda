@@ -178,7 +178,9 @@ def alignment_warnings(rev):
     """Clues only, never a semantic score. A teacher may dismiss a false positive."""
     generic_hint = re.compile(
         r"(?:(?:nedeni|nedenini|soruyu|cevabı|yanıtı|bunu|metni|biraz|önce|"
-        r"sonra|dikkatli|dikkatlice|iyice|tekrar|yeniden)\s+)*"
+        r"sonra|yalnız|yalnızca|sadece|doğru|dikkatli|dikkatlice|dikkatle|"
+        r"iyice|iyi|tekrar|yeniden|daha|lütfen|bir|kez|kere|defa|"
+        r"düşünerek|adım|şekilde|biçimde)\s+)*"
         r"(?:düşün(?:ün|ünüz)?|oku(?:yun|yunuz)?|bul(?:un|unuz)?|"
         r"çöz(?:ün|ünüz)?|incele(?:yin|yiniz)?|cevapla(?:yın|yınız)?|yanıtla(?:yın|yınız)?)"
     )

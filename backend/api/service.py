@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import uuid
 from collections.abc import Callable
@@ -28,6 +29,23 @@ from .schemas import (
     RevisionModel,
 )
 from .store import NotFoundError, PaydaStore, RevisionConflictError, utc_now_iso
+
+
+_GROUNDING_STOP_STEMS = {
+    "soru", "ceva", "yanı", "hang", "nede", "nası",
+    "nedi", "bulu", "hesa", "yazı", "seçi", "veri", "önce", "sonr",
+}
+
+
+def _grounding_tokens(text: str) -> set[str]:
+    folded = text.translate(str.maketrans({"İ": "i", "I": "ı"})).casefold()
+    stems = {
+        word[:4]
+        for word in re.findall(r"[^\W\d_]{4,}", folded)
+        if word[:4] not in _GROUNDING_STOP_STEMS
+    }
+    digits = set(re.findall(r"\d+", folded))
+    return stems | digits
 
 
 def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, list[FindingModel]]:
@@ -74,7 +92,7 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
     ) -> None:
         prior = existing_by_key.get((code, item_id, variant_kind))
         if prior is not None and code not in {
-            "MISSING_SOURCE_REF", "INVALID_SOURCE_REF", "UNCONFIRMED_SOURCE_BLOCKS"
+            "MISSING_SOURCE_REF", "INVALID_SOURCE_REF", "UNCONFIRMED_SOURCE_BLOCKS", "QUESTION_COUNT_MISMATCH"
         }:
             findings.append(prior)
             return
@@ -153,10 +171,18 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
     else:
         failed += term_violations
 
-    # Check 3: Source reference grounding
-    # The confirmed map already enforces project, source and included block identity.
+    # Check 3: Source reference grounding and question count consistency
+    count_mismatches = 0
     invalid_refs = 0
     for variant in revision.variants:
+        if len(variant.items) != project.question_count:
+            count_mismatches += 1
+            _add_finding(
+                "QUESTION_COUNT_MISMATCH",
+                f"Beklenen {project.question_count} soru yerine {len(variant.items)} soru bulunuyor.",
+                "blocking",
+                variant_kind=variant.kind,
+            )
         for item in variant.items:
             if not item.source_refs:
                 code = "MISSING_SOURCE_REF"
@@ -171,9 +197,26 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
                 code = "INVALID_SOURCE_REF"
                 message = "Sorunun kaynak bağlantısı veya alıntısı doğrulanamadı."
             else:
+                item_tokens = _grounding_tokens(f"{item.prompt} {item.teacher_answer or ''}")
+                cited_tokens = _grounding_tokens(
+                    " ".join(confirmed[(ref.source_id, ref.block_id)] for ref in item.source_refs)
+                )
+                if item_tokens and cited_tokens and item_tokens.isdisjoint(cited_tokens):
+                    pending_review += 1
+                    _add_finding(
+                        "WEAK_SOURCE_REF",
+                        "Soru metni ile bağlanan kaynak bloğu arasında ortak kavram veya sayı bulunamadı; kaynak eşleşmesini kontrol edin.",
+                        "warning",
+                        item_id=item.id,
+                        variant_kind=variant.kind,
+                    )
                 continue
             invalid_refs += 1
             _add_finding(code, message, "blocking", item_id=item.id, variant_kind=variant.kind)
+    if count_mismatches == 0:
+        passed += 1
+    else:
+        failed += count_mismatches
     if invalid_refs == 0:
         passed += 1
     else:

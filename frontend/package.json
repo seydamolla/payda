@@ -1,0 +1,29 @@
+{
+  "name": "payda-frontend",
+  "version": "1.0.0",
+  "scripts": {
+    "predev": "node scripts/offline.mjs --dev-worker",
+    "dev": "next dev -H 127.0.0.1",
+    "check": "tsc --noEmit",
+    "build": "next build && node scripts/offline.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "lucide-react": "^1.94.0",
+    "next": "^16.5.3",
+    "pdfjs-dist": "6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-image-crop": "^11.1.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  },
+  "private": true
+}

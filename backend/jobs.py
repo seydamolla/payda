@@ -8,7 +8,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import insert, select, update
 
-from . import database as db, generation
+from . import database as db, generation, review
 from .database import Jobs, Projects, now
 from .schemas import Revision
 
@@ -30,7 +30,7 @@ def enqueue(conn, pid, body, key):
     conn.exec_driver_sql("BEGIN IMMEDIATE")
     pid = str(pid)
     project = db.get(conn, pid)
-    payload = body.model_dump(mode="json")
+    payload = body.model_dump(mode="json", exclude_none=True)
     query = select(Jobs).where(Jobs.project_id == pid)
     if key:
         prior = conn.execute(query.where(Jobs.key == key)).first()
@@ -51,6 +51,7 @@ def enqueue(conn, pid, body, key):
         raise HTTPException(409, "Projenin çalışan bir üretim görevi var.")
     if project["status"] not in ("SOURCES_READY", "IN_REVIEW"):
         raise HTTPException(422, "Önce seçilen kaynak bloklarını onaylayın.")
+    review.validate_target(project, payload)
     if sum(len(b["text"]) for b in selected(project)) > 10000:
         raise HTTPException(422, "Yerel üretim için daha kısa bir bölüm seçin.")
     jid, stamp = str(uuid4()), now()
@@ -192,6 +193,13 @@ class Worker:
             job.payload,
             blocks=[{"block": i, "text": b["text"]} for i, b in enumerate(blocks, 1)],
         )
+        if job.payload.get("regenerate_item_id"):
+            target = review.target(
+                project["current_revision"],
+                job.payload["variant_kind"],
+                job.payload["regenerate_item_id"],
+            )
+            task.update(question_count=1, previous_prompt=target["prompt"])
         feedback = ""
         for attempt in range(1, LIMIT + 1):
             if not self.change(job.id, attempts=attempt):
@@ -199,17 +207,28 @@ class Worker:
             try:
                 raw = await self.generate(task, feedback)
                 draft = generation.Draft.model_validate(raw)
-                feedback = self.check(draft, blocks, project["question_count"])
+                feedback = self.check(draft, blocks, task["question_count"])
             except ValueError:
                 feedback = "Şemaya uygun eksiksiz JSON döndür."
             if not feedback:
                 result = generation.revision(draft, blocks, job.payload, now())
+                if job.payload.get("regenerate_item_id"):
+                    result = review.merge(project, job.payload, result)
+                    if not result:
+                        feedback = (
+                            "Önceki sorudan ve diğer sürümden farklı bir soru yaz."
+                        )
+                        continue
+                review.inspect(project, result)
                 self.finish(
                     job, Revision.model_validate(result).model_dump(mode="json")
                 )
                 return
         self.change(
-            job.id, status="FAILED", error_message="Üç denemede kontroller geçilemedi."
+            job.id,
+            status="FAILED",
+            error_message="Üç denemede kontroller geçilemedi."
+            + (f" Son kontrol — {feedback}" if self.check is generation.check else ""),
         )
 
     async def run(self):

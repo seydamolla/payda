@@ -28,6 +28,8 @@ class Draft(Input):
 async def generate(task, feedback):
     """Return untrusted model data. Never write to the database here."""
     schema = Draft.model_json_schema()
+    for name in ("standard", "supported"):
+        schema["$defs"]["Pair"]["properties"][name]["pattern"] = "^[^?؟]+[?؟]$"
     count = task["question_count"]
     schema["properties"]["pairs"].update(minItems=count, maxItems=count)
     payload = {
@@ -50,6 +52,8 @@ async def generate(task, feedback):
         ),
         "options": {"temperature": 0.2, "num_ctx": 8192, "num_predict": 4096},
     }
+    if "previous_prompt" in task:
+        payload["system"] += " previous_prompt ile aynı beceriyi ölçen farklı bir soru üret."
     async with httpx.AsyncClient(trust_env=False, timeout=100) as client:
         response = await client.post(
             "http://127.0.0.1:11434/api/generate", json=payload
@@ -61,6 +65,18 @@ async def generate(task, feedback):
     return json.loads(result.get("response", ""))
 
 
+def prompt_error(field, answer):
+    key = " ".join(answer.casefold().split()).strip(" .!?")
+    prompt = " ".join(field.casefold().split())
+    if not prompt.endswith(("?", "؟")) or prompt.count("?") + prompt.count("؟") != 1:
+        return "Her iki öğrenci alanında da açık bir soru sor."
+    if re.search(r"(?:cevap|yanıt|answer|çözüm)\s*:", prompt) or (
+        len(key) >= 8 and key in prompt
+    ):
+        return "Yanıtı sorudan kaldır. Cevap sadece answer alanında olmalı."
+    return None
+
+
 def check(draft, blocks, count):
     """Basic structure only. Replace/extend with the quality module."""
     if len(draft.pairs) != count:
@@ -70,18 +86,10 @@ def check(draft, blocks, count):
             return "Yalnızca verilen kaynak numaralarını kullan."
         if pair.evidence not in blocks[pair.block - 1]["text"]:
             return "evidence alanına yalnızca doğru bloktan birebir alıntı yaz."
-        key = " ".join(pair.answer.casefold().split()).strip(" .!?")
-        for field in [pair.standard, pair.supported]:
-            prompt = " ".join(field.casefold().split())
-            if (
-                not prompt.endswith(("?", "؟"))
-                or prompt.count("?") + prompt.count("؟") != 1
-            ):
-                return "Her iki öğrenci alanında da açık bir soru sor."
-            if re.search(r"(?:cevap|yanıt|answer|çözüm)\s*:", prompt) or (
-                len(key) >= 8 and key in prompt
-            ):
-                return "Yanıtı sorudan kaldır. Cevap sadece answer alanında olmalı."
+        for field in (pair.standard, pair.supported):
+            error = prompt_error(field, pair.answer)
+            if error:
+                return error
         if pair.standard.casefold() == pair.supported.casefold():
             return "Destekli sürümde soruyu daha küçük adımlara böl."
     return None
@@ -133,10 +141,4 @@ def revision(draft, blocks, request, stamp):
                 message="Alıntıyı ve yanıtı karşılaştırın. Anlam doğruluğu otomatik olarak doğrulanmadı.",
             )
         ],
-        checks=dict(
-            passed_count=5,
-            failed_count=0,
-            pending_teacher_review_count=1,
-            last_run_at=stamp,
-        ),
     )

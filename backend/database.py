@@ -45,7 +45,7 @@ def present(row, active=False):
     ready = bool(selected) and all(b["teacher_confirmed"] for b in selected)
     status = "SOURCES_READY" if ready else "DRAFT"
     if row.metadata_fields.get("current_revision"):
-        status = "IN_REVIEW"
+        status = "APPROVED" if row.metadata_fields.get("approved_rev") == row.rev else "IN_REVIEW"
     if active:
         status = "GENERATING"
     return dict(**row.metadata_fields, id=row.id, rev=row.rev, sources=row.sources,
@@ -117,6 +117,8 @@ def write_source(conn, pid: UUID, data, sid: UUID | None = None):
                  Jobs.status.in_(["QUEUED", "RUNNING"])).values(status="CANCELLED", updated_at=now()))
     fields = conn.scalar(select(Projects.metadata_fields).where(Projects.id == str(pid)))
     fields.pop("current_revision", None)
+    fields.pop("approved_rev", None)
+    fields.pop("approved_at", None)
     conn.execute(update(Projects).where(Projects.id == str(pid)).values(
         sources=sources, metadata_fields=fields))
     return source

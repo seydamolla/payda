@@ -1,4 +1,4 @@
-# PAYDA · Backend · 2. adım
+# PAYDA · Backend · 3. adım
 
 Tek bilgisayarda, örnek verilerle geliştirme. Veri akışı: Project → Source → Block → Job → Revision.
 Her ders adı serbesttir. Mobil istemcinin mevcut sınıf ve dil seçenekleri geçerlidir.
@@ -73,8 +73,38 @@ Geçersiz çıktıda en fazla üç deneme yapılır. Çalışma sınırı sırad
 Yeniden başlatmada sıradaki işler devam eder. Yarım kalan işler FAILED olur.
 FAILED veya CANCELLED sonrasında güncel sürümle yeni bir istek anahtarı kullanın.
 
+## Öğretmen incelemesi
+
+Tüm yollar /api/v1/projects/{id} altında. Yazarken son base_rev değerini gönderin.
+409 durumunda projeyi tekrar okuyun. Aşağıdaki örneklerde kimlikleri projeden alın.
+
+1. PATCH /revisions ile soru metni, seçenekleri, öğretmen yanıtı veya kilidi değiştirin.
+   Örnek gövde `{"base_rev":3,"variant_kind":"standard","item_id":"<uuid>","is_locked":true}`.
+   Kilit açma işlemini ayrı gönderin. Kilitli soru varsa toplu üretim engellenir.
+2. Tek soruyu yenilemek için /generate gövdesine regenerate_item_id ve variant_kind ekleyin.
+   Mevcut hedefi ve destek tercihlerini koruyun. Sadece seçilen soru değiştirilir.
+   İki sürümün aynı beceriyi ölçtüğünü öğretmen yeniden kontrol etmelidir.
+3. POST /checks ile kaynak alıntısını, soru biçimini ve bazı doğrudan yanıt sızıntılarını kontrol edin.
+   Gövde olarak yalnızca base_rev gönderin. Engelleyici hatalar metin düzeltilerek giderilir.
+4. POST /findings/{fid}/review için base_rev, status (RESOLVED veya ACKNOWLEDGED)
+   ve boş olmayan rationale gönderin. Ardından projeyi yenileyin.
+5. POST /approve için yalnızca base_rev gönderin. Açık bulgu kalmadıysa durum APPROVED olur.
+   Baskı için ilgili sürümün approved_rev ile aynı olması gerekir. PDF henüz üretilmez.
+
+İçerik değişirse inceleme tekrar açılır. Kaynak değişikliği kilitli sorular dahil mevcut
+taslağı ve onayı kaldırır. Eski sürümlerin arşivi tutulmaz. Onay yerel bir iş akışı
+durumudur. Kullanıcı kimliği doğrulanmaz.
+
 ## Sınırlar
 
 Kimlik doğrulama, istek kotası ve ağ üzerinden kullanım bu yerel aşamada yok.
 Gerçek öğrenci verisi kullanmayın. Telefonda localhost bilgisayara bağlanmaz.
-Dosya yükleme ve OCR Ceyhun ile entegre edilecek. Ekip modeli, kapsamlı kalite denetimi, etkinlik onayı ve PDF henüz bağlı değil.
+Dosya yükleme ve OCR Ceyhun ile entegre edilecek. Ekip modeli, kapsamlı kalite denetimi ve PDF henüz bağlı değil.
+
+## Kalite deneyi
+
+Qwen örnek çalıştırmada standart soru olarak “Neden kitapları çantasına koydu?”,
+destekli soru olarak “Kitapları neden çantasına koydu?” üretti. İkisi de biçim
+kontrolünü geçti. Yalnız sözcük sırasının değişmesi adım adım destek sağlamaz.
+Öğretmen incelemesinde bu çifti düzenleyin. Gelecekteki kalite modülü için
+bu örneği yetersiz destek olarak değerlendirin.

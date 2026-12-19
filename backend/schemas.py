@@ -82,6 +82,8 @@ class Source(Input):
 class Generate(Mutation):
     learning_goal: str = Field(min_length=1, max_length=2000)
     support_preferences: Preferences
+    regenerate_item_id: UUID | None = None
+    variant_kind: Literal["standard", "supported"] | None = None
 
 
 class Accepted(Input):
@@ -114,6 +116,7 @@ class Item(Input):
     prompt: str
     teacher_answer: str
     source_refs: list[SourceRef]
+    choices: list[str] | None = None
     is_locked: bool
 
 
@@ -132,6 +135,10 @@ class Finding(Input):
     severity: str
     message: str
     status: str
+    review_rationale: str | None = None
+    reviewed_at: datetime | None = None
+    item_id: UUID | None = None
+    variant_kind: Literal["standard", "supported"] | None = None
 
 
 class Checks(Input):
@@ -150,11 +157,12 @@ class Revision(Input):
     checks: Checks
 
 
-
 class Project(ProjectFields):
     id: UUID
     rev: int
-    status: Literal["DRAFT", "SOURCES_READY", "GENERATING", "IN_REVIEW"]
+    status: Literal["DRAFT", "SOURCES_READY", "GENERATING", "IN_REVIEW", "APPROVED"]
+    approved_rev: int | None = None
+    approved_at: datetime | None = None
     current_revision: Revision | None = None
     sources: list[Source]
     created_at: datetime
@@ -168,3 +176,24 @@ class Problem(BaseModel):
     detail: str
     instance: str
     current_rev: int | None = None
+
+
+class EditRevision(Mutation):
+    learning_goal: str | None = Field(None, min_length=1, max_length=2000)
+    variant_kind: Literal["standard", "supported"] | None = None
+    item_id: UUID | None = None
+    prompt: str | None = Field(None, min_length=3, max_length=600)
+    teacher_answer: str | None = Field(None, min_length=1, max_length=2500)
+    choices: list[str] | None = Field(None, max_length=12)
+    is_locked: bool | None = Field(None, strict=True)
+
+
+class Decision(Mutation):
+    status: Literal["RESOLVED", "ACKNOWLEDGED"]
+    rationale: str = Field(min_length=1, max_length=1500)
+
+
+class Report(Input):
+    rev: int
+    findings: list[Finding]
+    checks: Checks

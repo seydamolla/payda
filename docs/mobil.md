@@ -56,7 +56,7 @@ ollama pull qwen2.5:7b
 Ollama çalışırken API'yi başlatın.
 
 ```bash
-python -m uvicorn backend.api.main:app --host 0.0.0.0 --port 8000
+python -m uvicorn backend.api.main:app --host 127.0.0.1 --port 8000
 ```
 
 - Sağlık kontrolü: `http://localhost:8000/health`
@@ -73,7 +73,7 @@ npm install
 npm start
 ```
 
-Varsayılan API adresi `http://localhost:8000/api/v1` değeridir. Fiziksel telefonla test ederken bilgisayar ve telefonu aynı yerel ağa bağlayın. PowerShell'de Expo'yu başlatmadan önce bilgisayarın gerçek IP adresini kullanarak ayarlayın.
+Varsayılan API adresi `http://localhost:8000/api/v1` değeridir. Telefonda localhost telefonun kendisidir. Fiziksel cihaz için sunucunun --host değerini güvenilir yerel ağdaki bilgisayarın IP adresine ayarlayın. Fiziksel telefonla test ederken bilgisayar ve telefonu aynı yerel ağa bağlayın. PowerShell'de Expo'yu başlatmadan önce bilgisayarın gerçek IP adresini kullanarak ayarlayın.
 
 ```powershell
 $env:EXPO_PUBLIC_API_BASE_URL = 'http://192.168.1.100:8000/api/v1'
@@ -104,3 +104,16 @@ npm test
 - Model çıktılarındaki ipucu ve işlem basamakları öğretmen incelemesi gerektirir. Hedeflenen üretim süresi ve içerik doğruluğu saha testleriyle ölçülecektir.
 
 PAYDA öğretmenin eğitim materyali hazırlama sürecini destekler. Öğrencilerin öğrenme ihtiyaçlarına uygun uyarlamaları seçme ve içeriği onaylama yetkisi öğretmene aittir.
+
+## Servis ve veri sahipliği
+
+| Bileşen | Adres ve sağlık kontrolü | Kimlik | Verinin sahibi |
+| --- | --- | --- | --- |
+| Web ve atölye, `backend.main:app` | 127.0.0.1:8231, `/api/v1/health` | Sunucunun verdiği proje UUID’si, sınıfta `X-Owner` ve `X-Attempt` | `PAYDA_DB` veya `data/payda.sqlite` |
+| Atölyeye QR ile katılım | 8232, geçici erişim | `X-Payda-Session` ve atölye oturumu | Web atölyesinin kayıtları |
+| Web materyal kitaplığı | Tarayıcı | Tarayıcı profili ve site adresi | IndexedDB, `payda-materials` |
+| Mobil uygulama, `backend.api.main:app` | 127.0.0.1:8000, `/health` | Mobil servisin proje kimliği ve revizyonu | `PAYDA_DATA_DIR` (varsayılan `backend/.data`) içinde `payda_v4.sqlite3`, `uploads` ve `exports` |
+
+Aynı ders adı iki serviste bağımsız projeler oluşturur. Tarayıcı taslağını sunucuya aktarırken dönen kimliği saklayın. Bir servisin proje kimliğini diğerine göndermeyin. Sınıf anahtarları kalıcı kullanıcı hesabı sağlamaz. Ortak depoya geçiş için önce yedek, kimlik eşlemesi, taşıma ve geri dönüş planı gerekir.
+
+Mobil üretimde hedef, baş ve son boşluklar temizlendikten sonra 5–800 karakter olmalı. Sınır dışındaki istekler kuyruğa girmeden 422 döner.

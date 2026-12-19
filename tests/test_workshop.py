@@ -565,6 +565,79 @@ def test_report_counts_only_initial_tags(reading_workshop):
     with sqlite3.connect(db) as conn:
         state = json.loads(conn.execute("SELECT state FROM practice").fetchone()[0])
     assert state["tags"] == {"initial": "Y1", "probe": "Y3"}
-    assert client.get(path, headers=owner).json()["wrong_choices"] == [
-        {"id": "Y1", "ad": "Eksik toplama", "count": 1}
+    report = client.get(path.lower(), headers=owner).json()
+    assert report["wrong_choices"] == [{"id": "Y1", "ad": "Eksik toplama", "count": 1}]
+    assert report["wrong_choices_by_step"]["initial"] == report["wrong_choices"]
+    assert report["wrong_choices_by_step"]["probe"] == [
+        {"id": "Y3", "ad": "Bir fazlasını ekleme", "count": 1}
     ]
+
+
+def test_mixed_case_classroom_code(browser, monkeypatch, tmp_path):
+    import sqlite3
+    from backend import learning
+
+    monkeypatch.setattr(learning.secrets, "token_hex", lambda n: "ab12cd34")
+    room = publish(browser)
+    path = R + "/rooms/%20ab12cd34%20"
+    headers = {"X-Owner": room["key"]}
+    assert browser.post(path + "/join").status_code == 200
+    assert browser.get(path, headers={"X-Owner": "wrong"}).status_code == 403
+    assert browser.delete(path, headers={"X-Owner": "wrong"}).status_code == 403
+    assert browser.get(path, headers=headers).json()["started"] == 1
+    assert browser.delete(path, headers=headers).status_code == 200
+    assert browser.post(path + "/join").status_code == 404
+    assert browser.get(path, headers=headers).status_code == 403
+    with sqlite3.connect(tmp_path / "workshop.db") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM practice").fetchone()[0] == 0
+
+
+def test_current_example_step_totals_include_partial_attempt(browser):
+    path, headers, lesson = _reading_room_from_example(browser)
+    for completed in (True, False):
+        first = browser.post(path + "/join").json()
+        plain = _reading_answer(browser, first, lesson["initial"]["wrong"][0], listened=True)
+        if completed:
+            probe = _reading_answer(browser, plain, lesson["plain"]["wrong"][0])
+            transfer = _reading_answer(browser, probe, lesson["probe"]["wrong"][0])
+            _reading_answer(browser, transfer, lesson["transfer"]["wrong"][0])
+    stats = browser.get(path, headers=headers).json()
+    assert stats["started"] == 2
+    assert stats["completed"] == stats["listened"] == 1
+    assert stats["wrong_choices"] == stats["wrong_choices_by_step"]["initial"]
+    assert {
+        step: [(entry["id"], entry["count"]) for entry in entries]
+        for step, entries in stats["wrong_choices_by_step"].items()
+    } == {
+        "initial": [("Y1", 2)], "plain": [("Y1", 1)],
+        "probe": [(lesson["probe"]["wrong_tags"][0], 1)], "transfer": [("Y1", 1)],
+    }
+
+
+def _reading_room_from_example(client):
+    lesson = client.get(R + "/example").json()
+    response = client.post(R + "/publish", json={
+        "name": "8-A", "approved": True, "lesson": lesson
+    })
+    assert response.status_code == 201
+    room = response.json()
+    return R + "/rooms/" + room["code"], {"X-Owner": room["key"]}, lesson
+
+
+def test_all_routes_share_one_report(browser):
+    path, headers, lesson = _reading_room_from_example(browser)
+    initial, plain, probe, transfer = (lesson[k] for k in ("initial", "plain", "probe", "transfer"))
+    for options in (
+        [initial["correct"], transfer["correct"]],
+        [initial["wrong"][0], plain["correct"], transfer["correct"]],
+        [initial["wrong"][0], plain["wrong"][0], probe["correct"], transfer["correct"]],
+        [initial["wrong"][1], plain["wrong"][1], probe["wrong"][1], transfer["wrong"][0]],
+    ):
+        attempt = browser.post(path + "/join").json()
+        for option in options:
+            attempt = _reading_answer(browser, attempt, option)
+        assert attempt["step"] == "done"
+    stats = browser.get(path, headers=headers).json()
+    assert stats["routes"] == {"reading": 1, "strategy": 1, "foundation": 1, "direct": 1}
+    assert sum(stats["routes"].values()) == stats["completed"] == 4
+    assert stats["transfer"] == 3

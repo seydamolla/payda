@@ -148,10 +148,15 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
         with engine.begin() as conn:
             return db.write_source(conn, pid, body, sid)
 
-    @api.post("/projects/{pid}/generate", status_code=202)
+    @api.post(
+        "/projects/{pid}/generate",
+        status_code=202,
+        responses={202: {"headers": {"Location": {"schema": {"type": "string"}}}}},
+    )
     def generate_project(
         pid: UUID,
         body: Generate,
+        response: Response,
         idempotency_key: str | None = Header(None, min_length=1, max_length=128),
     ) -> Accepted:
         if app.state.worker_task.done():
@@ -159,6 +164,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
         with engine.begin() as conn:
             accepted = jobs.enqueue(conn, pid, body, idempotency_key)
         app.state.worker_task.get_loop().call_soon_threadsafe(app.state.worker.wake.set)
+        response.headers["Location"] = f"/api/v1/jobs/{accepted['job_id']}"
         return accepted
 
     @api.get("/jobs/{jid}", response_model_exclude_none=True)

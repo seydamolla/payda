@@ -174,8 +174,9 @@ class UpdateSourceBlocksRequest(BaseModel):
 
 
 class GenerateProjectRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     base_rev: int
-    learning_goal: str = Field(min_length=1, max_length=800)
+    learning_goal: str = Field(min_length=5, max_length=800)
     support_preferences: dict[VariantKind, VariantSupportConfig]
     regenerate_item_id: str | None = None
     variant_kind: VariantKind | None = None

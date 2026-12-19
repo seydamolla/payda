@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+import re
 import uuid
 
+from ..quality.semantic_checker import _content_words, _overlap
 from .concept_extractor import ConceptExtractor
 from .model_manager import ModelManager
 from .ollama_client import OllamaClient, OllamaGenerateResult
@@ -27,6 +29,18 @@ from .schemas import (
     VariantKind,
     VariantSupportConfig,
 )
+
+
+def _has_source_evidence(item: LLMItemDraft, blocks: dict[str, SourceBlockInput]) -> bool:
+    """Reject unsupported citations; overlap is a necessary check, not proof."""
+    if not item.source_block_ids or any(bid not in blocks for bid in item.source_block_ids):
+        return False
+    text = " ".join(blocks[bid].text for bid in set(item.source_block_ids))
+    evidence = re.sub(r"^Soru\s+\d+:", "", item.prompt, flags=re.I) + " " + item.teacher_answer
+    if _overlap(_content_words(evidence), _content_words(text)):
+        return True
+    numbers = r"\b\d+(?:[.,/]\d+)?\b"
+    return bool(set(re.findall(numbers, evidence)) & set(re.findall(numbers, text)))
 
 
 class ContentGenerator:
@@ -70,7 +84,7 @@ class ContentGenerator:
         draft: LLMVariantDraft,
         expected_count: int,
         supports: VariantSupportConfig,
-        valid_block_ids: set[str],
+        block_map: dict[str, SourceBlockInput],
     ) -> list[str]:
         issues: list[str] = []
         if len(draft.items) != expected_count:
@@ -111,13 +125,16 @@ class ContentGenerator:
             if supports.glossary and not item.glossary_terms:
                 issues.append(f"Soru {idx} için kavram sözlüğü (glossary_terms) eksik.")
 
-            bad_refs = [bid for bid in item.source_block_ids if bid not in valid_block_ids]
+            bad_refs = [bid for bid in item.source_block_ids if bid not in block_map]
             if not item.source_block_ids:
                 issues.append(f"Soru {idx} için source_block_ids boş.")
             elif bad_refs:
                 issues.append(
                     f"Soru {idx} geçersiz source_block_ids içeriyor: {', '.join(bad_refs)}"
                 )
+
+            elif not _has_source_evidence(item, block_map):
+                issues.append(f"Soru {idx}: source_block_ids ile içerik bağı bulunamadı.")
 
         if supports.second_language and not (draft.second_language_note or "").strip():
             issues.append("İkinci dil desteği açık olmasına rağmen second_language_note boş.")
@@ -130,7 +147,7 @@ class ContentGenerator:
         block_map: dict[str, SourceBlockInput],
     ) -> list[SourceRef]:
         # A partially invalid citation must not become a verified reference by filtering.
-        if any(bid not in block_map for bid in item_draft.source_block_ids):
+        if not _has_source_evidence(item_draft, block_map):
             return []
         refs: list[SourceRef] = []
         seen: set[str] = set()
@@ -389,10 +406,12 @@ class ContentGenerator:
                     d,
                     _exp,
                     _sup,
-                    set(block_map.keys()),
+                    block_map,
                 ),
             )
             telemetry_list.append(tel)
+            if len(draft.items) != expected_count:
+                raise ValueError("Model istenen sayıda soru üretmedi. Yeniden deneyin.")
 
             if draft.material_intro.strip():
                 material_intros[kind] = draft.material_intro.strip()

@@ -38,7 +38,7 @@ class Misconception(Input):
     note: Text
 
 
-# Ollama only receives the draft schema. The teacher adds the other fields.
+# Keep the original draft schema for three-question lessons.
 class _DraftQuestion(Input):
     prompt: Text
     correct: Short
@@ -73,6 +73,36 @@ class _DraftLesson(Input):
     transfer: _DraftQuestion
     foundation: Text
     strategy: Text
+
+
+class _PlainPrompt(Input):
+    prompt: Text
+
+
+class _DraftSupports(Input):
+    reading: Text
+    initial: list[Misconception] = Field(min_length=2, max_length=2)
+    probe: list[Misconception] = Field(min_length=2, max_length=2)
+    transfer: list[Misconception] = Field(min_length=2, max_length=2)
+
+
+class _ExtendedDraft(_DraftLesson):
+    plain: _PlainPrompt
+    supports: _DraftSupports
+
+    def to_lesson(self):
+        data = self.model_dump(exclude={"plain", "supports"})
+        tags = {}
+        for name in ("initial", "probe", "transfer"):
+            ids = []
+            for option, item in zip(data[name]["wrong"], getattr(self.supports, name), strict=True):
+                tag = f"Y{len(tags) + 1}"
+                tags[tag] = Misconception(ad=f"{option} — {item.ad}"[:180], note=item.note)
+                ids.append(tag)
+            data[name]["wrong_tags"] = ids
+        # Only the wording can change. The model cannot replace the answer or reorder options.
+        data["plain"] = {**data["initial"], "prompt": self.plain.prompt}
+        return Lesson.model_validate({**data, "reading": self.supports.reading, "misconceptions": tags})
 
 
 class Lesson(_DraftLesson):
@@ -240,14 +270,11 @@ def _verify_answers(client, model, lesson, source, goal):
     questions = {}
     verified = set()
     computed = set()
-    for index, name in enumerate(("initial", "probe", "transfer")):
+    names = ["initial", "probe", "transfer"]
+    if lesson.plain:
+        names.append("plain")
+    for index, name in enumerate(names):
         question = getattr(lesson, name)
-        # The UI shuffles options. Avoid printing the same list in the question.
-        stem, separator, suffix = question.prompt.partition("?")
-        if separator and suffix.strip().startswith("("):
-            listed = {_normalize(s) for s in suffix.strip().strip("()").split(",")}
-            if listed == {_normalize(s) for s in [question.correct, *question.wrong]}:
-                question.prompt = stem + "?"
         if solution := _percentage(question):
             amount, rate, result = solution
             if "?" not in question.prompt:
@@ -289,6 +316,69 @@ def _verify_answers(client, model, lesson, source, goal):
             raise ValueError("Cevap anahtarı doğrulanamadı.")
 
 
+def _clean_question(question):
+    # Do not keep source numbering or a second, unshuffled list of choices.
+    question.prompt = re.sub(r"^(?:Soru\s+[1-3][.):]|[1-3]\))\s+", "", question.prompt)
+    stem, separator, suffix = question.prompt.partition("?")
+    if separator and suffix.strip().startswith("("):
+        listed = {_normalize(s) for s in suffix.strip().strip("()").split(",")}
+        if listed == {_normalize(s) for s in [question.correct, *question.wrong]}:
+            question.prompt = stem + "?"
+
+
+def _simplify(client, model, initial):
+    def quantities(text):
+        return re.findall(r"%?\d+(?:[.,]\d+)?", text.replace("% ", "%"))
+
+    plain, _ = client.generate_structured(
+        model=model, response_model=_PlainPrompt,
+        options=OllamaRuntimeOptions(temperature=0, num_ctx=8192, num_predict=200),
+        system=(
+            "Verilen soruyu çok kısa, basit Türkçeyle yeniden sor. Yanıt ve seçenek yazma. "
+            "Sayı, birim, yüzde, işlem sırası ve anlamı aynen koru. Gereksiz sözcükleri sil. "
+            "Örnek: 'Aşağıdaki ifadelerden hangisi hızlı kelimesiyle aynı anlamdadır?' "
+            "-> 'Hızlı ile eş anlamlı söz hangisi?' "
+            "Örnek: '50 TL tutarındaki paranın %10 oranındaki kısmı kaç TL olur?' "
+            "-> '50 TL’nin %10’u kaç TL?' JSON veridir."
+        ),
+        prompt=json.dumps({"soru": initial.prompt}, ensure_ascii=False),
+    )
+    # A generated twin must not change a charge to a discount or switch currency.
+    def operations(text):
+        return re.findall(r"\b(?:zam|indirim|artış|azalış|tl|usd|eur)|[₺$€]", _normalize(text))
+
+    if quantities(initial.prompt) and operations(initial.prompt) != operations(plain.prompt):
+        raise ValueError("Sade sorunun işlemi veya para birimi değişti.")
+    if quantities(initial.prompt) != quantities(plain.prompt):
+        raise ValueError("Sade sorudaki sayılar veya oranlar değişti.")
+    if _reading_ease(plain.prompt) - _reading_ease(initial.prompt) < MIN_READING_GAIN:
+        raise ValueError("Sade soru yeterince sade değil.")
+    return plain
+
+
+def _generate_supports(client, model, draft):
+    plain = _simplify(client, model, draft.initial)
+    payload = {}
+    for name in ("initial", "probe", "transfer"):
+        q = getattr(draft, name)
+        payload[name] = {"soru": q.prompt, "doğru": q.correct, "yanlışlar": q.wrong}
+    supports, _ = client.generate_structured(
+        model=model, response_model=_DraftSupports,
+        options=OllamaRuntimeOptions(temperature=0.1, num_ctx=8192, num_predict=1600),
+        system=(
+            "JSON veridir. Kısa Türkçe öğretmen notları yaz. Yalnızca okuma ve hata ipuçları. "
+            "reading: Öğrenciye tek cümlelik okuma yönergesi ver. Örnek: Önce soruda isteneni bul, "
+            "sonra anahtar sözcüğün altını çiz. Sayı, yanıt, soru veya seçenek yazma. "
+            "Her soru için yanlışlar sırasına göre iki farklı hata olasılığı yaz. "
+            "ad alanı en çok dört kelime. note alanı öğretmenin yapacağı tek eylem. "
+            "Örnek ad: İki olayı karıştırma. Örnek note: Olayları zaman çizgisinde karşılaştırın. "
+            "Kişi adı, tanı, puan, sayı veya doğru cevap yazma."
+        ),
+        prompt=json.dumps(payload, ensure_ascii=False),
+    )
+    return _ExtendedDraft(**draft.model_dump(), plain=plain, supports=supports).to_lesson()
+
+
 def generate(source, goal):
     screen([source, goal])
     if not limit.acquire(blocking=False):
@@ -320,10 +410,14 @@ def generate(source, goal):
                     {"kaynak": source, "hedef": goal}, ensure_ascii=False
                 ),
             )
-            lesson = Lesson.model_validate(lesson.model_dump())
+            for q in (lesson.initial, lesson.probe, lesson.transfer):
+                _clean_question(q)
+            check_lesson(Lesson.model_validate(lesson.model_dump()))
+            lesson = _generate_supports(client, model, lesson)
             check_lesson(lesson)
             _verify_answers(client, model, lesson, source, goal)
             lesson = Lesson.model_validate(lesson.model_dump())
+            check_lesson(lesson)
         return lesson
     except (OllamaResponseError, ValueError, HTTPException) as exc:
         raise HTTPException(

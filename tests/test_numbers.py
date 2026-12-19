@@ -74,8 +74,51 @@ class ArithmeticTests(unittest.TestCase):
         self.assertTrue(any(i.severity == "BLOCKED" for i in arithmetic_issues(prompt, "95 TL", "answer")))
         self.assertEqual(arithmetic_issues("120 TL %25 indirim tutarı nedir?", "30 TL", "answer"), [])
 
+    def test_parenthesized_calculations_use_exact_precedence(self):
+        for prompt, answer in (
+            ("(5 + 2) * 4 kaçtır?", "28"),
+            ("(5 + 2) * 4 kaçtır?", "29"),
+            ("12 / (2 + 4) kaçtır?", "2"),
+            ("(2,5 + 1,5) × (-3) kaçtır?", "-12"),
+            ("", "(2 + 3) * 4 = 21"),
+            ("", "(5 - 2) × (3 + 1) = 12"),
+        ):
+            with self.subTest(prompt=prompt, answer=answer):
+                findings = arithmetic_issues(prompt, answer, "answer")
+                if answer in ("29", "(2 + 3) * 4 = 21"):
+                    self.assertEqual([i.severity for i in findings], ["BLOCKED"])
+                else:
+                    self.assertEqual(findings, [])
+
+    def test_ambiguous_and_bounded_expressions_require_review(self):
+        for prompt in (
+            "5 + 2 * 4 = ?", "(5 + 2 * 4 = ?", "(5 + 2) ** 4 = ?",
+            "(5 + 2) / (4 - 4) = ?", "(" * 100 + "2 + 3" + ")" * 100 + " kaçtır?",
+            "(2 + 3) * 4 ve (5 + 6) * 7 kaçtır?", "(2 + 3) x 4 kaçtır?", "(5 + ) kaçtır?",
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertEqual([i.severity for i in arithmetic_issues(prompt, "5", "answer")], ["REVIEW"])
+        self.assertEqual([i.severity for i in arithmetic_issues("", "1 + 2 * 3 = 7", "answer")], ["REVIEW"])
+        self.assertEqual([i.severity for i in arithmetic_issues("", "(2 / 0) ** 2 = 0", "answer")], ["REVIEW"])
+        self.assertEqual([i.severity for i in arithmetic_issues("", "(2 + 3) / (4 - 4) = 0", "answer")], ["BLOCKED"])
+
+    def test_turkish_percentage_and_discount(self):
+        for prompt, correct, wrong in (
+            ("200 TL'nin %15'i kaç TL?", "30 TL", "40 TL"),
+            ("200 TL’nin yüzde 15’i kaç TL?", "30 TL", "40 TL"),
+            ("200'ün %15'i kaçtır?", "30", "40"),
+            ("120 TL %25 indirimli fiyat nedir?", "90 TL", "30 TL"),
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(arithmetic_issues(prompt, correct, "answer"), [])
+                self.assertEqual([i.severity for i in arithmetic_issues(prompt, wrong, "answer")], ["BLOCKED"])
+        for prompt in ("200 TL %15 indirim mi?", "200 TL'nin %15'i ve %20'si kaç TL?",
+                       "120 TL %25 indirimli fiyat iken eski fiyat nedir?", "200 TL'nin %15'i kaç USD?"):
+            with self.subTest(prompt=prompt):
+                self.assertEqual([i.severity for i in arithmetic_issues(prompt, "30 TL", "answer")], ["REVIEW"])
+
     def test_dates_and_complex_expressions_are_not_false_blocks(self):
-        for prompt, answer in (("Tarih: 15/12/2026", "15 Aralık 2026"), ("1 + 2 * 3 kaçtır?", "7"), ("", "1 + 2 * 3 = 7"), ("2020-2021 yılları arasında kaç yıl vardır?", "1"), ("5-10 aralığında kaç sayı vardır?", "6")):
+        for prompt, answer in (("Tarih: 15/12/2026", "15 Aralık 2026"), ("1 + 2 * 3 kaçtır?", "7"), ("", "1 + 2 * 3 = 7"), ("2020-2021 yılları arasında kaç yıl vardır?", "1"), ("5-10 aralığında kaç sayı vardır?", "6"), ("5-10 yaş grubunda kaç çocuk vardır?", "20")):
             with self.subTest(prompt=prompt, answer=answer):
                 self.assertFalse(any(i.severity == "BLOCKED" for i in arithmetic_issues(prompt, answer, "answer")))
 

@@ -18,7 +18,8 @@ from reportlab.platypus.doctemplate import LayoutError
 FONT = "PaydaRegular"
 BOLD = "PaydaBold"
 MARGIN = 42
-BODY_HEIGHT = A4[1] - 2 * MARGIN - 12  # Default frame padding.
+TOP = 78
+BODY_HEIGHT = A4[1] - TOP - MARGIN - 12  # Default frame padding.
 _FONT_LOCK = Lock()
 
 
@@ -47,13 +48,14 @@ def styles(wide):
     base_size = 13 if wide else 11.5
     return {
         "title": ParagraphStyle("Title", fontName=BOLD, fontSize=22,
-                                leading=27, spaceAfter=8),
+                                leading=27, spaceAfter=12, textColor=colors.HexColor('#163949')),
         "subject": ParagraphStyle("Subject", fontName=BOLD, fontSize=11,
-                                  leading=15, spaceAfter=5, textColor=colors.HexColor("#454545")),
+                                  leading=15, spaceAfter=5, textColor=colors.HexColor("#00685E")),
         "instruction": ParagraphStyle("Instruction", fontName=BOLD, fontSize=base_size,
-                                      leading=base_size + 5, spaceAfter=10),
+                                      leading=base_size + 6, spaceAfter=18, leftIndent=9, rightIndent=9,
+                                      borderPadding=8, backColor=colors.HexColor('#E9F4F0')),
         "body": ParagraphStyle("Body", fontName=FONT, fontSize=base_size,
-                               leading=base_size + 5, spaceAfter=13),
+                               leading=base_size + (9 if wide else 6), spaceAfter=20),
         "question": ParagraphStyle("Question", fontName=BOLD, fontSize=base_size,
                                    leading=base_size + 5, spaceAfter=5),
         "hint": ParagraphStyle("Hint", fontName=FONT, fontSize=base_size - 1,
@@ -76,7 +78,7 @@ class AnswerArea(Flowable):
         super().__init__()
         normalized = subject.casefold().replace("\u0307", "").strip()
         self.math = normalized in {"matematik", "math", "mathematics"}
-        self.height = 66 if wide else 42
+        self.height = 96 if wide else 60
         self.spaceAfter = 12
 
     def wrap(self, available_width, available_height):
@@ -124,21 +126,34 @@ class QuestionBlock(Flowable):
             y -= item.getSpaceAfter()
 
 
-def _footer(canvas, document):
-    canvas.saveState()
-    canvas.setFont(FONT, 9)
-    canvas.setFillColor(colors.HexColor("#555555"))
-    canvas.drawRightString(A4[0] - MARGIN, 24, str(document.page))
-    canvas.restoreState()
+def render_pdf(story, title, *, teacher=False, preview=False):
+    def page(canvas, document):
+        canvas.saveState()
+        left, right, top = 48, A4[0] - 48, A4[1] - 49
+        canvas.setFillColor(colors.HexColor("#00685E"))
+        canvas.setFont(BOLD, 15)
+        canvas.drawString(left, top, "PAYDA")
+        canvas.setFillColor(colors.HexColor("#163949"))
+        canvas.setFont(FONT, 10)
+        canvas.drawRightString(right, top, "Öğretmene özel" if teacher else
+                               "Ad soyad  ............................................       Tarih  .... / .... / ........")
+        canvas.setStrokeColor(colors.HexColor("#8DA8AA"))
+        canvas.line(left, top - 13, right, top - 13)
+        canvas.line(left, 38, right, 38)
+        canvas.setFont(FONT, 9)
+        canvas.drawRightString(right, 21, f"Sayfa  {document.page}")
+        if preview:
+            canvas.setFillColor(colors.HexColor("#9B3616"))
+            canvas.setFont(BOLD, 10)
+            canvas.drawString(left, 21, "ONAYSIZ  /  Quality Lab önizlemesi")
+        canvas.restoreState()
 
-
-def render_pdf(story, title):
     output = BytesIO()
     doc = SimpleDocTemplate(output, pagesize=A4, title=title, author="PAYDA",
                             leftMargin=MARGIN, rightMargin=MARGIN,
-                            topMargin=MARGIN, bottomMargin=MARGIN)
+                            topMargin=TOP, bottomMargin=MARGIN)
     try:
-        doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
+        doc.build(story, onFirstPage=page, onLaterPages=page)
     except LayoutError as exc:
         raise ValueError("PDF içeriği sayfaya sığdırılamadı.") from exc
     return output.getvalue()

@@ -6,6 +6,7 @@ human review; this module does not attempt to interpret arbitrary mathematics.
 """
 
 import re
+from collections import deque
 from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
@@ -13,7 +14,8 @@ from fractions import Fraction
 from .issue_manager import Issue
 
 
-_NUMBER = r"[−-]?\d{1,50}(?:[.,]\d{1,50}){0,8}"
+_UNSIGNED_NUMBER = r"\d{1,50}(?:[.,]\d{1,50}){0,8}"
+_NUMBER = rf"[−-]?{_UNSIGNED_NUMBER}"
 _MONTHS = {
     name: index
     for index, name in enumerate(
@@ -51,10 +53,10 @@ _TOKEN = re.compile(
     rf"(?P<number>{_NUMBER})(?:\s*(?P<unit>{_UNIT_PATTERN}))?)(?!\d)",
     re.IGNORECASE,
 )
-_EXPRESSION = re.compile(
-    rf"(?<![\w.,])(?P<left>{_NUMBER})\s*(?P<op>[+−*/×÷-])\s*"
-    rf"(?P<right>{_NUMBER})(?:\s*(?P<equals>=|≈)\s*(?P<result>{_NUMBER}))?(?![\w.,]\d)"
-)
+_BINARY_EXPRESSION = re.compile(rf"{_NUMBER}\s*[+−*/×÷-]\s*{_NUMBER}")
+_MATH_FRAGMENT = re.compile(r"(?<![\w.,])[\d(+−-][\d., \t+−*/×÷^xX()=≈-]*")
+_MATH_TOKEN = re.compile(rf"{_UNSIGNED_NUMBER}|[+−*/×÷()-]")
+_PRECEDENCE = {"+": 1, "-": 1, "−": 1, "*": 2, "×": 2, "/": 2, "÷": 2}
 _CONVERSION = re.compile(
     rf"(?<!\w)(?P<number>{_NUMBER})\s*(?P<unit>{_UNIT_PATTERN})\s*(?:=|≈)\s*"
     rf"(?P<result>{_NUMBER})\s*(?P<target>{_UNIT_PATTERN})", re.IGNORECASE,
@@ -63,6 +65,13 @@ _CONVERSION_QUESTION = re.compile(
     rf"(?<!\w)(?P<number>{_NUMBER})\s*(?P<unit>{_UNIT_PATTERN})\s+"
     rf"(?:kaç|ne kadar)\s+(?P<target>{_UNIT_PATTERN})", re.IGNORECASE,
 )
+_QUESTION_TAIL = rf"(?:\s+(?:kaç(?:tır)?|nedir|ne kadar(?:dır)?)(?:\s+(?P<target>{_UNIT_PATTERN}))?)?\s*[?.]?\s*$"
+_PERCENT_QUESTION = re.compile(
+    rf"(?<!\w){_NUMBER}(?:\s*{_UNIT_PATTERN})?\s*(?:['’]n?[ıiuü]n|\s+sayısının)\s*"
+    rf"(?:%|yüzde)\s*{_NUMBER}\s*['’]s?[ıiuü]{_QUESTION_TAIL}", re.IGNORECASE,
+)
+_DISCOUNT_AMOUNT = re.compile(r"\bindirim\s+(?:tutar[ıi]|miktar[ıi])" + _QUESTION_TAIL, re.IGNORECASE)
+_DISCOUNT_PRICE = re.compile(r"\bindirim(?:li|\s+sonrası)\s+fiyat[ıi]?" + _QUESTION_TAIL, re.IGNORECASE)
 
 
 def _number(raw: str) -> Fraction:
@@ -160,20 +169,85 @@ def _calculation(left: Fraction, operator: str, right: Fraction) -> Fraction:
     return left / right
 
 
-def _simple_expressions(text: str):
-    for match in _EXPRESSION.finditer(text):
-        # A substring of a longer expression is not an independent equation.
-        prefix = text[:match.start()]
-        suffix = text[match.end():]
-        if re.search(r"[\d+*/×÷^−(-]\s*$", prefix) or re.match(r"\s*[+*/×÷^−)-]", suffix):
+def _expressions(text: str):
+    """Collect complete mathematical fragments, never evaluating substrings."""
+    for match in _MATH_FRAGMENT.finditer(text):
+        raw = match[0].rstrip(" \t.,")
+        parts = re.split(r"[=≈]", raw, maxsplit=1)
+        expression = parts[0].strip()
+        result = parts[1].strip() if len(parts) == 2 else None
+        if not re.search(r"\d", expression) or not re.search(r"[+−*/×÷^xX-]", expression.lstrip("( +−-")):
             continue
-        if re.match(r"\s*[/.-]\d", suffix):
+        unwrapped = expression.strip("() \t")
+        if re.fullmatch(_DATE_PATTERN, unwrapped, re.IGNORECASE):
             continue
-        if match["op"] == "-" and match["result"] is None:
-            years = all(re.fullmatch(r"(?:18|19|20|21)\d{2}", match[group]) for group in ("left", "right"))
-            if years or re.search(r"\b(?:ara(?:sı|lığ)\w*|yıl(?:lar)?\w*)\b", suffix, re.IGNORECASE):
+        span = re.fullmatch(r"(\d+)\s*-\s*(\d+)", unwrapped)
+        if span and result is None:
+            years = all(re.fullmatch(r"(?:18|19|20|21)\d{2}", value) for value in span.groups())
+            suffix = text[match.end():]
+            if years or re.search(r"\b(?:ara(?:sı|lığ)\w*|yıl(?:lar)?\w*|yaş\w*|sınıf\w*)\b", suffix, re.IGNORECASE):
                 continue
-        yield match
+            if " " not in unwrapped and suffix and not re.match(
+                r"\s*(?:kaçtır|nedir|işlem\w*|hesapla\w*|\?)", suffix, re.IGNORECASE,
+            ):
+                continue
+        yield expression, result, raw
+
+
+def _evaluate(expression: str) -> Fraction:
+    """Evaluate a small, bounded grammar of literal arithmetic with exact fractions."""
+    if len(expression) > 512:
+        raise ValueError("Expression too long")
+    if "(" not in expression and not _BINARY_EXPRESSION.fullmatch(expression):
+        raise ValueError("Unsupported unparenthesized expression")
+    lexemes = _MATH_TOKEN.findall(expression)
+    if len(lexemes) > 64 or "".join(lexemes) != re.sub(r"\s+", "", expression):
+        raise ValueError("Unsupported expression")
+    tokens = deque(lexemes)
+
+    def take() -> str:
+        if not tokens:
+            raise ValueError("Incomplete expression")
+        return tokens.popleft()
+
+    def atom() -> Fraction | None:
+        token = take()
+        sign = 1
+        if token in ("+", "-", "−"):
+            sign = -1 if token != "+" else 1
+            token = take()
+        if token == "(":
+            value = parse(1)
+            if take() != ")":
+                raise ValueError("Unbalanced expression")
+        else:
+            if not re.fullmatch(_UNSIGNED_NUMBER, token):
+                raise ValueError("Expected number")
+            value = _number(token)
+        return sign * value if value is not None else None
+
+    def parse(minimum: int) -> Fraction | None:
+        left = atom()
+        while tokens and _PRECEDENCE.get(tokens[0], 0) >= minimum:
+            operator = take()
+            right = parse(_PRECEDENCE[operator] + 1)
+            # Finish parsing even if a subexpression is undefined. Malformed
+            # syntax requires review before a definite arithmetic finding.
+            if left is None or right is None:
+                left = None
+                continue
+            try:
+                left = _calculation(left, operator, right)
+            except ZeroDivisionError:
+                left = None
+        return left
+
+    result = parse(1)
+    if tokens:
+        raise ValueError("Unexpected expression tokens")
+    if result is None:
+        raise ZeroDivisionError("Division by zero")
+    return result
 
 
 def _wrong_result(path: str, expected: Fraction, actual: Fraction, raw: str, source: str) -> Issue | None:
@@ -209,20 +283,22 @@ def _answer_result(answer: str, expected_dimension: str = "number") -> tuple[Fra
 
 
 def arithmetic_issues(prompt: str, answer: str, path: str) -> list[Issue]:
-    """Check standalone binary equations and clearly specified simple questions."""
+    """Check explicit equations and clearly specified arithmetic questions."""
     issues = []
-    answer_expressions = [m for m in _simple_expressions(answer) if m["result"] is not None]
-    for match in answer_expressions:
+    answer_expressions = [item for item in _expressions(answer) if item[1] is not None]
+    for expression, result, raw in answer_expressions:
         try:
-            expected = _calculation(_number(match["left"]), match["op"], _number(match["right"]))
-            issue = _wrong_result(path, expected, _number(match["result"]), match["result"], match[0])
+            expected = _evaluate(expression)
+            if not re.fullmatch(_NUMBER, result):
+                raise ValueError("Unsupported result")
+            issue = _wrong_result(path, expected, _number(result), result, raw)
             if issue:
                 issues.append(issue)
         except ZeroDivisionError:
             issues.append(Issue("BLOCKED", "arithmetic_division_by_zero", path,
-                                "Sıfıra bölme tanımsızdır.", "İşlemi düzeltin.", match[0]))
+                                "Sıfıra bölme tanımsızdır.", "İşlemi düzeltin.", raw))
         except ValueError:
-            issues.append(_review(path, match[0]))
+            issues.append(_review(path, raw))
 
     for match in _CONVERSION.finditer(answer):
         source_dimension, source_factor = _unit(match["unit"])
@@ -270,37 +346,51 @@ def arithmetic_issues(prompt: str, answer: str, path: str) -> list[Issue]:
         except ValueError:
             return [_review(path, conversion[0])]
 
-    money = [token for token in prompt_tokens if token.key[0] in ("TRY", "USD", "EUR")]
     rates = [token for token in prompt_tokens if token.key[0] == "percent"]
-    if re.search(r"\bindirim\b", prompt, re.IGNORECASE) and len(money) == len(rates) == 1:
-        rate = rates[0].key[1] / 100
-        if not 0 <= rate <= 1:
+    if rates and len(prompt_tokens) > 1:
+        amounts = [token for token in prompt_tokens if token.key[0] != "percent"]
+        if len(rates) != 1 or len(amounts) != 1:
             return [_review(path, prompt)]
-        discount_only = re.search(r"indirim\s+(?:tutar[ıi]|miktar[ıi])", prompt, re.IGNORECASE)
-        expected = money[0].key[1] * (rate if discount_only else 1 - rate)
-        result = _answer_result(answer, money[0].key[0])
+        amount = amounts[0]
+        dimension = amount.key[0]
+        rate = rates[0].key[1] / 100
+        if re.search(r"\bindirim\w*\b", prompt, re.IGNORECASE):
+            if dimension not in ("TRY", "USD", "EUR") or not 0 <= rate <= 1:
+                return [_review(path, prompt)]
+            discount_only = _DISCOUNT_AMOUNT.search(prompt)
+            discounted_price = _DISCOUNT_PRICE.search(prompt)
+            target_question = discount_only or discounted_price
+            if target_question is None:
+                return [_review(path, prompt)]
+            factor = rate if discount_only else 1 - rate
+        elif dimension in ("number", "TRY", "USD", "EUR") and (target_question := _PERCENT_QUESTION.search(prompt)):
+            factor = rate
+        else:
+            return [_review(path, prompt)]
+        if target_question["target"] and _unit(target_question["target"])[0] != dimension:
+            return [_review(path, prompt)]
+        expected = amount.key[1] * factor
+        result = _answer_result(answer, dimension)
         if result is None:
             return [_review(path, prompt)]
         issue = _wrong_result(path, expected, result[0], result[1], prompt)
         return [issue] if issue else []
 
-    expressions = list(_simple_expressions(prompt))
-    if len(expressions) > 1 or (not expressions and re.search(
-        r"\d\s*[+*/×÷^−-]\s*\(?\s*\d+(?:[.,]\d+)?\s*\)?\s*[+*/×÷^−-]", prompt
-    )):
+    expressions = list(_expressions(prompt))
+    if len(expressions) > 1:
         return [_review(path, prompt)]
     if len(expressions) == 1:
-        match = expressions[0]
+        expression, _, raw = expressions[0]
         try:
-            expected = _calculation(_number(match["left"]), match["op"], _number(match["right"]))
+            expected = _evaluate(expression)
             result = _answer_result(answer)
             if result is None and len(answer_expressions) == 1:
-                raw = answer_expressions[0]["result"]
-                result = (_number(raw), raw)
+                answer_raw = answer_expressions[0][1]
+                result = (_number(answer_raw), answer_raw)
             if result is None:
-                return [_review(path, match[0])]
-            issue = _wrong_result(path, expected, result[0], result[1], match[0])
+                return [_review(path, raw)]
+            issue = _wrong_result(path, expected, result[0], result[1], raw)
             return [issue] if issue else []
         except (ValueError, ZeroDivisionError):
-            return [_review(path, match[0])]
+            return [_review(path, raw)]
     return []

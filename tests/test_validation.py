@@ -8,6 +8,18 @@ DATA = dict(subject="Matematik", title="Pazar", instruction="Soruyu çöz.",
 
 
 class Checks(unittest.TestCase):
+    def test_all_exports_reject_stale(self):
+        from backend.output.gate import export, fingerprint
+        items = [(DATA, CTX, 1)]
+        digest = fingerprint(items)
+        for kind in ["student_pdf", "board", "teacher_key"]:
+            for state in [(3, 2, digest, 0), (2, None, None, 0), (2, 2, digest, 1)]:
+                with self.assertRaises(PermissionError):
+                    export(kind, items, requested=2, read_state=lambda: state)
+            self.assertTrue(export(kind, items, requested=2, read_state=lambda: (2,2,digest,0)))
+            states = iter([(2,2,digest,0), (3,2,digest,0)])
+            with self.assertRaises(PermissionError):
+                export(kind, items, requested=2, read_state=lambda: next(states))
     def test_unsupported_and_disclosed_math(self):
         from backend.quality.validator import validate
         for prompt, expected in [("5 + 2 * 4 = ?", "REVIEW"), ("5 + 2 = 7 kaçtır?", "BLOCKED"),

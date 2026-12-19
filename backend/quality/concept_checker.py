@@ -17,7 +17,9 @@ _GOALS = (
     re.compile(r'\b(?:yorumla\w*|çıkarım\w*|değerlendir\w*)'),
     re.compile(r'\b(?:tasarla\w*|uygula\w*|tartış\w*)'),
 )
-_COMPARISON_TASK = re.compile(r'\b(?:karşılaştır\w*|benzer\w*|fark\w*|ortak\w*|ayrıl\w*|göre\s+daha)')
+_COMPARISON_TASK = re.compile(r'\b(?:karşılaştır\w*|benzer\w*|fark\w*|ortak\w*|ayrıl\w*|göre\s+daha|daha\s+(?:fazla|az|çok|büyük|küçük|uzun|kısa)\w*)')
+_EXPLANATION_GOAL = re.compile(r'\b(?:açıkla\w*|gerekçelendir\w*)')
+_EXPLANATION_TASK = re.compile(r'\b(?:açıkla\w*|gerekçelendir\w*|neden\w*|niçin|nasıl\s+(?:bul|hesapla|karar ver)\w*|işlem\w*\s+göster\w*)')
 _DEFINITION_TASK = re.compile(r'\b(?:nedir|kimdir|tanımla\w*|tanım\w*|ne demek\w*)\b')
 
 
@@ -53,10 +55,11 @@ def concept_issues(text: str, concepts: list[str], goal: str, prompts: list[str]
     goal_text = _normalize(goal)
     prompt_text = _normalize('\n'.join(prompts))
     compare_missing = _GOALS[0].search(goal_text) and not _COMPARISON_TASK.search(prompt_text)
+    explanation_missing = _EXPLANATION_GOAL.search(goal_text) and not _EXPLANATION_TASK.search(prompt_text)
     definition_only = _DEFINITION_TASK.search(prompt_text) and any(
         pattern.search(goal_text) and not pattern.search(prompt_text) for pattern in _GOALS[1:]
     )
-    if prompts and (compare_missing or definition_only):
+    if prompts and (compare_missing or explanation_missing or definition_only):
         issues.append(Issue('REVIEW', 'GOAL_DRIFT', 'goal',
                             'Soruların hedeflenen beceriyi ölçtüğü doğrulanamadı.',
                             'Soruları ve destek adımlarını hedeflenen beceriyi ölçen bir görevle tamamlayın.',

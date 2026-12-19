@@ -56,6 +56,42 @@ class SemanticTests(unittest.TestCase):
         self.assert_issue('Yağmur nedeniyle yollar ıslandı.', 'Yollar ıslandığı için yağmur yağdı.', 'SEMANTIC_CAUSAL')
         self.assert_issue('Önce tohum ekilir, sonra toprak sulanır.', 'Önce toprak sulanır, sonra tohum ekilir.', 'SEMANTIC_ORDER')
 
+    def test_causal_connective_direction(self):
+        source = 'Yağmur yağdı, bu nedenle yollar ıslandı.'
+        self.assertEqual(semantic_issues(source, 'Yollar ıslandı çünkü yağmur yağdı.', 'item'), [])
+        self.assert_issue(source, 'Yağmur yağdı çünkü yollar ıslandı.', 'SEMANTIC_CAUSAL')
+
+    def test_negation_change_in_a_sentence_with_multiple_negative_predicates(self):
+        source = 'Ali süt içmez ve et yemez.'
+        self.assert_issue(source, 'Ali süt içer ve et yemez.', 'SEMANTIC_NEGATION')
+        self.assertEqual(semantic_issues(source, 'Ali et yemez ve süt içmez.', 'item'), [])
+
+    def test_factual_causal_prompt_requires_source_support(self):
+        for prompt in ('İkinci hafta neden daha fazla kitap okundu?',
+                       'Kitap sayısındaki artışın nedenini açıklayın.'):
+            with self.subTest(prompt=prompt):
+                self.assert_issue('İlk hafta 32, ikinci hafta 45 kitap okundu.', prompt, 'SEMANTIC_CAUSAL')
+        self.assert_issue('Yağmur nedeniyle yollar ıslandı. Ali okula gitti.',
+                          'Ali neden okula gitti?', 'SEMANTIC_CAUSAL')
+        self.assert_issue('İkinci hafta daha fazla kitap okundu. Bunun nedeni bilinmiyor.',
+                          'İkinci hafta neden daha fazla kitap okundu?', 'SEMANTIC_CAUSAL')
+        self.assert_issue('Bu nedenle yollar ıslandı.', 'Yollar neden ıslandı?', 'SEMANTIC_CAUSAL')
+
+    def test_supported_causal_prompts_and_creative_prompts_are_safe(self):
+        for source, prompt in (
+            ('Yollar ıslandı çünkü yağmur yağdı.', 'Yollar neden ıslandı?'),
+            ('Yollar ıslandı. Çünkü yağmur yağdı.', 'Yollar neden ıslandı?'),
+            ('Yağmur yağdı. Bu nedenle yollar ıslandı.', 'Yollar neden ıslandı?'),
+            ('Yolların ıslanmasının nedeni yağmurdur.', 'Yollar neden ıslandı?'),
+            ('Yollar ıslandı. Bunun sebebi yağmurdur.', 'Yollar neden ıslandı?'),
+            ('Yağmur yağdı ve yollar ıslandı.', 'Yağmur neye neden oldu?'),
+            ('İlk hafta 32, ikinci hafta 45 kitap okundu.', 'Olası bir neden öner.'),
+            ('İlk hafta 32, ikinci hafta 45 kitap okundu.', 'İkinci hafta neden daha fazla kitap okunmuş olabilir?'),
+            ('İlk hafta 32, ikinci hafta 45 kitap okundu.', 'Hangi hafta daha fazla? Farkı açıkla.'),
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(semantic_issues(source, prompt, 'item'), [])
+
     def test_new_factual_claim_requires_review(self):
         self.assert_issue('Su bu sıcaklıkta donmaz.', 'Dünya Güneş çevresinde döner.', 'SEMANTIC_UNSUPPORTED')
 
@@ -100,6 +136,21 @@ class ConceptTests(unittest.TestCase):
         issues = concept_issues('İki metin hakkında bilgi.', [], 'İki kaynağı karşılaştırır.',
                                 ['Birinci kaynakta ne anlatılır?', 'İki kaynağın benzer ve farklı yönlerini yazınız.'])
         self.assertEqual(issues, [])
+
+    def test_comparison_and_explanation_goal_requires_both_skills(self):
+        source = 'İlk hafta 32, ikinci hafta 45 kitap okundu.'
+        goal = 'İki miktarı karşılaştır ve farkı açıkla.'
+        for prompts in (['İki haftanın kitap sayılarını sırala.'], ['Hangi hafta daha fazla?'],
+                        ['Farkı listele.']):
+            with self.subTest(prompts=prompts):
+                issues = concept_issues(source, [], goal, prompts)
+                self.assertEqual([i.code for i in issues], ['GOAL_DRIFT'])
+                self.assertEqual(issues[0].severity, 'REVIEW')
+        self.assertEqual(concept_issues(source, [], goal, ['Hangi hafta daha fazla? Farkı açıkla.']), [])
+
+    def test_comparison_goal_accepts_relative_quantity_question(self):
+        self.assertEqual(concept_issues('İlk hafta 32, ikinci hafta 45 kitap okundu.', [],
+                                       'İki miktarı karşılaştır.', ['Hangi hafta daha fazla?']), [])
 
 
 if __name__ == '__main__':

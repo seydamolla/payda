@@ -31,6 +31,28 @@ def pdf_pages(data):
 
 
 class OutputTests(TestCase):
+    def test_mixed_multipage_batch(self):
+        a = activity()
+        b = activity()
+        b.questions = [SimpleNamespace(prompt=f"Adım {i} için gerekçeni yaz.", hint=None)
+                       for i in range(1, 8)]
+        pages = pdf_pages(worksheet_batch([(a, 18, False), (b, 6, True)]))
+        texts = [p.extract_text() for p in pages]
+        self.assertEqual(len(texts), 30)
+        for index, text in enumerate(texts):
+            self.assertIn("PAYDA", text)
+            self.assertNotIn("PRIVATE-", text)
+            self.assertEqual("Adım 1 " in text, index >= 18 and index % 2 == 0)
+            self.assertEqual("Adım 7 " in text, index >= 18 and index % 2 == 1)
+        self.assertIn("Ad soyad", texts[0])
+        self.assertNotIn("Ad soyad", pdf_pages(answer_key_pdf(a))[0].extract_text())
+
+    def test_preview_page_labels(self):
+        a = activity()
+        for data in (worksheet_pdf(a, preview=True), answer_key_pdf(a, preview=True)):
+            self.assertIn("ONAYSIZ", pdf_pages(data)[0].extract_text())
+        self.assertNotIn("ONAYSIZ", pdf_pages(worksheet_pdf(a))[0].extract_text())
+
     def test_student_pdf_contains_turkish_text_and_no_teacher_fields(self):
         pages = pdf_pages(worksheet_pdf(activity()))
         self.assertEqual(len(pages), 1)

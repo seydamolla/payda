@@ -22,7 +22,7 @@ def _worksheet_story(activity, wide):
     return story
 
 
-def worksheet_batch(items):
+def worksheet_batch(items, *, preview=False):
     """Render ordered (activity, copies, wide) tuples, each copy on a new page."""
     story = []
     for activity, copies, wide in items:
@@ -34,8 +34,8 @@ def worksheet_batch(items):
             story.extend(_worksheet_story(activity, wide))
     if not story:
         raise ValueError("Baskı paketi boş olamaz.")
-    return render_pdf(story, "PAYDA Etkinlik")
+    return render_pdf(story, "PAYDA Etkinlik", preview=preview)
 
 
-def worksheet_pdf(activity, copies=1, wide=True):
-    return worksheet_batch([(activity, copies, wide)])
+def worksheet_pdf(activity, copies=1, wide=True, *, preview=False):
+    return worksheet_batch([(activity, copies, wide)], preview=preview)

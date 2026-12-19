@@ -1,0 +1,33 @@
+{
+  "context": {
+    "sources": {
+      "B1": "Okul kütüphanesinde ilk hafta 32 kitap, ikinci hafta 45 kitap ödünç verildi."
+    },
+    "protected": [
+      "32",
+      "45"
+    ],
+    "goal": "İki miktarı karşılaştır ve farkı açıkla.",
+    "supports": [
+      "wide_spacing"
+    ]
+  },
+  "activity": {
+    "title": "Kütüphanede iki hafta",
+    "subject": "Matematik",
+    "instruction": "Metni oku. İki haftanın verilerini karşılaştır ve yanıtını gerekçelendir.",
+    "adapted_text": "Okul kütüphanesinde ilk hafta 32 kitap, ikinci hafta 45 kitap ödünç verildi.",
+    "questions": [
+      {
+        "id": "q1",
+        "source_id": "B1",
+        "skill": "Karşılaştırma",
+        "prompt": "İlk hafta 32, ikinci hafta 45 kitap verildi. Hangi hafta daha fazla kitap ödünç verildi? Farkı hesapla ve açıkla.",
+        "hint": "İki haftanın kitap sayılarını yan yana yaz."
+      }
+    ],
+    "answers": {
+      "q1": "İkinci hafta, 13 kitap fazla. 45 − 32 = 13."
+    }
+  }
+}

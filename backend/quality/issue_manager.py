@@ -11,6 +11,10 @@ class Issue:
     suggestion: str
     source: str = ""
     actual: str = ""
+    source_id: str = ""
+    question_id: str = ""
+    expected: str = ""
+    source_line: int | None = None
 
 
 @dataclass

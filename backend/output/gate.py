@@ -50,12 +50,12 @@ def export(kind, items, *, requested, read_state):
         item = Activity.model_validate(data)
         ctx = Context.model_validate(context)
         ids = [(q.id, q.source_id) for q in item.questions]
-        identity = (ctx.sources, ctx.goal, item.subject, ids)
+        identity = (ctx.sources, ctx.goal, item.subject, item.title, ids)
         if family is not None and family != identity:
             raise PermissionError("Sürümlerin kaynak, hedef veya soru kimlikleri farklı.")
         family = identity
         batch.append((item, copies, "wide_spacing" in ctx.supports))
-    if kind == "worksheet":
+    if kind in ("worksheet", "student_pdf"):
         result = worksheet_batch([(_student(a), n, wide) for a, n, wide in batch])
     elif kind == "board":
         result = [board_content(_student(a)) for a, _, _ in batch]

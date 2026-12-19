@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
+    "outDir": ".test-dist",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "tests/**/*.ts",
+    "tests/**/*.d.ts",
+    "src/core/api/**/*.ts",
+    "src/core/config/**/*.ts",
+    "src/core/logging/**/*.ts",
+    "src/core/storage/offlineDraftCore.ts",
+    "src/core/validation/**/*.ts",
+    "src/domain/**/*.ts"
+  ]
+}

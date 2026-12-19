@@ -29,14 +29,14 @@ _UNITS = {
     "tl": ("TRY", 1), "try": ("TRY", 1), "₺": ("TRY", 1),
     "usd": ("USD", 1), "$": ("USD", 1), "eur": ("EUR", 1), "€": ("EUR", 1),
     "%": ("percent", 1), "yüzde": ("percent", 1),
-    "kg": ("mass", 1000), "kilogram": ("mass", 1000),
-    "g": ("mass", 1), "gram": ("mass", 1), "mg": ("mass", Fraction(1, 1000)),
+    "kg": ("mass", 1000), "kilogram": ("mass", 1000), "kilograms": ("mass", 1000),
+    "g": ("mass", 1), "gram": ("mass", 1), "grams": ("mass", 1), "mg": ("mass", Fraction(1, 1000)),
     "ton": ("mass", 1000000),
-    "km": ("length", 1000), "kilometre": ("length", 1000),
-    "m": ("length", 1), "metre": ("length", 1),
-    "cm": ("length", Fraction(1, 100)), "santimetre": ("length", Fraction(1, 100)),
+    "km": ("length", 1000), "kilometre": ("length", 1000), "kilometers": ("length", 1000),
+    "m": ("length", 1), "metre": ("length", 1), "meter": ("length", 1), "meters": ("length", 1),
+    "cm": ("length", Fraction(1, 100)), "santimetre": ("length", Fraction(1, 100)), "centimeters": ("length", Fraction(1, 100)),
     "mm": ("length", Fraction(1, 1000)), "milimetre": ("length", Fraction(1, 1000)),
-    "l": ("volume", 1000), "litre": ("volume", 1000),
+    "l": ("volume", 1000), "litre": ("volume", 1000), "liter": ("volume", 1000), "liters": ("volume", 1000),
     "ml": ("volume", 1), "mililitre": ("volume", 1),
     "saat": ("duration", 3600), "dakika": ("duration", 60), "dk": ("duration", 60),
     "saniye": ("duration", 1), "sn": ("duration", 1),
@@ -65,7 +65,11 @@ _CONVERSION_QUESTION = re.compile(
     rf"(?<!\w)(?P<number>{_NUMBER})\s*(?P<unit>{_UNIT_PATTERN})\s+"
     rf"(?:kaç|ne kadar)\s+(?P<target>{_UNIT_PATTERN})", re.IGNORECASE,
 )
-_QUESTION_TAIL = rf"(?:\s+(?:kaç(?:tır)?|nedir|ne kadar(?:dır)?)(?:\s+(?P<target>{_UNIT_PATTERN}))?)?\s*[?.]?\s*$"
+_EN_CONVERSION_QUESTION = re.compile(
+    rf"\bhow\s+many\s+(?P<target>{_UNIT_PATTERN})\s+(?:are\s+)?in\s+"
+    rf"(?P<number>{_NUMBER})\s*(?P<unit>{_UNIT_PATTERN})", re.IGNORECASE,
+)
+_QUESTION_TAIL = rf"(?:\s+(?:kaç(?:tır)?|nedir|ne kadar(?:dır)?)(?:\s+(?P<target>{_UNIT_PATTERN}))?(?:\s+(?:olur|eder|çıkar))?)?\s*[?.]?\s*$"
 _PERCENT_QUESTION = re.compile(
     rf"(?<!\w){_NUMBER}(?:\s*{_UNIT_PATTERN})?\s*(?:['’]n?[ıiuü]n|\s+sayısının)\s*"
     rf"(?:%|yüzde)\s*{_NUMBER}\s*['’]s?[ıiuü]{_QUESTION_TAIL}", re.IGNORECASE,
@@ -321,7 +325,7 @@ def arithmetic_issues(prompt: str, answer: str, path: str) -> list[Issue]:
     if any(token.key[0] == "date" for token in prompt_tokens):
         return issues
 
-    conversion = _CONVERSION_QUESTION.search(prompt)
+    conversion = _CONVERSION_QUESTION.search(prompt) or _EN_CONVERSION_QUESTION.search(prompt)
     if conversion:
         dimension, source_factor = _unit(conversion["unit"])
         target_dimension, target_factor = _unit(conversion["target"])

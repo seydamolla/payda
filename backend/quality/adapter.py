@@ -17,10 +17,12 @@ from pydantic import Field, ValidationError
 from .concept_checker import concept_issues
 from .consistency_checker import consistency_issues, support_issues
 from .fidelity import evidence, field_issues
-from .issue_manager import Issue, Report
+from .issue_manager import Issue, Report, summarize
 from .models import Activity, Context, Id, Model, Paragraph, Text
 from .numeric_checker import _tokens
 from .readability import analyze
+from .safety_checker import safety_issues
+from .source_checker import source_issues
 from .validator import validate
 
 
@@ -133,6 +135,8 @@ def _question_only_report(activity, ctx, variant):
                 and (support != "steps" or variant.instruction is not None)]
     issues.extend(support_issues(activity, ctx.model_copy(update={"supports": supports})))
     source = "\n".join(ctx.sources.values())
+    issues.extend(safety_issues(activity, ctx))
+    issues.extend(source_issues(source, activity, ctx))
     return Report([evidence(i, activity, ctx) for i in issues if i.path != "adapted_text"],
                   {"source": analyze(source, ctx.language, ctx.genre)})
 
@@ -209,13 +213,15 @@ def validate_variants(job: dict, context: dict) -> dict:
     except ValidationError as exc:
         rev = job.get("rev") if isinstance(job, dict) else None
         rev = rev if type(rev) is int and rev >= 1 else None
+        schema_findings = [
+            _finding(Issue("BLOCKED", "SCHEMA", ".".join(map(str, error["loc"])) or "$",
+                           f"{exc.title} alanı geçersiz ({error['type']}).",
+                           "Zorunlu alanları ve veri tiplerini denetleyin."), rev)
+            for error in exc.errors(include_input=False)[:30]
+        ]
         return {"rev": rev, "status": "BLOCKED", "variants": [], "teacher_keys": {},
-                "readability": {}, "findings": [
-                    _finding(Issue("BLOCKED", "SCHEMA", ".".join(map(str, error["loc"])) or "$",
-                                   f"{exc.title} alanı geçersiz ({error['type']}).",
-                                   "Zorunlu alanları ve veri tiplerini denetleyin."), rev)
-                    for error in exc.errors(include_input=False)[:30]
-                ]}
+                "readability": {}, "findings": schema_findings,
+                "summary": summarize(schema_findings)}
 
     result = parsed.model_dump(exclude_unset=True)
     findings = []
@@ -250,5 +256,5 @@ def validate_variants(job: dict, context: dict) -> dict:
             findings.extend(_variant_findings(issues, variant, parsed, variant_ctx))
             readability[variant.id] = report.readability
     result.update(status="BLOCKED" if any(i["severity"] == "BLOCKED" for i in findings) else "REVIEW",
-                  findings=findings, readability=readability)
+                  findings=findings, readability=readability, summary=summarize(findings))
     return result

@@ -15,7 +15,7 @@ function invalidate() {
   revision++;
   checked = -1;
   previews.forEach(btn => btn.disabled = true);
-  for (const id of ["findings", "stats", "duration"]) $(id).replaceChildren();
+  for (const id of ["summary-groups", "findings", "stats", "duration"]) $(id).replaceChildren();
   status("", "Kontrol bekliyor", "Güncel metni kontrol etmek için Kontrol et’e basın.");
 }
 function field(name, value, save, rows = 1) {
@@ -65,19 +65,46 @@ async function post(kind, value) {
 function metrics(m) {
   if (!m.source) return;
   const table = document.createElement("table");
-  for (const [key,label] of [["","Dil analizi"],["words","Sözcük"],["sentences","Cümle"],["avg_sentence_words","Sözcük / cümle"],["score","Ateşman"]]) {
+  const comp = m.comparison;
+  const rows = [
+    ["", "Dil analizi", null, null],
+    ["words", "Sözcük", m.source.words, m.adapted?.words],
+    ["sentences", "Cümle", m.source.sentences, m.adapted?.sentences],
+    ["avg_sentence_words", "Sözcük / cümle", m.source.avg_sentence_words, m.adapted?.avg_sentence_words],
+    ["score", "Ateşman", m.source.score, m.adapted?.score],
+  ];
+  if (comp && comp.source && comp.adapted) {
+    rows.push(["max_sentence_words", "En uzun cümle", comp.source.max_sentence_words, comp.adapted.max_sentence_words]);
+    rows.push(["long_sentences", "Uzun cümle (>15)", comp.source.long_sentences, comp.adapted.long_sentences]);
+    rows.push(["long_word_ratio", "Uzun sözcük (%)",
+      comp.source.long_word_ratio != null ? Math.round(comp.source.long_word_ratio * 100) : null,
+      comp.adapted.long_word_ratio != null ? Math.round(comp.adapted.long_word_ratio * 100) : null]);
+  }
+  for (const [key, label, srcVal, adpVal] of rows) {
     const tr = document.createElement("tr");
-    const vals = key ? [label,...[m.source,m.adapted].map(row=>row[key]?.toLocaleString("tr-TR") ?? "—")] : [label,"Kaynak","Etkinlik"];
-    vals.forEach(v => tr.append(make(key ? "td":"th",v)));
+    const vals = key ? [label, srcVal?.toLocaleString("tr-TR") ?? "—", adpVal?.toLocaleString("tr-TR") ?? "—"] : [label, "Kaynak", "Etkinlik"];
+    vals.forEach(v => tr.append(make(key ? "td" : "th", v)));
     table.append(tr);
   }
-  $("stats").append(table, make("small","Ateşman yalnızca uygun Türkçe düz yazıda hesaplanır."));
+  $("stats").append(table);
+  if (comp && Array.isArray(comp.notes)) {
+    for (const note of comp.notes) $("stats").append(make("small", note));
+  }
+  $("stats").append(make("small", "Ateşman yalnızca uygun Türkçe düz yazıda hesaplanır."));
 }
 function show(r) {
   const blocked = r.issues.filter(i=>i.severity==="BLOCKED").length;
   const count = r.issues.length - blocked;
-  status(r.status, {READY:"✓  Onaya hazır",REVIEW:"Öğretmen incelemesi gerekli",BLOCKED:"Çıktı engellendi"}[r.status],
-    r.issues.length ? blocked+" engel · "+count+" inceleme" : "Otomatik kontrolde bulgu yok. Son karar öğretmene ait.");
+  const summaryText = r.summary?.text || (r.issues.length ? blocked+" engel · "+count+" inceleme" : "Otomatik kontrolde bulgu yok. Son karar öğretmene ait.");
+  status(r.status, {READY:"✓  Onaya hazır",REVIEW:"Öğretmen incelemesi gerekli",BLOCKED:"Çıktı engellendi"}[r.status], summaryText);
+  if (r.summary && Array.isArray(r.summary.groups)) {
+    for (const g of r.summary.groups) {
+      const chip = make("span", (g.status==="passed"?"✓ ":g.status==="blocked"?"✕ ":"! ")+g.label);
+      chip.className = "chip " + g.status;
+      chip.title = g.blocked + " engel, " + g.review + " inceleme";
+      $("summary-groups").append(chip);
+    }
+  }
   for (const i of r.issues) {
     const el = document.createElement("article");
     el.append(make("small",[i.severity==="BLOCKED"?"Engel":"İnceleme",i.source_id,i.source_line && "Satır "+i.source_line,i.path].filter(Boolean).join(" · ")),

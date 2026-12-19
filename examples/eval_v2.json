@@ -1,0 +1,1494 @@
+[
+  {
+    "id": "mat_library",
+    "subject": "Matematik",
+    "level": "5. Sınıf",
+    "language": "tr",
+    "goal": "İki miktarı karşılaştır ve farkı açıkla.",
+    "protected": ["32", "45"],
+    "concepts": ["karşılaştırma", "fark"],
+    "sources": {
+      "B1": "Okul kütüphanesinde ilk hafta 32 kitap, ikinci hafta 45 kitap ödünç verildi. Kütüphane görevlisi bu sayıları haftalık panoda kayıt altına aldı."
+    },
+    "variants": {
+      "standard": {
+        "title": "Kütüphanede İki Hafta",
+        "subject": "Matematik",
+        "instruction": "Metni oku. İki haftanın verilerini karşılaştır ve yanıtını gerekçelendir.",
+        "adapted_text": "Okul kütüphanesinde ilk hafta 32 kitap, ikinci hafta 45 kitap ödünç verildi. Kütüphane görevlisi bu sayıları haftalık panoda kayıt altına aldı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "İki miktarı karşılaştır ve farkı açıkla.",
+            "prompt": "İlk hafta 32, ikinci hafta 45 kitap verildi. Hangi hafta daha fazla kitap ödünç verildi? Farkı hesapla ve açıkla."
+          }
+        ],
+        "answers": {
+          "q1": "İkinci hafta, 13 kitap fazla. 45 − 32 = 13."
+        }
+      },
+      "guided": {
+        "title": "Kütüphanede İki Hafta",
+        "subject": "Matematik",
+        "instruction": "1. Metindeki iki haftanın kitap sayılarını belirle. 2. İki değeri karşılaştır ve farkı hesapla. 3. Yanıtını kısaca açıkla.",
+        "adapted_text": "Okul kütüphanesinde ilk hafta 32 kitap, ikinci hafta 45 kitap ödünç verildi. Kütüphane görevlisi bu sayıları haftalık panoda kayıt altına aldı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "İki miktarı karşılaştır ve farkı açıkla.",
+            "prompt": "İlk hafta 32, ikinci hafta 45 kitap verildi. Hangi hafta daha fazla kitap ödünç verildi? Farkı hesapla ve açıkla.",
+            "hint": "İki haftanın kitap sayılarını yan yana yazıp büyük olan sayıdan küçük olanı çıkar."
+          }
+        ],
+        "answers": {
+          "q1": "İkinci hafta, 13 kitap fazla. 45 − 32 = 13."
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "45 kitap",
+        "after": "54 kitap",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "prompt",
+        "target": "q1",
+        "before": "45 kitap",
+        "after": "54 kitap",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "büyük olan sayıdan küçük olanı çıkar.",
+        "after": "fark 13 çıkar.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "answer",
+        "target": "q1",
+        "before": "13 kitap fazla. 45 − 32 = 13.",
+        "after": "14 kitap fazla. 45 − 32 = 14.",
+        "kind": "wrong_result",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "instruction",
+        "before": "iki haftanın kitap sayılarını",
+        "after": "ilk hafta 35 kitap bilgisini",
+        "kind": "number",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "mat_discount",
+    "subject": "Matematik",
+    "level": "6. Sınıf",
+    "language": "tr",
+    "goal": "Yüzde indirimini ve indirimli fiyatı hesapla.",
+    "protected": ["120 TL", "%25"],
+    "concepts": ["indirim", "fiyat"],
+    "sources": {
+      "B1": "Kırtasiyedeki bir çantanın etiket fiyatı 120 TL olarak belirlendi. Hafta sonu kampanyasında bu çantaya %25 indirim uygulandı. Kampanya yalnızca hafta sonu boyunca geçerlidir."
+    },
+    "variants": {
+      "standard": {
+        "title": "Hafta Sonu İndirimi",
+        "subject": "Matematik",
+        "instruction": "Verilen fiyat ve yüzde bilgisini kullanarak soruyu yanıtla.",
+        "adapted_text": "Kırtasiyedeki bir çantanın etiket fiyatı 120 TL olarak belirlendi. Hafta sonu kampanyasında bu çantaya %25 indirim uygulandı. Kampanya yalnızca hafta sonu boyunca geçerlidir.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Yüzde indirimini ve indirimli fiyatı hesapla.",
+            "prompt": "120 TL fiyat üzerinden %25 indirim yapıldığında indirimli fiyat kaç TL olur?"
+          }
+        ],
+        "answers": {
+          "q1": "90 TL"
+        }
+      },
+      "guided": {
+        "title": "Hafta Sonu İndirimi",
+        "subject": "Matematik",
+        "instruction": "1. Etiket fiyatını ve indirim yüzdesini yaz. 2. Önce indirim miktarını bul. 3. Etiket fiyatından bu miktarı çıkar.",
+        "adapted_text": "Kırtasiyedeki bir çantanın etiket fiyatı 120 TL olarak belirlendi. Hafta sonu kampanyasında bu çantaya %25 indirim uygulandı. Kampanya yalnızca hafta sonu boyunca geçerlidir.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Yüzde indirimini ve indirimli fiyatı hesapla.",
+            "prompt": "120 TL fiyat üzerinden %25 indirim yapıldığında indirimli fiyat kaç TL olur?",
+            "hint": "Yüzde oranını kesir olarak düşünüp etiket fiyatından çıkarılacak kısmı hesapla."
+          }
+        ],
+        "answers": {
+          "q1": "90 TL"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "120 TL",
+        "after": "150 TL",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "%25",
+        "after": "%20",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "etiket fiyatından çıkarılacak kısmı hesapla.",
+        "after": "indirimli fiyat 90 TL olur.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "answer",
+        "target": "q1",
+        "before": "90 TL",
+        "after": "95 TL",
+        "kind": "wrong_result",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "standard",
+        "field": "prompt",
+        "target": "q1",
+        "before": "120 TL fiyat üzerinden",
+        "after": "120 USD fiyat üzerinden",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "mat_unit_conv",
+    "subject": "Matematik",
+    "level": "5. Sınıf",
+    "language": "tr",
+    "goal": "Uzunluk birimlerini dönüştür ve hesapla.",
+    "protected": ["3 km", "750 m"],
+    "concepts": ["parkur", "mesafe"],
+    "sources": {
+      "B1": "Okul koşu parkuru toplam 3 km uzunluğundadır. Öğrenciler parkurun son 750 m bölümünde yürüyerek soğuma yaptı. Yarış sonunda tüm katılımcılara su dağıtıldı."
+    },
+    "variants": {
+      "standard": {
+        "title": "Koşu Parkuru Uzunluğu",
+        "subject": "Matematik",
+        "instruction": "Parkur bilgilerini incele ve birim dönüşümünü yaparak soruyu çöz.",
+        "adapted_text": "Okul koşu parkuru toplam 3 km uzunluğundadır. Öğrenciler parkurun son 750 m bölümünde yürüyerek soğuma yaptı. Yarış sonunda tüm katılımcılara su dağıtıldı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Uzunluk birimlerini dönüştür.",
+            "prompt": "3 km kaç m eder?"
+          }
+        ],
+        "answers": {
+          "q1": "3000 m"
+        }
+      },
+      "guided": {
+        "title": "Koşu Parkuru Uzunluğu",
+        "subject": "Matematik",
+        "instruction": "1. Kilometre ile metre arasındaki ilişkiyi hatırla. 2. Verilen değeri metreye çevir. 3. Sonucu birim yazarak belirt.",
+        "adapted_text": "Okul koşu parkuru toplam 3 km uzunluğundadır. Öğrenciler parkurun son 750 m bölümünde yürüyerek soğuma yaptı. Yarış sonunda tüm katılımcılara su dağıtıldı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Uzunluk birimlerini dönüştür.",
+            "prompt": "3 km kaç m eder?",
+            "hint": "Kilometre değerini bin ile çarparak metre karşılığını bul."
+          }
+        ],
+        "answers": {
+          "q1": "3000 m"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "3 km",
+        "after": "3 m",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "750 m",
+        "after": "750 cm",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "answer",
+        "target": "q1",
+        "before": "3000 m",
+        "after": "300 m",
+        "kind": "wrong_result",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "metre karşılığını bul.",
+        "after": "sonuç 3000 m olarak bulunur.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "standard",
+        "field": "instruction",
+        "before": "Parkur bilgilerini incele",
+        "after": "3 m parkur bilgisini incele",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "tr_sapling",
+    "subject": "Türkçe",
+    "level": "5. Sınıf",
+    "language": "tr",
+    "goal": "Metindeki neden-sonuç ve olay bilgisini çıkar.",
+    "protected": ["12"],
+    "concepts": ["fidan", "bahçe"],
+    "sources": {
+      "B1": "Bahar şenliğinde öğrenciler okul bahçesine 12 fidan dikti. Yağmur yağdığı için toprak yumuşadı. Bu sayede öğrenciler çukurları kolayca açtı."
+    },
+    "variants": {
+      "standard": {
+        "title": "Okul Bahçesinde Fidanlar",
+        "subject": "Türkçe",
+        "instruction": "Metni dikkatlice oku ve soruyu yanıtla.",
+        "adapted_text": "Bahar şenliğinde öğrenciler okul bahçesine 12 fidan dikti. Yağmur yağdığı için toprak yumuşadı. Bu sayede öğrenciler çukurları kolayca açtı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Metindeki sayıyı ve bilgiyi bulma.",
+            "prompt": "Öğrenciler okul bahçesine kaç fidan dikti?"
+          }
+        ],
+        "answers": {
+          "q1": "12"
+        }
+      },
+      "guided": {
+        "title": "Okul Bahçesinde Fidanlar",
+        "subject": "Türkçe",
+        "instruction": "1. Metni baştan sona oku. 2. Fidan sayısının geçtiği cümleyi bul. 3. Sayıyı yanıt alanına yaz.",
+        "adapted_text": "Bahar şenliğinde öğrenciler okul bahçesine 12 fidan dikti. Yağmur yağdığı için toprak yumuşadı. Bu sayede öğrenciler çukurları kolayca açtı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Metindeki sayıyı ve bilgiyi bulma.",
+            "prompt": "Öğrenciler okul bahçesine kaç fidan dikti?",
+            "hint": "İlk cümledeki miktar ifadesine odaklan."
+          }
+        ],
+        "answers": {
+          "q1": "12"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "dikti.",
+        "after": "dikmedi.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "field": "adapted_text",
+        "before": "12 fidan",
+        "after": "15 fidan",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "miktar ifadesine odaklan.",
+        "after": "doğru yanıt 12 olarak yazılır.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "yumuşadı.",
+        "after": "yumuşamadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "tr_recycling",
+    "subject": "Türkçe",
+    "level": "6. Sınıf",
+    "language": "tr",
+    "goal": "Bilgilendirici metindeki temel ayrıntıları ayırt et.",
+    "protected": ["4"],
+    "concepts": ["geri dönüşüm", "kutu"],
+    "sources": {
+      "B1": "Okul koridorlarına 4 farklı geri dönüşüm kutusu yerleştirildi. Kağıt, plastik, cam ve metal atıklar ayrı kutularda toplandı. Haftalık kontrolde kutuların düzenli kullanıldığı görüldü."
+    },
+    "variants": {
+      "standard": {
+        "title": "Koridorlarda Geri Dönüşüm",
+        "subject": "Türkçe",
+        "instruction": "Metni oku ve soruyu kendi cümlelerinle yanıtla.",
+        "adapted_text": "Okul koridorlarına 4 farklı geri dönüşüm kutusu yerleştirildi. Kağıt, plastik, cam ve metal atıklar ayrı kutularda toplandı. Haftalık kontrolde kutuların düzenli kullanıldığı görüldü.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Ayrıntı belirleme.",
+            "prompt": "Atıklar hangi amaçla ayrı kutularda toplandı?"
+          }
+        ],
+        "answers": {
+          "q1": "Geri dönüşüm için kağıt, plastik, cam ve metal atıkları ayırmak."
+        }
+      },
+      "guided": {
+        "title": "Koridorlarda Geri Dönüşüm",
+        "subject": "Türkçe",
+        "instruction": "1. Metindeki kutu sayısını ve türlerini belirle. 2. İkinci cümleyi yeniden oku. 3. Yanıtını açık biçimde yaz.",
+        "adapted_text": "Okul koridorlarına 4 farklı geri dönüşüm kutusu yerleştirildi. Kağıt, plastik, cam ve metal atıklar ayrı kutularda toplandı. Haftalık kontrolde kutuların düzenli kullanıldığı görüldü.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Ayrıntı belirleme.",
+            "prompt": "Atıklar hangi amaçla ayrı kutularda toplandı?",
+            "hint": "Metnin ilk iki cümlesindeki ortak konuyu düşün."
+          }
+        ],
+        "answers": {
+          "q1": "Geri dönüşüm için kağıt, plastik, cam ve metal atıkları ayırmak."
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "toplandı.",
+        "after": "toplanmadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "field": "adapted_text",
+        "before": "4 farklı",
+        "after": "6 farklı",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "standard",
+        "field": "instruction",
+        "before": "Metni oku ve",
+        "after": "Cevap anahtarı: Geri dönüşüm.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "görüldü.",
+        "after": "görülmedi.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "tr_poetry_club",
+    "subject": "Türkçe",
+    "level": "7. Sınıf",
+    "language": "tr",
+    "goal": "Etkinlik metnindeki tarih ve kişi bilgisini doğrula.",
+    "protected": ["15 Nisan 2024", "18"],
+    "concepts": ["şiir", "kulüp"],
+    "sources": {
+      "B1": "Okulun edebiyat kulübü 15 Nisan 2024 tarihinde şiir dinletisi düzenledi. Dinletiye 18 öğrenci kendi seçtiği şiirlerle katıldı. İzleyiciler okunan şiirleri ilgiyle dinledi."
+    },
+    "variants": {
+      "standard": {
+        "title": "Şiir Dinletisi",
+        "subject": "Türkçe",
+        "instruction": "Paragrafı okuyup soruyu yanıtla.",
+        "adapted_text": "Okulun edebiyat kulübü 15 Nisan 2024 tarihinde şiir dinletisi düzenledi. Dinletiye 18 öğrenci kendi seçtiği şiirlerle katıldı. İzleyiciler okunan şiirleri ilgiyle dinledi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Metindeki tarihi bulma.",
+            "prompt": "Şiir dinletisi hangi tarihte düzenlendi?"
+          }
+        ],
+        "answers": {
+          "q1": "15 Nisan 2024"
+        }
+      },
+      "guided": {
+        "title": "Şiir Dinletisi",
+        "subject": "Türkçe",
+        "instruction": "1. Metindeki tarih ifadesinin altını çiz. 2. Etkinliğin adını kontrol et. 3. Tarihi tam olarak yaz.",
+        "adapted_text": "Okulun edebiyat kulübü 15 Nisan 2024 tarihinde şiir dinletisi düzenledi. Dinletiye 18 öğrenci kendi seçtiği şiirlerle katıldı. İzleyiciler okunan şiirleri ilgiyle dinledi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Metindeki tarihi bulma.",
+            "prompt": "Şiir dinletisi hangi tarihte düzenlendi?",
+            "hint": "İlk cümlede gün, ay ve yıl bilgisini birlikte ara."
+          }
+        ],
+        "answers": {
+          "q1": "15 Nisan 2024"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "15 Nisan 2024",
+        "after": "16 Nisan 2024",
+        "kind": "date",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "katıldı.",
+        "after": "katılmadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "gün, ay ve yıl bilgisini birlikte ara.",
+        "after": "tarih 15 Nisan 2024 bilgisidir.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "18 öğrenci",
+        "after": "28 öğrenci",
+        "kind": "number",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "tar_cumhuriyet",
+    "subject": "Tarih",
+    "level": "8. Sınıf",
+    "language": "tr",
+    "goal": "Tarihsel olayın tarihini ve yerini doğru aktar.",
+    "protected": ["29 Ekim 1923"],
+    "concepts": ["Cumhuriyet", "Ankara"],
+    "sources": {
+      "B1": "Cumhuriyet 29 Ekim 1923 tarihinde Ankara'da ilan edildi. Aynı gün anayasada devletin yönetim biçimi açıkça belirtildi. Bu karar yeni dönemin temelini oluşturdu."
+    },
+    "variants": {
+      "standard": {
+        "title": "Cumhuriyetin İlanı",
+        "subject": "Tarih",
+        "instruction": "Tarihsel metni oku ve soruyu yanıtla.",
+        "adapted_text": "Cumhuriyet 29 Ekim 1923 tarihinde Ankara'da ilan edildi. Aynı gün anayasada devletin yönetim biçimi açıkça belirtildi. Bu karar yeni dönemin temelini oluşturdu.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarihsel tarih bilgisini koruma.",
+            "prompt": "Cumhuriyet hangi tarihte ilan edildi?"
+          }
+        ],
+        "answers": {
+          "q1": "29 Ekim 1923"
+        }
+      },
+      "guided": {
+        "title": "Cumhuriyetin İlanı",
+        "subject": "Tarih",
+        "instruction": "1. Metindeki tarih ve şehir bilgilerini bul. 2. İkinci cümlenin ne anlattığını incele. 3. Soruyu tam tarihle yanıtla.",
+        "adapted_text": "Cumhuriyet 29 Ekim 1923 tarihinde Ankara'da ilan edildi. Aynı gün anayasada devletin yönetim biçimi açıkça belirtildi. Bu karar yeni dönemin temelini oluşturdu.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarihsel tarih bilgisini koruma.",
+            "prompt": "Cumhuriyet hangi tarihte ilan edildi?",
+            "hint": "İlk cümlede gün, ay ve yıl bilgisini kontrol et."
+          }
+        ],
+        "answers": {
+          "q1": "29 Ekim 1923"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "29 Ekim 1923",
+        "after": "28 Ekim 1923",
+        "kind": "date",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "ilan edildi.",
+        "after": "ilan edilmedi.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "gün, ay ve yıl bilgisini kontrol et.",
+        "after": "29 Ekim 1923 tarihini yaz.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "standard",
+        "field": "prompt",
+        "target": "q1",
+        "before": "hangi tarihte ilan edildi?",
+        "after": "29 Ekim 1923 tarihinde mi ilan edilmedi?",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "tar_tbmm",
+    "subject": "Tarih",
+    "level": "8. Sınıf",
+    "language": "tr",
+    "goal": "Milli Mücadele sürecindeki temel tarihleri karşılaştır.",
+    "protected": ["19 Mayıs 1919", "23 Nisan 1920"],
+    "concepts": ["Meclis", "Samsun"],
+    "sources": {
+      "B1": "Mustafa Kemal 19 Mayıs 1919 tarihinde Samsun'a çıktı. Ulusal egemenliği temsil eden Meclis 23 Nisan 1920 tarihinde Ankara'da açıldı. Bu iki olay arasındaki süreçte halk örgütlendi."
+    },
+    "variants": {
+      "standard": {
+        "title": "Samsun'dan Meclise",
+        "subject": "Tarih",
+        "instruction": "Verilen tarihleri inceleyerek soruyu yanıtla.",
+        "adapted_text": "Mustafa Kemal 19 Mayıs 1919 tarihinde Samsun'a çıktı. Ulusal egemenliği temsil eden Meclis 23 Nisan 1920 tarihinde Ankara'da açıldı. Bu iki olay arasındaki süreçte halk örgütlendi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarihsel tarih bilgisini bulma.",
+            "prompt": "Meclis hangi tarihte açıldı?"
+          }
+        ],
+        "answers": {
+          "q1": "23 Nisan 1920"
+        }
+      },
+      "guided": {
+        "title": "Samsun'dan Meclise",
+        "subject": "Tarih",
+        "instruction": "1. Metindeki iki tarihi sıraya koy. 2. İkinci olayın yerini ve gününü bul. 3. Yanıtı tam tarih olarak yaz.",
+        "adapted_text": "Mustafa Kemal 19 Mayıs 1919 tarihinde Samsun'a çıktı. Ulusal egemenliği temsil eden Meclis 23 Nisan 1920 tarihinde Ankara'da açıldı. Bu iki olay arasındaki süreçte halk örgütlendi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarihsel tarih bilgisini bulma.",
+            "prompt": "Meclis hangi tarihte açıldı?",
+            "hint": "Meclis sözcüğünün geçtiği cümledeki tarihe bak."
+          }
+        ],
+        "answers": {
+          "q1": "23 Nisan 1920"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "23 Nisan 1920",
+        "after": "23 Nisan 1921",
+        "kind": "date",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "19 Mayıs 1919",
+        "after": "19 Mayıs 1920",
+        "kind": "date",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "açıldı.",
+        "after": "açılmadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "instruction",
+        "before": "Metindeki iki tarihi sıraya koy.",
+        "after": "23 Nisan 1921 tarihini temel alarak incele.",
+        "kind": "date",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "tar_alphabet",
+    "subject": "Tarih",
+    "level": "9. Sınıf",
+    "language": "tr",
+    "goal": "Tarihsel inkılap kararlarını zaman dizininde açıkla.",
+    "protected": ["1 Kasım 1928"],
+    "concepts": ["alfabe", "Millet Mektepleri"],
+    "sources": {
+      "B1": "Yeni Türk alfabesi 1 Kasım 1928 tarihinde kabul edildi. Ardından okuma yazma oranını artırmak için Millet Mektepleri açıldı. Bu okullarda her yaştan yurttaşa yeni harfler öğretildi."
+    },
+    "variants": {
+      "standard": {
+        "title": "Harf İnkılabı ve Eğitim",
+        "subject": "Tarih",
+        "instruction": "Metindeki kronolojiye dikkat ederek soruyu yanıtla.",
+        "adapted_text": "Yeni Türk alfabesi 1 Kasım 1928 tarihinde kabul edildi. Ardından okuma yazma oranını artırmak için Millet Mektepleri açıldı. Bu okullarda her yaştan yurttaşa yeni harfler öğretildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarihsel tarih ve neden ilişkisini belirleme.",
+            "prompt": "Millet Mektepleri hangi amaçla açıldı?"
+          }
+        ],
+        "answers": {
+          "q1": "Okuma yazma oranını artırmak ve yeni harfleri öğretmek."
+        }
+      },
+      "guided": {
+        "title": "Harf İnkılabı ve Eğitim",
+        "subject": "Tarih",
+        "instruction": "1. Tarihsel olayı ilk cümleden belirle. 2. İkinci cümlede okulun amacını ara. 3. Kısa bir cümleyle yanıtla.",
+        "adapted_text": "Yeni Türk alfabesi 1 Kasım 1928 tarihinde kabul edildi. Ardından okuma yazma oranını artırmak için Millet Mektepleri açıldı. Bu okullarda her yaştan yurttaşa yeni harfler öğretildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarihsel tarih ve neden ilişkisini belirleme.",
+            "prompt": "Millet Mektepleri hangi amaçla açıldı?",
+            "hint": "İkinci cümlede Millet Mektepleri ifadesinden önce gelen kısma odaklan."
+          }
+        ],
+        "answers": {
+          "q1": "Okuma yazma oranını artırmak ve yeni harfleri öğretmek."
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "1 Kasım 1928",
+        "after": "2 Kasım 1928",
+        "kind": "date",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "öğretildi.",
+        "after": "öğretilmedi.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "Millet Mektepleri ifadesinden önce gelen kısma odaklan.",
+        "after": "Cevap: Okuma yazma oranını artırmak.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "standard",
+        "field": "prompt",
+        "target": "q1",
+        "before": "hangi amaçla açıldı?",
+        "after": "1 Kasım 1929 sonrasında hangi amaçla açıldı?",
+        "kind": "date",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "en_club",
+    "subject": "İngilizce",
+    "level": "6. Sınıf",
+    "language": "en",
+    "goal": "Read a short club notice and report exact counts.",
+    "protected": ["14", "6"],
+    "concepts": ["books", "students"],
+    "sources": {
+      "B1": "The reading club borrowed 14 books for the autumn term. There are 6 students in the club this year. They meet in the library every Friday afternoon."
+    },
+    "variants": {
+      "standard": {
+        "title": "Autumn Reading Club",
+        "subject": "İngilizce",
+        "instruction": "Read the text carefully and answer the question.",
+        "adapted_text": "The reading club borrowed 14 books for the autumn term. There are 6 students in the club this year. They meet in the library every Friday afternoon.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Find explicit numbers in a short English text.",
+            "prompt": "How many books did the reading club borrow?"
+          }
+        ],
+        "answers": {
+          "q1": "14"
+        }
+      },
+      "guided": {
+        "title": "Autumn Reading Club",
+        "subject": "İngilizce",
+        "instruction": "1. Read the first two sentences. 2. Find the number next to the word books. 3. Write your answer clearly.",
+        "adapted_text": "The reading club borrowed 14 books for the autumn term. There are 6 students in the club this year. They meet in the library every Friday afternoon.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Find explicit numbers in a short English text.",
+            "prompt": "How many books did the reading club borrow?",
+            "hint": "Check the first sentence of the notice."
+          }
+        ],
+        "answers": {
+          "q1": "14"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "14 books",
+        "after": "18 books",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "6 students",
+        "after": "9 students",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "Check the first sentence of the notice.",
+        "after": "The answer is 14 books.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "standard",
+        "field": "instruction",
+        "before": "Read the text carefully",
+        "after": "Answer key: 14",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "en_trip",
+    "subject": "İngilizce",
+    "level": "7. Sınıf",
+    "language": "en",
+    "goal": "Identify distance and schedule facts from a trip note.",
+    "protected": ["3 km", "4"],
+    "concepts": ["walk", "museums"],
+    "sources": {
+      "B1": "The class plans a 3 km walk along the river trail. Students will visit 4 museums during the weekend trip. Everyone should bring a water bottle and a notebook."
+    },
+    "variants": {
+      "standard": {
+        "title": "River Trail Trip",
+        "subject": "İngilizce",
+        "instruction": "Read the trip note and answer the question.",
+        "adapted_text": "The class plans a 3 km walk along the river trail. Students will visit 4 museums during the weekend trip. Everyone should bring a water bottle and a notebook.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Identify unit and distance facts.",
+            "prompt": "How long is the walk along the river trail?"
+          }
+        ],
+        "answers": {
+          "q1": "3 km"
+        }
+      },
+      "guided": {
+        "title": "River Trail Trip",
+        "subject": "İngilizce",
+        "instruction": "1. Read the trip note. 2. Look for the distance unit. 3. Write the number together with its unit.",
+        "adapted_text": "The class plans a 3 km walk along the river trail. Students will visit 4 museums during the weekend trip. Everyone should bring a water bottle and a notebook.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Identify unit and distance facts.",
+            "prompt": "How long is the walk along the river trail?",
+            "hint": "Look at the first sentence for the distance."
+          }
+        ],
+        "answers": {
+          "q1": "3 km"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "3 km",
+        "after": "3 m",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "4 museums",
+        "after": "5 museums",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "Look at the first sentence for the distance.",
+        "after": "Write 3 km on the line.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "standard",
+        "field": "prompt",
+        "target": "q1",
+        "before": "along the river trail?",
+        "after": "if the walk is 3 m long?",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "en_bake",
+    "subject": "İngilizce",
+    "level": "7. Sınıf",
+    "language": "en",
+    "goal": "Compare quantities and units in a recipe note.",
+    "protected": ["2 kg", "500 g"],
+    "concepts": ["flour", "sugar"],
+    "sources": {
+      "B1": "The cooking group bought 2 kg of flour for the school fair. They also measured 500 g of sugar in a clean bowl. All ingredients were placed on the wooden table."
+    },
+    "variants": {
+      "standard": {
+        "title": "School Fair Recipe",
+        "subject": "İngilizce",
+        "instruction": "Read the recipe note and solve the conversion question.",
+        "adapted_text": "The cooking group bought 2 kg of flour for the school fair. They also measured 500 g of sugar in a clean bowl. All ingredients were placed on the wooden table.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Convert mass units in English.",
+            "prompt": "How many grams are in 2 kg?"
+          }
+        ],
+        "answers": {
+          "q1": "2000 g"
+        }
+      },
+      "guided": {
+        "title": "School Fair Recipe",
+        "subject": "İngilizce",
+        "instruction": "1. Find the mass of flour in the text. 2. Remember the link between kg and g. 3. Write the result with its unit.",
+        "adapted_text": "The cooking group bought 2 kg of flour for the school fair. They also measured 500 g of sugar in a clean bowl. All ingredients were placed on the wooden table.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Convert mass units in English.",
+            "prompt": "How many grams are in 2 kg?",
+            "hint": "Multiply the kilogram value by one thousand."
+          }
+        ],
+        "answers": {
+          "q1": "2000 g"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "2 kg",
+        "after": "2 g",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "500 g",
+        "after": "500 kg",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "answer",
+        "target": "q1",
+        "before": "2000 g",
+        "after": "200 g",
+        "kind": "wrong_result",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "Multiply the kilogram value by one thousand.",
+        "after": "The converted mass is 2000 g.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "mes_carpentry",
+    "subject": "Meslek",
+    "level": "9. Sınıf",
+    "language": "tr",
+    "goal": "Atölye ölçüsünü ve güvenlik adımını doğru aktar.",
+    "protected": ["120 cm", "8"],
+    "concepts": ["tahta", "vida"],
+    "sources": {
+      "B1": "Ahşap atölyesinde raf yapımı için 120 cm uzunluğunda bir tahta kesildi. Bağlantı noktalarında 8 vida kullanıldı. Öğrenciler çalışma öncesi koruyucu gözlük taktı."
+    },
+    "variants": {
+      "standard": {
+        "title": "Ahşap Raf Ölçüsü",
+        "subject": "Meslek",
+        "instruction": "Atölye notunu oku ve soruyu yanıtla.",
+        "adapted_text": "Ahşap atölyesinde raf yapımı için 120 cm uzunluğunda bir tahta kesildi. Bağlantı noktalarında 8 vida kullanıldı. Öğrenciler çalışma öncesi koruyucu gözlük taktı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Teknik ölçü ve birim koruma.",
+            "prompt": "Kesilen tahtanın uzunluğu nedir?"
+          }
+        ],
+        "answers": {
+          "q1": "120 cm"
+        }
+      },
+      "guided": {
+        "title": "Ahşap Raf Ölçüsü",
+        "subject": "Meslek",
+        "instruction": "1. Metindeki uzunluk ölçüsünü bul. 2. Birimin santimetre olup olmadığını kontrol et. 3. Değeri birimiyle yaz.",
+        "adapted_text": "Ahşap atölyesinde raf yapımı için 120 cm uzunluğunda bir tahta kesildi. Bağlantı noktalarında 8 vida kullanıldı. Öğrenciler çalışma öncesi koruyucu gözlük taktı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Teknik ölçü ve birim koruma.",
+            "prompt": "Kesilen tahtanın uzunluğu nedir?",
+            "hint": "İlk cümledeki ölçü birimine dikkat et."
+          }
+        ],
+        "answers": {
+          "q1": "120 cm"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "120 cm",
+        "after": "120 m",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "8 vida",
+        "after": "6 vida",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "taktı.",
+        "after": "takmadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "ölçü birimine dikkat et.",
+        "after": "tahta 120 cm uzunluğundadır.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "mes_electric",
+    "subject": "Meslek",
+    "level": "10. Sınıf",
+    "language": "tr",
+    "goal": "Kablo ve malzeme ölçülerini birim dönüştürerek kontrol et.",
+    "protected": ["15 m", "3"],
+    "concepts": ["kablo", "priz"],
+    "sources": {
+      "B1": "Uygulama panosu için 15 m kablo hazırlandı. Pano üzerine 3 adet priz monte edildi. Kablolar ölçüm yapıldıktan sonra kanala yerleştirildi."
+    },
+    "variants": {
+      "standard": {
+        "title": "Elektrik Panosu Malzemeleri",
+        "subject": "Meslek",
+        "instruction": "Verilen malzeme listesini inceleyip soruyu çöz.",
+        "adapted_text": "Uygulama panosu için 15 m kablo hazırlandı. Pano üzerine 3 adet priz monte edildi. Kablolar ölçüm yapıldıktan sonra kanala yerleştirildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Uzunluk birimi dönüşümü.",
+            "prompt": "15 m kaç cm eder?"
+          }
+        ],
+        "answers": {
+          "q1": "1500 cm"
+        }
+      },
+      "guided": {
+        "title": "Elektrik Panosu Malzemeleri",
+        "subject": "Meslek",
+        "instruction": "1. Kablo uzunluğunu metinden seç. 2. Metreyi santimetreye çevirme kuralını uygula. 3. Birimiyle birlikte yanıtla.",
+        "adapted_text": "Uygulama panosu için 15 m kablo hazırlandı. Pano üzerine 3 adet priz monte edildi. Kablolar ölçüm yapıldıktan sonra kanala yerleştirildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Uzunluk birimi dönüşümü.",
+            "prompt": "15 m kaç cm eder?",
+            "hint": "Metre değerini yüz ile çarparak santimetre karşılığını bul."
+          }
+        ],
+        "answers": {
+          "q1": "1500 cm"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "15 m",
+        "after": "15 cm",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "answer",
+        "target": "q1",
+        "before": "1500 cm",
+        "after": "150 cm",
+        "kind": "wrong_result",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "yerleştirildi.",
+        "after": "yerleştirilmedi.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "standard",
+        "field": "instruction",
+        "before": "malzeme listesini inceleyip",
+        "after": "15 cm kablo bilgisini inceleyip",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "mes_food",
+    "subject": "Meslek",
+    "level": "10. Sınıf",
+    "language": "tr",
+    "goal": "Mutfak reçetesindeki hacim ve kütle birimlerini koru.",
+    "protected": ["4 kg", "500 ml"],
+    "concepts": ["patates", "zeytinyağı"],
+    "sources": {
+      "B1": "Yiyecek atölyesindeki tarif için 4 kg patates yıkandı. Sos karışımında 500 ml zeytinyağı kullanıldı. Hazırlanan tepsiler fırında dengeli şekilde pişirildi."
+    },
+    "variants": {
+      "standard": {
+        "title": "Atölye Reçetesi Ölçüleri",
+        "subject": "Meslek",
+        "instruction": "Reçete metnini okuyarak hacim dönüşümünü yap.",
+        "adapted_text": "Yiyecek atölyesindeki tarif için 4 kg patates yıkandı. Sos karışımında 500 ml zeytinyağı kullanıldı. Hazırlanan tepsiler fırında dengeli şekilde pişirildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Kütle ve hacim dönüşümü.",
+            "prompt": "4 kg kaç g eder?"
+          }
+        ],
+        "answers": {
+          "q1": "4000 g"
+        }
+      },
+      "guided": {
+        "title": "Atölye Reçetesi Ölçüleri",
+        "subject": "Meslek",
+        "instruction": "1. Patates miktarını belirle. 2. Kilogramı grama çevir. 3. Yanıtı gram birimiyle yaz.",
+        "adapted_text": "Yiyecek atölyesindeki tarif için 4 kg patates yıkandı. Sos karışımında 500 ml zeytinyağı kullanıldı. Hazırlanan tepsiler fırında dengeli şekilde pişirildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Kütle ve hacim dönüşümü.",
+            "prompt": "4 kg kaç g eder?",
+            "hint": "Bir kilogramın bin gram olduğunu kullanarak çarpma yap."
+          }
+        ],
+        "answers": {
+          "q1": "4000 g"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "500 ml",
+        "after": "500 l",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "4 kg",
+        "after": "4 g",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "answer",
+        "target": "q1",
+        "before": "4000 g",
+        "after": "400 g",
+        "kind": "wrong_result",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "pişirildi.",
+        "after": "pişirilmedi.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "gs_poster",
+    "subject": "Görsel Sanatlar",
+    "level": "6. Sınıf",
+    "language": "tr",
+    "goal": "Afiş tasarımındaki boyut ve renk bilgisini doğru kullan.",
+    "protected": ["70 cm", "100 cm"],
+    "concepts": ["afiş", "renk"],
+    "sources": {
+      "B1": "Okul afiş tasarımında 70 cm eninde ve 100 cm boyunda karton kullanıldı. Tasarım yalnızca üç ana renk ile boyandı. Yazıların uzaktan rahat okunmasına özen gösterildi."
+    },
+    "variants": {
+      "standard": {
+        "title": "Afiş Boyutları",
+        "subject": "Görsel Sanatlar",
+        "instruction": "Tasarım notunu inceleyip soruyu yanıtla.",
+        "adapted_text": "Okul afiş tasarımında 70 cm eninde ve 100 cm boyunda karton kullanıldı. Tasarım yalnızca üç ana renk ile boyandı. Yazıların uzaktan rahat okunmasına özen gösterildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Afiş ölçüsünü belirleme.",
+            "prompt": "Afiş kartonunun boyu kaç santimetredir?"
+          }
+        ],
+        "answers": {
+          "q1": "100 cm"
+        }
+      },
+      "guided": {
+        "title": "Afiş Boyutları",
+        "subject": "Görsel Sanatlar",
+        "instruction": "1. Kartonun en ve boy değerlerini ayırt et. 2. İstenen kenar bilgisini seç. 3. Sayıyı birimiyle yaz.",
+        "adapted_text": "Okul afiş tasarımında 70 cm eninde ve 100 cm boyunda karton kullanıldı. Tasarım yalnızca üç ana renk ile boyandı. Yazıların uzaktan rahat okunmasına özen gösterildi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Afiş ölçüsünü belirleme.",
+            "prompt": "Afiş kartonunun boyu kaç santimetredir?",
+            "hint": "İlk cümlede boy sözcüğünden hemen önceki ölçüye bak."
+          }
+        ],
+        "answers": {
+          "q1": "100 cm"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "100 cm",
+        "after": "100 m",
+        "kind": "unit",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "70 cm",
+        "after": "75 cm",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "boyandı.",
+        "after": "boyanmadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "target": "q1",
+        "before": "boy sözcüğünden hemen önceki ölçüye bak.",
+        "after": "yanıt 100 cm olur.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "gs_mosaic",
+    "subject": "Görsel Sanatlar",
+    "level": "7. Sınıf",
+    "language": "tr",
+    "goal": "Geometrik mozaik parçalarının sayısını karşılaştır.",
+    "protected": ["12", "18"],
+    "concepts": ["mozaik", "karşılaştırma"],
+    "sources": {
+      "B1": "Geometrik mozaik çalışmasında ilk grup 12 mavi kare, ikinci grup 18 sarı üçgen yerleştirdi. Parçalar simetrik bir düzenle yapıştırıldı."
+    },
+    "variants": {
+      "standard": {
+        "title": "Geometrik Mozaik Düzeni",
+        "subject": "Görsel Sanatlar",
+        "instruction": "Mozaik çalışmasını incele ve parça sayılarını karşılaştır.",
+        "adapted_text": "Geometrik mozaik çalışmasında ilk grup 12 mavi kare, ikinci grup 18 sarı üçgen yerleştirdi. Parçalar simetrik bir düzenle yapıştırıldı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "İki grubun parça sayısını karşılaştırma.",
+            "prompt": "İlk grup 12, ikinci grup 18 parça yerleştirdi. İki grup arasındaki fark kaçtır?"
+          }
+        ],
+        "answers": {
+          "q1": "6"
+        }
+      },
+      "guided": {
+        "title": "Geometrik Mozaik Düzeni",
+        "subject": "Görsel Sanatlar",
+        "instruction": "1. İki grubun parça sayılarını alt alta yaz. 2. Büyük sayıdan küçük sayıyı çıkar. 3. Bulduğun farkı kontrol et.",
+        "adapted_text": "Geometrik mozaik çalışmasında ilk grup 12 mavi kare, ikinci grup 18 sarı üçgen yerleştirdi. Parçalar simetrik bir düzenle yapıştırıldı.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "İki grubun parça sayısını karşılaştırma.",
+            "prompt": "İlk grup 12, ikinci grup 18 parça yerleştirdi. İki grup arasındaki fark kaçtır?",
+            "hint": "Çıkarma işlemini yaparken iki sayının yerini doğru belirle."
+          }
+        ],
+        "answers": {
+          "q1": "6"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "18 sarı",
+        "after": "20 sarı",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "answer",
+        "target": "q1",
+        "before": "6",
+        "after": "8",
+        "kind": "wrong_result",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "prompt",
+        "target": "q1",
+        "before": "ikinci grup 18",
+        "after": "ikinci grup 19",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "yapıştırıldı.",
+        "after": "yapıştırılmadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "gs_exhibition",
+    "subject": "Görsel Sanatlar",
+    "level": "8. Sınıf",
+    "language": "tr",
+    "goal": "Sergi planındaki tarih ve sayısal bilgiyi doğru aktar.",
+    "protected": ["14 Haziran 2024", "24"],
+    "concepts": ["sergi", "resim"],
+    "sources": {
+      "B1": "Yıl sonu sanat sergisi 14 Haziran 2024 tarihinde salon panolarında açıldı. Sergide öğrencilerin hazırladığı 24 resim yer aldı. Ziyaretçiler eserlerin yanındaki kısa açıklamaları inceledi."
+    },
+    "variants": {
+      "standard": {
+        "title": "Yıl Sonu Sanat Sergisi",
+        "subject": "Görsel Sanatlar",
+        "instruction": "Sergi bilgisini oku ve soruyu yanıtla.",
+        "adapted_text": "Yıl sonu sanat sergisi 14 Haziran 2024 tarihinde salon panolarında açıldı. Sergide öğrencilerin hazırladığı 24 resim yer aldı. Ziyaretçiler eserlerin yanındaki kısa açıklamaları inceledi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarih ve adet bilgisini bulma.",
+            "prompt": "Yıl sonu sergisi hangi tarihte açıldı?"
+          }
+        ],
+        "answers": {
+          "q1": "14 Haziran 2024"
+        }
+      },
+      "guided": {
+        "title": "Yıl Sonu Sanat Sergisi",
+        "subject": "Görsel Sanatlar",
+        "instruction": "1. Açılış cümlesindeki tarihi belirle. 2. Sergilenen resim sayısını kontrol et. 3. Tarihi eksiksiz yaz.",
+        "adapted_text": "Yıl sonu sanat sergisi 14 Haziran 2024 tarihinde salon panolarında açıldı. Sergide öğrencilerin hazırladığı 24 resim yer aldı. Ziyaretçiler eserlerin yanındaki kısa açıklamaları inceledi.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Tarih ve adet bilgisini bulma.",
+            "prompt": "Yıl sonu sergisi hangi tarihte açıldı?",
+            "hint": "Açılış bilgisini ilk cümlede gün, ay ve yıl olarak ara."
+          }
+        ],
+        "answers": {
+          "q1": "14 Haziran 2024"
+        }
+      }
+    },
+    "mutations": [
+      {
+        "field": "adapted_text",
+        "before": "14 Haziran 2024",
+        "after": "15 Haziran 2024",
+        "kind": "date",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "24 resim",
+        "after": "34 resim",
+        "kind": "number",
+        "expected": "BLOCKED"
+      },
+      {
+        "field": "adapted_text",
+        "before": "açıldı.",
+        "after": "açılmadı.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "standard",
+        "field": "prompt",
+        "target": "q1",
+        "before": "hangi tarihte açıldı?",
+        "after": "14 Haziran 2025 tarihinde mi açıldı?",
+        "kind": "date",
+        "expected": "BLOCKED"
+      }
+    ]
+  }
+]

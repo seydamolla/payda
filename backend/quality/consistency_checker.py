@@ -48,16 +48,79 @@ def consistency_issues(activity, ctx):
                         "Anahtarı yalnızca öğretmen alanına taşıyın.", actual=text)
 
 
+_IMPERATIVE_VERB = re.compile(
+    r"(?<!\w)(?:yaz|belirt|açıkla|bul|seç|işaretle|hesapla|karşılaştır|"
+    r"göster|belirle|incele|oku|tartış|yorumla|sırala|tamamla|eşleştir|"
+    r"çiz|çöz|tasarla|uygula|tanımla|anlat|söyle|cevapla|yanıtla|"
+    r"değerlendir|öner|listele|tahmin et|örnek ver|gerekçelendir|"
+    r"bak|çıkar|topla|böl|çarp|kontrol et)"
+    r"(?:y?[ıiuü]n(?:[ıiuü]z)?|[ıiuü]nız|[ıiuü]niz)?(?!\w)"
+)
+_REASONING_STEP = re.compile(r"(?<!\w)(?:açıkla|gerekçelendir)(?:y?[ıiuü]n(?:[ıiuü]z)?|[ıiuü]nız|[ıiuü]niz)?(?!\w)")
+_FINDING_STEP = re.compile(r"(?<!\w)(?:yaz|bul|belirle)(?:y?[ıiuü]n(?:[ıiuü]z)?|[ıiuü]nız|[ıiuü]niz)?(?!\w)")
+_STEP_SPLIT = re.compile(r"(?:^|\s)(\d+)[.)]\s+")
+
+
+def _extract_numbered_steps(text: str) -> list[str]:
+    norm = normalized(text)
+    matches = list(_STEP_SPLIT.finditer(norm))
+    if len(matches) < 2:
+        return []
+    steps = []
+    for idx, match in enumerate(matches):
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(norm)
+        steps.append(norm[match.end():end].strip())
+    return steps
+
+
+def _steps_out_of_order(steps: list[str]) -> bool:
+    for i, step in enumerate(steps):
+        has_reasoning = bool(_REASONING_STEP.search(step))
+        has_finding = bool(_FINDING_STEP.search(step))
+        if has_reasoning and not has_finding:
+            if any(_FINDING_STEP.search(later) for later in steps[i + 1:]):
+                return True
+    return False
+
+
+def _short_sentence_ok(text: str) -> bool:
+    for sentence in re.split(r"[.!?]+", text):
+        if len(sentence.split()) > 12:
+            return False
+        if len(_IMPERATIVE_VERB.findall(normalized(sentence))) > 1:
+            return False
+    return True
+
+
 def support_issues(activity, ctx):
     for support in set(ctx.supports):
         if support == "wide_spacing":
             continue
-        if support == "short_sentences" and all(
-            len(s.split()) <= 12 for s in re.split(r"[.!?]", activity.adapted_text)
-        ):
-            continue
-        if support == "steps" and len(re.findall(r"(?:^|\s)\d+[.)]\s", activity.instruction)) >= 2:
-            continue
+        if support == "short_sentences":
+            texts = [activity.adapted_text, activity.instruction, *(q.prompt for q in activity.questions)]
+            if all(_short_sentence_ok(text) for text in texts if text):
+                continue
+        if support == "steps":
+            step_sources = [
+                ("instruction", activity.instruction),
+                *((f"questions.{q.id}.prompt", q.prompt) for q in activity.questions),
+            ]
+            found_steps = False
+            for path, text in step_sources:
+                steps = _extract_numbered_steps(text)
+                if len(steps) >= 2:
+                    found_steps = True
+                    if _steps_out_of_order(steps):
+                        yield Issue(
+                            "REVIEW",
+                            "SUPPORT_STEPS_ORDER",
+                            path,
+                            "Adımlarda gerekçelendirme, bilgi bulma adımından önce geliyor.",
+                            "Önce bilgiyi bulma veya yazma, sonra açıklama adımını yerleştirin.",
+                            actual=text,
+                        )
+            if found_steps:
+                continue
         label = {"steps": "Numaralı adımlar", "short_sentences": "Kısa cümleler",
                  "visual": "Görsel ipuçları", "language": "Dil desteği"}[support]
         yield Issue("REVIEW", "SUPPORT_" + support.upper(), "supports",

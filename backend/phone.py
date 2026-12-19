@@ -49,9 +49,17 @@ def lan_address() -> str:
     return address
 
 
-def phone_app(address: str, token: str, deadline: float) -> FastAPI:
+def phone_app(address: str, token: str, deadline: float, workshop: APIRouter | None = None) -> FastAPI:
     phone = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     phone.include_router(documents)
+    # Use the same database as the teacher. Expose only these two student actions.
+    if workshop is not None:
+        for route in workshop.routes:
+            if route.path in {"/learn/rooms/{code}/join", "/learn/answer"} and "POST" in route.methods:
+                phone.add_api_route("/api/v1" + route.path, route.endpoint, methods=["POST"])
+        assets = WEB.parent / "public" / "atolye"
+        if assets.is_dir():
+            phone.mount("/atolye", StaticFiles(directory=assets, html=True))
 
     @phone.middleware("http")
     async def protect(request: Request, call_next):
@@ -75,7 +83,7 @@ def phone_app(address: str, token: str, deadline: float) -> FastAPI:
     return phone
 
 
-def begin() -> Session:
+def begin(workshop: APIRouter | None = None) -> Session:
     host = lan_address()
     cert, key = os.getenv("PAYDA_TLS_CERT"), os.getenv("PAYDA_TLS_KEY")
     if bool(cert) != bool(key):
@@ -87,7 +95,7 @@ def begin() -> Session:
     data = BytesIO()
     qrcode.make(f"{address}/#payda={token}").save(data, format="PNG")
     server = uvicorn.Server(uvicorn.Config(
-        phone_app(address, token, deadline), host=host, port=PORT, proxy_headers=False,
+        phone_app(address, token, deadline, workshop), host=host, port=PORT, proxy_headers=False,
         ssl_certfile=cert, ssl_keyfile=key, access_log=False, log_level="error",
         limit_concurrency=24, timeout_graceful_shutdown=3,
     ))
@@ -126,7 +134,7 @@ def control(action: str, request: Request):
         elif action == "start":
             if not _session:
                 try:
-                    _session = begin()
+                    _session = begin(getattr(request.app.state, "workshop", None))
                 except (OSError, ValueError):
                     raise HTTPException(503, "Özel Wi-Fi ağına bağlanıp tekrar deneyin. 8232 portunu ve varsa HTTPS ayarlarını kontrol edin.") from None
         elif action != "status":

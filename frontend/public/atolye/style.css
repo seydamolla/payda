@@ -297,3 +297,173 @@ fieldset {
     font-size: 25px;
   }
 }
+
+[aria-busy="true"] {
+  cursor: progress;
+}
+#status:not(:empty) {
+  position: sticky;
+  bottom: 12px;
+  box-shadow: 0 5px 24px #103b431a;
+  z-index: 1;
+  border: 1px solid #edc88e;
+  font-weight: 600;
+}
+#status.pending:not(:empty) {
+  color: #095e57;
+  background: #def4ed;
+  border-color: #73bfad;
+}
+#status.pending:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  margin-right: 10px;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: turn 1s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #status.pending:not(:empty)::before {
+    animation: none;
+  }
+}
+.helper,
+.upload span {
+  font-size: 14px;
+  color: #486172;
+  font-weight: 400;
+}
+.upload span {
+  display: block;
+  margin-top: 6px;
+}
+#source {
+  margin-bottom: 0;
+}
+.helper {
+  margin: 0 0 18px;
+}
+.helper #count {
+  margin-left: auto;
+}
+.invalid {
+  color: #932916;
+}
+input[type="file"] {
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px;
+}
+input::file-selector-button {
+  background: #def4ed;
+  color: #095e57;
+  font: inherit;
+  border: 0;
+  padding: 6px 10px;
+  margin-right: 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+fieldset,
+form,
+.grid > * {
+  min-width: 0;
+}
+legend {
+  color: #00675c;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pick input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+#answerForm button {
+  width: 100%;
+}
+.support,
+.route {
+  border-radius: 12px;
+  background: #eef4f6;
+  padding: 12px 16px;
+  margin: 10px 0;
+}
+.support {
+  margin: 12px 0 0;
+}
+.support small {
+  margin-bottom: 5px;
+  color: inherit;
+  font-size: 11px;
+}
+.strategy {
+  color: #413789;
+  background: #eeebff;
+}
+.foundation {
+  color: #095e57;
+  background: #d8f6ed;
+}
+.route b {
+  font-size: 20px;
+}
+.notice:has(.support) {
+  background: #f5f8fa;
+}
+.code {
+  user-select: all;
+}
+#code:is(input) {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+@media (max-width: 680px) {
+  .route > *,
+  .helper > * {
+    width: auto;
+  }
+  .sheet {
+    padding: 16px;
+  }
+  fieldset {
+    margin: 16px 0;
+    padding: 10px;
+  }
+  .sheet h2 {
+    font-size: 21px;
+  }
+  .pick {
+    margin: 9px 0;
+    padding: 12px;
+  }
+  .notice {
+    padding: 12px;
+  }
+  .counts {
+    gap: 8px;
+  }
+  .metric strong {
+    font-size: 23px;
+  }
+  #status:not(:empty) {
+    bottom: 6px;
+    padding: 12px;
+  }
+  #answerForm select {
+    min-height: 48px;
+  }
+}

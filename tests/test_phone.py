@@ -21,7 +21,7 @@ def test_phone_access(monkeypatch):
     endpoint = "/api/phone/"
     monkeypatch.setattr(phone, "_session", None)
     server = SimpleNamespace(should_exit=False)
-    monkeypatch.setattr(phone, "begin", lambda: phone.Session(server, int(time()) + 60, "qr", LAN))
+    monkeypatch.setattr(phone, "begin", lambda workshop=None: phone.Session(server, int(time()) + 60, "qr", LAN))
     assert client.post(endpoint+"start").status_code == 403
     assert client.post(endpoint+"start", headers={**DESKTOP, "origin": "https://unrelated.test"}).status_code == 403
     remote = TestClient(app, base_url=ORIGIN, client=("192.168.1.12", 4002))

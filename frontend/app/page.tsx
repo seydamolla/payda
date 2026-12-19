@@ -287,7 +287,6 @@ export default function Home() {
             <span>Öğretmen alanı</span>
           </div>
           <div className="headerTools">
-              <a className="libraryLink" href="/atolye/">Öğrenme atölyesi</a>
             <button
               className="network"
               onClick={net.refresh}
@@ -328,6 +327,7 @@ export default function Home() {
             </button>
           )}
         </div>
+        <a className="workshopLink" href="/atolye/">Öğrenme atölyesi <ChevronRight /></a>
         <LessonShortcuts
           busy={busy || opening}
           visit={visit}

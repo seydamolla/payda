@@ -187,7 +187,8 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
             return review.apply(conn, pid, body, "approve")
 
     api.include_router(exports.routes(engine))
-    api.include_router(learning.routes(engine))
+    app.state.workshop = learning.routes(engine)
+    api.include_router(app.state.workshop)
     app.include_router(api)
     app.include_router(documents)
     app.include_router(phone.router)

@@ -168,8 +168,17 @@ async function suite(browser, p) {
       strategy: "İndirim tutarını zamlı fiyat üzerinden hesapla.",
     };
     if (!recording) {
+      const approval = p.getByRole("checkbox");
       for (const [key, value] of Object.entries(changes)) {
+        await approval.check();
         await p.locator('[name="' + key + '"]').fill(value);
+        assert.equal(
+          await approval.isChecked(),
+          false,
+          "Approval stayed active after editing " + key,
+        );
+        assert(await p.locator('input[name="approved"]:invalid').count());
+        await p.getByText(/Taslak değişti/).waitFor();
       }
     }
     for (const name of ["probe", "transfer", "foundation"]) {

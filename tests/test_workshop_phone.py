@@ -34,3 +34,13 @@ def test_paired_student(tmp_path):
             assert step["step"] == "done"
             report = teacher.get(path, headers=owner).json()
             assert report["completed"] == report["transfer"] == report["routes"]["foundation"] == 1
+
+
+def test_workshop_validation_matches_openapi(tmp_path):
+    app = create_app(tmp_path / "validation.sqlite")
+    path = "/api/v1/learn/publish"
+    with TestClient(app, base_url="http://localhost") as client:
+        response = client.post(path, json={})
+        assert response.status_code == 422
+        schema = app.openapi()["paths"][path]["post"]["responses"]["422"]
+        assert response.json()["title"] == schema["description"] == "Unprocessable Entity"

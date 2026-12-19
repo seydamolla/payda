@@ -22,10 +22,15 @@ from .schemas import Generate, Job, Accepted
 from .schemas import AddText, CreateProject, EditSource, Problem, Project, Source
 
 
+def status_title(status: int) -> str:
+    # Keep the published API wording stable across Python 3.12 and 3.13.
+    return "Unprocessable Entity" if status == 422 else HTTPStatus(status).phrase
+
+
 def problem(request, status, detail, current_rev=None):
     body = Problem(
         type=f"urn:payda:http:{status}",
-        title=HTTPStatus(status).phrase,
+        title=status_title(status),
         status=status,
         detail=detail,
         instance=request.url.path,
@@ -88,7 +93,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
 
     errors = {
         code: {
-            "description": HTTPStatus(code).phrase,
+            "description": status_title(code),
             "content": {
                 "application/problem+json": {"schema": Problem.model_json_schema()}
             },

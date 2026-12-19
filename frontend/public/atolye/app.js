@@ -340,14 +340,26 @@ function preview(lesson, ai, previous) {
     )
     .join("")}
   ${input("foundation", "Temel bilgi desteği", lesson.foundation)}${input("strategy", "Yöntem desteği", lesson.strategy)}
-  <label><input type="checkbox" required> Soruları, yanıtları ve açıklamaları kontrol ettim.</label>
+  <label><input type="checkbox" name="approved" required> Soruları, yanıtları ve açıklamaları kontrol ettim.</label>
+  <p class="helper" id="approvalHint" role="status"></p>
   <button>Onayla ve sınıf kodu oluştur</button></form>`,
   );
   $("editSource").onclick = () => {
     if (confirm("Taslak düzenlemeleri bırakılıp ders notuna dönülsün mü?"))
       source(true, previous);
   };
-  page.querySelector("form").onsubmit = (e) => {
+  const form = page.querySelector("form");
+  const approval = form.elements.namedItem("approved");
+  form.oninput = ({ target }) => {
+    if (target === approval) {
+      $("approvalHint").textContent = "";
+    } else if (approval.checked) {
+      approval.checked = false;
+      $("approvalHint").textContent =
+        "Taslak değişti. Yayımlamadan önce tekrar kontrol edip onayla.";
+    }
+  };
+  form.onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     const edited = {
@@ -366,7 +378,7 @@ function preview(lesson, ai, previous) {
       const r = await api("publish", {
         lesson: edited,
         name: f.get("room"),
-        approved: true,
+        approved: f.has("approved"),
       });
       published(r);
     }, "Sınıf kodu oluşturuluyor…");

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend import tutor
 from backend.ai.content_generator import ContentGenerator
@@ -121,8 +122,10 @@ def _draft_inputs():
         data[name].pop("wrong_tags")
     base = tutor._DraftLesson.model_validate(data)
     supports = tutor._DraftSupports(
-        reading=lesson.reading,
-        **{name: [lesson.misconceptions[tag] for tag in getattr(lesson, name).wrong_tags]
+        reading=tutor._ReadingPlan(focus="Verilen sayıları ve birimleri işaretle.",
+                                   action="Değişimleri metindeki sırayla işaretle."),
+        **{name: [dict(reason=reason, follow_up="Hangi bilgileri birlikte kullandığını sorun.")
+                  for reason in ("Başlangıç tutarı", "İşlem sırası")]
            for name in ("initial", "probe", "transfer")},
     )
     return base, tutor._PlainPrompt(prompt=lesson.plain.prompt), supports
@@ -141,7 +144,7 @@ def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     assert lesson.initial.correct == lesson.plain.correct == "96 TL"
     assert lesson.initial.wrong == lesson.plain.wrong
     assert lesson.initial.wrong_tags == lesson.plain.wrong_tags
-    assert lesson.reading == supports.reading
+    assert lesson.reading == f"{supports.reading.focus} {supports.reading.action}"
     assert all(t in lesson.misconceptions for q in (lesson.initial, lesson.probe, lesson.transfer)
                for t in q.wrong_tags)
     assert client.generate_structured.call_count == 3
@@ -171,3 +174,29 @@ def test_verifier_also_checks_verbal_plain():
     client.generate_structured.side_effect = lambda **kw: (kw["response_model"](plain="Bursa"), None)
     with pytest.raises(ValueError, match="doğrulanamadı"):
         tutor._verify_answers(client, "test", lesson, "", "")
+
+
+def test_reading_plan_cannot_include_an_invented_solution():
+    with pytest.raises(ValidationError):
+        tutor._ReadingPlan(focus="Önce çıkar, sonuç 80 TL.", action="Metni kısa parçalara ayırıp tekrar oku.")
+
+
+@pytest.mark.parametrize("domain,valid,invalid", [
+    ("percent", "Oran seçimi", "Yakın anlam"),
+    ("history", "Tarih eşleştirme", "Başlangıç tutarı"),
+    ("word", "Sözcük çağrışımı", "Tarih eşleştirme"),
+    ("other", "Kavram ayrımı", "Oran seçimi"),
+])
+def test_subject_limits_for_model_suggestions(domain, valid, invalid):
+    schema = tutor._support_schema(domain)
+    _, _, support = _draft_inputs()
+    data = support.model_dump()
+    data["reading"] = dict(focus="Soruda ne istendiğini bul.",
+                           action="Metni kısa parçalara ayırıp tekrar oku.")
+    for name in ("initial", "probe", "transfer"):
+        for item in data[name]:
+            item["reason"] = valid
+    schema.model_validate(data)
+    data["probe"][0]["reason"] = invalid
+    with pytest.raises(ValidationError):
+        schema.model_validate(data)

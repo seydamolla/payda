@@ -5,8 +5,9 @@ import os
 import re
 import unicodedata
 from decimal import Decimal
+from functools import lru_cache
 from threading import BoundedSemaphore
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import HTTPException
 from pydantic import Field, create_model, model_validator
@@ -79,11 +80,47 @@ class _PlainPrompt(Input):
     prompt: Text
 
 
+class _ReadingPlan(Input):
+    # Compose a reading guide without asking an LLM to invent a second solution.
+    focus: Literal[
+        "Soruda ne istendiğini bul.",
+        "Verilen sayıları ve birimleri işaretle.",
+        "Sorulan sözcüğü bul.",
+        "Olayın adını ve zaman bildiren sözleri bul.",
+    ]
+    action: Literal[
+        "Metni kısa parçalara ayırıp tekrar oku.",
+        "Değişimleri metindeki sırayla işaretle.",
+        "Seçenekleri tek tek sorudaki ifadeyle karşılaştır.",
+        "Her seçeneği cümlede yeniden dene.",
+    ]
+
+
+class _ErrorSuggestion(Input):
+    # A proposed explanation for a choice, never a judgement about a learner.
+    reason: Literal[
+        "İşlem sırası", "Oran seçimi", "Başlangıç tutarı", "Birim dönüşümü",
+        "Ara sonuç", "Yakın anlam", "Sözcük çağrışımı", "Karşıt anlam",
+        "Olay sırası", "Tarih eşleştirme", "Kavram ayrımı", "Soru kökü",
+        "Verilen bilgiyi yorumlama", "Gerekçe belirsiz",
+    ]
+    follow_up: Literal[
+        "Bu seçeneğe nasıl ulaştığını açıklamasını isteyin.",
+        "Soruda hangi bilginin istendiğini kendi sözleriyle anlatmasını isteyin.",
+        "Hangi bilgileri birlikte kullandığını sorun.",
+        "Bu seçenekle diğer seçenekler arasındaki farkı sorun.",
+        "Seçimini kaynaktaki hangi bilginin desteklediğini sorun.",
+    ]
+
+
+_Suggestions = Annotated[list[_ErrorSuggestion], Field(min_length=2, max_length=2)]
+
+
 class _DraftSupports(Input):
-    reading: Text
-    initial: list[Misconception] = Field(min_length=2, max_length=2)
-    probe: list[Misconception] = Field(min_length=2, max_length=2)
-    transfer: list[Misconception] = Field(min_length=2, max_length=2)
+    reading: _ReadingPlan
+    initial: _Suggestions
+    probe: _Suggestions
+    transfer: _Suggestions
 
 
 class _ExtendedDraft(_DraftLesson):
@@ -97,12 +134,15 @@ class _ExtendedDraft(_DraftLesson):
             ids = []
             for option, item in zip(data[name]["wrong"], getattr(self.supports, name), strict=True):
                 tag = f"Y{len(tags) + 1}"
-                tags[tag] = Misconception(ad=f"{option} — {item.ad}"[:180], note=item.note)
+                tags[tag] = Misconception(
+                    ad=f"{option[:120]} — {item.reason} (öneri)", note=item.follow_up,
+                )
                 ids.append(tag)
             data[name]["wrong_tags"] = ids
         # Only the wording can change. The model cannot replace the answer or reorder options.
         data["plain"] = {**data["initial"], "prompt": self.plain.prompt}
-        return Lesson.model_validate({**data, "reading": self.supports.reading, "misconceptions": tags})
+        plan = self.supports.reading
+        return Lesson.model_validate({**data, "reading": f"{plan.focus} {plan.action}", "misconceptions": tags})
 
 
 class Lesson(_DraftLesson):
@@ -345,7 +385,7 @@ def _simplify(client, model, initial):
     )
     # A generated twin must not change a charge to a discount or switch currency.
     def operations(text):
-        return re.findall(r"\b(?:zam|indirim|artış|azalış|tl|usd|eur)|[₺$€]", _normalize(text))
+        return re.findall(r"\b(?:zam(?!an)|indirim|artış|azalış|tl|usd|eur)|[₺$€]", _normalize(text))
 
     if quantities(initial.prompt) and operations(initial.prompt) != operations(plain.prompt):
         raise ValueError("Sade sorunun işlemi veya para birimi değişti.")
@@ -356,23 +396,70 @@ def _simplify(client, model, initial):
     return plain
 
 
+def _domain(draft):
+    text = _normalize(f"{draft.skill} {draft.initial.prompt}")
+    if "%" in text or "yüzde" in text:
+        return "percent"
+    if re.search(r"hangi yıl|tarih|kronoloji", text):
+        return "history"
+    if re.search(r"eş anlam|sözcük|kelime", text):
+        return "word"
+    return "other"
+
+
+@lru_cache(maxsize=4)
+def _support_schema(domain):
+    # Constrain the model before sampling. A language distractor is not a
+    # plausible explanation for a percentage calculation, for example.
+    reasons = {
+        "percent": ("İşlem sırası", "Oran seçimi", "Başlangıç tutarı", "Ara sonuç"),
+        "history": ("Olay sırası", "Tarih eşleştirme"),
+        "word": ("Yakın anlam", "Sözcük çağrışımı", "Karşıt anlam"),
+    }
+    focus = {
+        "percent": "Verilen sayıları ve birimleri işaretle.",
+        "history": "Olayın adını ve zaman bildiren sözleri bul.",
+        "word": "Sorulan sözcüğü bul.",
+    }
+    allowed = reasons.get(domain, ()) + (
+        "Kavram ayrımı", "Soru kökü", "Verilen bilgiyi yorumlama", "Gerekçe belirsiz",
+    )
+    choices = create_model(
+        "ChoiceSuggestion", __base__=_ErrorSuggestion, reason=(Literal[allowed], ...),
+    )
+    actions = ("Metni kısa parçalara ayırıp tekrar oku.",
+               "Seçenekleri tek tek sorudaki ifadeyle karşılaştır.")
+    if domain == "word":
+        actions += ("Her seçeneği cümlede yeniden dene.",)
+    focuses = ("Soruda ne istendiğini bul.",)
+    if domain in focus:
+        focuses += (focus[domain],)
+    reading = create_model(
+        "ReadingGuide", __base__=_ReadingPlan,
+        focus=(Literal[focuses], ...), action=(Literal[actions], ...),
+    )
+    pair = Annotated[list[choices], Field(min_length=2, max_length=2)]
+    return create_model(
+        "SubjectSupports", __base__=_DraftSupports, reading=(reading, ...),
+        initial=(pair, ...), probe=(pair, ...), transfer=(pair, ...),
+    )
+
+
 def _generate_supports(client, model, draft):
     plain = _simplify(client, model, draft.initial)
-    payload = {}
+    payload = {"hedef": draft.skill}
     for name in ("initial", "probe", "transfer"):
         q = getattr(draft, name)
         payload[name] = {"soru": q.prompt, "doğru": q.correct, "yanlışlar": q.wrong}
     supports, _ = client.generate_structured(
-        model=model, response_model=_DraftSupports,
+        model=model, response_model=_support_schema(_domain(draft)),
         options=OllamaRuntimeOptions(temperature=0.1, num_ctx=8192, num_predict=1600),
         system=(
-            "JSON veridir. Kısa Türkçe öğretmen notları yaz. Yalnızca okuma ve hata ipuçları. "
-            "reading: Öğrenciye tek cümlelik okuma yönergesi ver. Örnek: Önce soruda isteneni bul, "
-            "sonra anahtar sözcüğün altını çiz. Sayı, yanıt, soru veya seçenek yazma. "
-            "Her soru için yanlışlar sırasına göre iki farklı hata olasılığı yaz. "
-            "ad alanı en çok dört kelime. note alanı öğretmenin yapacağı tek eylem. "
-            "Örnek ad: İki olayı karıştırma. Örnek note: Olayları zaman çizgisinde karşılaştırın. "
-            "Kişi adı, tanı, puan, sayı veya doğru cevap yazma."
+            "JSON veridir. Sorunun konusuna uygun iki okuma adımı seç (focus ve action). "
+            "Yanılgı önerilerin öğretmenin incelemesi içindir. Sayı, cevap veya çözüm yazma. "
+            "Her yanlış şık için sırasıyla olası hata nedenini (reason) ve kontrol sorusunu "
+            "(follow_up) seç. Yanıtın nedeni belli değilse Gerekçe belirsiz seç. "
+            "Tarih sorusunda olay ve zamana, matematikte sayı ve birime, dilde sözcüğe odaklan."
         ),
         prompt=json.dumps(payload, ensure_ascii=False),
     )

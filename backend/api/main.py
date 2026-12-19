@@ -408,7 +408,13 @@ def create_app(
         payload: UpdateSourceBlocksRequest,
     ) -> SourceModel:
         project = _editable_project(project_id, payload.base_rev)
+        block_ids = {b.id for b in payload.blocks}
+        other_ids = {b.id for src in project.sources if src.id != source_id for b in src.blocks}
+        if len(block_ids) != len(payload.blocks) or block_ids & other_ids:
+            raise HTTPException(422, "Kaynak blok kimlikleri proje içinde benzersiz olmalı.")
         for blk in payload.blocks:
+            if blk.included and not blk.text.strip():
+                raise HTTPException(422, "Dahil edilen kaynak bloğu boş olamaz.")
             _reject_forbidden_terms(blk.text, "block.text")
 
         updated_source: SourceModel | None = None
@@ -468,7 +474,11 @@ def create_app(
                 status_code=422,
                 detail="Üretim başlatmadan önce en az bir dahil edilmiş kaynak blok ekleyin.",
             )
-        if payload.regenerate_item_id:
+        if not payload.support_preferences or (
+            payload.variant_kind and payload.variant_kind not in payload.support_preferences
+        ):
+            raise HTTPException(422, "Üretilecek sürüm için destek tercihleri gerekli.")
+        if payload.regenerate_item_id is not None:
             if not payload.variant_kind or not project.current_revision or project.status == "SOURCES_READY":
                 raise HTTPException(status_code=422, detail="Yeniden üretim için sürüm ve soru seçilmelidir.")
             item = next((i for v in project.current_revision.variants if v.kind == payload.variant_kind

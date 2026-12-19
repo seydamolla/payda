@@ -339,3 +339,12 @@ def test_whole_amount_hint_does_not_reveal_result_when_base_is_hundred():
                                     "Bir tutarın yüzdesini hesaplar.")
     hint = tutor._price_hint(draft.probe, "100 TL")
     assert "tamamı" in hint and "15" not in hint
+
+
+def test_generated_price_label_does_not_repeat_the_question_in_the_report():
+    draft, _ = tutor._direct_prices("200 TL %20. 100 TL %15. 300 TL %10.",
+                                    "Bir tutarın yüzdesini hesaplar.")
+    q = draft.initial
+    assert "kalan tutarı" in tutor._price_label(q, "160 TL", q.prompt)
+    assert "tamamını" in tutor._price_label(q, "200 TL", q.prompt)
+    assert tutor._price_label(q, "160 TL", "Pay ve kalan") == "Pay ve kalan"

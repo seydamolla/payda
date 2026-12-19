@@ -766,6 +766,21 @@ class _PriceGuidance(Input):
     transfer: list[_PriceNote] = Field(min_length=2, max_length=2)
 
 
+def _price_label(q, wrong, label):
+    """A copied question is not a misconception name. Use its verified distractor."""
+    if _normalize(label) != _normalize(q.prompt) and "?" not in label:
+        return label
+    amount, _, result = _percentage(q)
+    choice = _parse_tl_option(wrong)
+    if choice == amount:
+        return "İstenen pay yerine tutarın tamamını seçme"
+    if choice == Decimal(amount) - _parse_number(result):
+        return "İstenen pay yerine kalan tutarı seçme"
+    if choice * 2 == _parse_number(result):
+        return "İstenen payın yarısını seçme"
+    raise ValueError("Yanlış seçenek ile açıklaması eşleşmedi.")
+
+
 def _price_hint(q, wrong):
     amount, rate, result = _percentage(q)
     chosen = _parse_tl_option(wrong)
@@ -965,7 +980,7 @@ def _guidance(client, model, draft, plain, repair):
             ]
     computed = draft.generation_method == "computed"
     schema = _PriceGuidance if computed else _Guidance
-    rules = ("Yanlışların anlamı verilen sıradadır. Her biri için ad, öğretmene olası neden (note) ve "
+    rules = ("Yanlışların anlamı verilen sıradadır. ad alanına soru metni yerine kısa bir hata adı yaz. Her biri için öğretmene olası neden (note) ve "
              "tek bir kısa kontrol sorusu (follow_up) üret. Öğrenciye sayı veya işlem sonucu yazma. "
              "reading okuma adımı, foundation temel bilgi, strategy yöntem olsun.") if computed else _GUIDE_RULES
     guidance = _structured_stage(client, model, schema, rules, payload, 1600 if computed else 2600, repair)
@@ -977,8 +992,11 @@ def _guidance(client, model, draft, plain, repair):
         ids = []
         for i, suggestion in enumerate(getattr(guidance, name)):
             if isinstance(suggestion, _PriceNote):
-                hint = _price_hint(getattr(draft, name), data[name]["wrong"][i])
-                suggestion = _Hint(**suggestion.model_dump(), hint=hint)
+                question = getattr(draft, name)
+                wrong = question.wrong[i]
+                suggestion = _Hint(**suggestion.model_dump(exclude={"ad"}),
+                                   ad=_price_label(question, wrong, suggestion.ad),
+                                   hint=_price_hint(question, wrong))
             while True:
                 try:
                     screen(list(suggestion.model_dump().values()))

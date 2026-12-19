@@ -110,6 +110,11 @@ async function run(engine, width) {
     assert(await p.locator("#source").evaluate((el) => el.validity.valid));
     await p.fill("#source", "x".repeat(4501));
     assert(await p.isVisible("#lengthIssue"));
+    assert(await p.locator("#source").evaluate((el) => el.validity.valid));
+    await p.fill("#source", "x".repeat(60000));
+    assert(await p.locator("#source").evaluate((el) => el.validity.valid));
+    await p.fill("#source", "x".repeat(60001));
+    assert(!(await p.locator("#source").evaluate((el) => el.validity.valid)));
     await p.click("#createLesson");
     assert.equal(posts, 0);
     await p.fill("#source", "");

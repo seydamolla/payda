@@ -70,6 +70,10 @@ async function run(engine, profile, tag) {
     await capture(p, tag + "-home");
     const learn = origin + "/api/v1/learn";
     const lesson = await (await desk.request.get(learn + "/example")).json();
+    for (const tag of Object.values(lesson.misconceptions)) {
+      tag.hint = "Hangi tutarı başlangıç olarak kullandın?";
+      tag.follow_up = "Öğretmene özel kontrol sorusu.";
+    }
     const room = await (
       await desk.request.post(learn + "/publish", {
         data: { name: "8-A", lesson, approved: true },
@@ -79,20 +83,33 @@ async function run(engine, profile, tag) {
     await p.fill("#code", room.code);
     assert.equal(await p.locator("#code").inputValue(), room.code);
     assert(await p.evaluate(() => !!sessionStorage.getItem("payda-phone")));
+    const joined=p.waitForResponse("**/learn/rooms/*/join");
     await btn(p, "Başla →").tap();
+    const studentPayload=await (await joined).text();
+    for(const key of ["source_refs","misconceptions","follow_up","generation_id","Öğretmene özel"])
+      assert(!studentPayload.includes(key));
     await p.locator("#answerForm").waitFor();
     for (const choice of ["100 TL", "80 TL", "30 TL", "198 TL"]) {
+      if(choice==="198 TL"){
+        await p.locator(".personalHint").waitFor();
+        assert.match(await p.innerText(".personalHint"),/başlangıç/);
+        assert(!(await p.innerText("body")).includes("Öğretmene özel"));
+        await capture(p,tag+"-hint");
+      }
       await p.locator("label.pick").filter({ hasText: choice }).tap();
       await p.locator("select").selectOption("sure");
       await btn(p, "Yanıtla →").tap();
     }
     await p.locator("#again").waitFor();
     const report = await (
-      await desk.request.get(learn + "/rooms/" + room.code, {
+      await desk.request.get(learn + "/rooms/" + room.code+"?include_insights=true", {
         headers: { "X-Owner": room.key },
       })
     ).json();
     assert.equal(report.routes.strategy, 1);
+    assert.equal(report.outcomes.wrong_to_correct,1);
+    assert.equal(report.recovery.rate,1);
+    assert.equal(report.transfer_by_route.strategy.successful,1);
     assert.equal(report.transfer, 1);
     await p.locator("header a").tap();
     await p.getByText("Yerel servis hazır").waitFor();

@@ -233,6 +233,16 @@ function publicationChecks(form, keys, lesson, envelope, previous, ai) {
   }
   function render() {
     const list = findings.filter((f) => f.value === currentValue(f));
+    for (const reason of lesson.review_reasons ?? []) {
+      const name = keys.find((k) => reason.includes(k)) ?? "initial";
+      list.push({
+        name,
+        text: reason.replace(
+          /\b(initial|plain|probe|transfer)\b/g,
+          (k) => steps[k],
+        ),
+      });
+    }
     for (const el of form.querySelectorAll(".needsReview")) {
       el.classList.remove("needsReview");
       el.removeAttribute("aria-invalid");

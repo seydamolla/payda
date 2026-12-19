@@ -63,7 +63,9 @@ async function draft(p, source) {
 // These scenarios deliberately exercise the original synchronous /draft contract.
 // Queue and recovery are tested in experience.cjs.
 async function legacyServer(page) {
-  await page.route("**/learn/generations", r => r.fulfill({status:404,json:{detail:"Not Found"}}));
+  await page.route("**/learn/generations", (r) =>
+    r.fulfill({ status: 404, json: { detail: "Not Found" } }),
+  );
 }
 async function live(p) {
   await p.goto(url);
@@ -92,9 +94,9 @@ async function liveExtended(p) {
   await p.goto(url);
   await p.click("#mode0");
   const source = [
-    "Bir kitapçı 200 TL tutarındaki sipariş için yüzde 20 oranında kapora alıyor.",
-    "İkinci sipariş 100 TL ve kapora oranı yüzde 15.",
-    "Üçüncü sipariş 300 TL ve kapora oranı yüzde 10.",
+    "Bir kitapçı 200 TL tutarındaki sipariş için %20 kapora alıyor.",
+    "İkinci sipariş 100 TL ve kapora oranı %15.",
+    "Üçüncü sipariş 300 TL ve kapora oranı %10.",
   ].join("\n");
   await p.fill(
     "#goal",
@@ -102,15 +104,34 @@ async function liveExtended(p) {
   );
   await p.fill("#source", source);
   const start = Date.now();
-  const pending = p.waitForResponse("**/learn/draft", { timeout: 430000 });
+  const pending = p.waitForResponse("**/learn/generations");
   await button(p, /Yapay zekâ ile hazırla/).click();
-  const response = await pending;
-  const lesson = await response.json();
-  console.log("LIVE", response.status(), Date.now() - start, "ms");
-  if (!response.ok()) {
+  const accepted = await pending;
+  assert.equal(accepted.status(), 202, await accepted.text());
+  const jobId = (await accepted.json()).job_id;
+  const complete = p.waitForResponse(
+    async (r) => {
+      if (!r.url().endsWith("/generations/" + jobId)) return false;
+      return ["FAILED", "SUCCEEDED", "CANCELLED"].includes(
+        (await r.json()).status,
+      );
+    },
+    { timeout: 430000 },
+  );
+  const job = await (await complete).json();
+  console.log("LIVE", job.status, Date.now() - start, "ms");
+  if (job.status !== "SUCCEEDED") {
     assert.equal(await p.inputValue("#source"), source);
-    throw Error(lesson.detail);
+    throw Error(job.error);
   }
+  const lesson = job.lesson;
+  await p.locator("[name=initial]").waitFor();
+  for (const key of ["initial", "plain", "probe", "transfer"]) {
+    assert(lesson[key].source_refs?.length);
+    for (const ref of lesson[key].source_refs)
+      assert(source.includes(ref.excerpt));
+  }
+  p.on("dialog", (d) => d.accept());
   assert(lesson.plain?.prompt && lesson.reading && lesson.misconceptions);
   assert.notEqual(lesson.initial.prompt, lesson.plain.prompt);
   assert.deepEqual(lesson.initial.wrong, lesson.plain.wrong);
@@ -130,7 +151,10 @@ async function liveExtended(p) {
     console.log(step, question.prompt, question.correct, question.wrong_tags);
     assert(!source.includes(question.prompt));
     assert.equal(new Set([question.correct, ...question.wrong]).size, 3);
-    assert.equal(await p.locator("[name=" + step + "]").inputValue(), question.prompt);
+    assert.equal(
+      await p.locator("[name=" + step + "]").inputValue(),
+      question.prompt,
+    );
   }
   await p.getByRole("checkbox").check();
   const tag = Object.keys(lesson.misconceptions)[0];
@@ -189,6 +213,7 @@ async function liveExtended(p) {
     );
   } finally {
     await student.close();
+    p.removeAllListeners("dialog");
     p.once("dialog", (d) => d.accept());
     await p.click("#close");
     await p.locator("#mode0").waitFor();
@@ -389,7 +414,12 @@ async function suite(browser, p) {
     await both(submit);
     await both((t) => t.getByText("Sade soru", { exact: true }).waitFor());
     await pause(2700);
-    await both((t, i) => pick(t, i === 0 ? (recording ? "96 TL" : changes.initialcorrect) : "80 TL"));
+    await both((t, i) =>
+      pick(
+        t,
+        i === 0 ? (recording ? "96 TL" : changes.initialcorrect) : "80 TL",
+      ),
+    );
     await both(submit);
     await tabs[0].locator(".support.reading").waitFor();
     assert(
@@ -529,7 +559,10 @@ async function contracts(browser, width) {
         await p.fill("[name=initial1]", lesson.initial.wrong[1]);
         await p.selectOption("[name=initialTag1]", "Y3");
         assert(await p.locator("[name=plainTag1]").isDisabled());
-        await p.fill("[name=plain]", lesson.plain.prompt.replace("Son fiyat kaç TL?", "Ne kadar ödenir?"));
+        await p.fill(
+          "[name=plain]",
+          lesson.plain.prompt.replace("Son fiyat kaç TL?", "Ne kadar ödenir?"),
+        );
       }
       await fits(p);
       await shot(p, "approval-" + width);
@@ -567,7 +600,10 @@ async function contracts(browser, width) {
       } else {
         assert.deepEqual(edited.plain.wrong, lesson.plain.wrong);
         assert.deepEqual(edited.plain.wrong_tags, ["Y1", "Y3"]);
-        assert.equal(edited.plain.prompt, lesson.plain.prompt.replace("Son fiyat kaç TL?", "Ne kadar ödenir?"));
+        assert.equal(
+          edited.plain.prompt,
+          lesson.plain.prompt.replace("Son fiyat kaç TL?", "Ne kadar ödenir?"),
+        );
         assert.equal(edited.reading, lesson.reading + " Tekrar oku.");
         assert.equal(
           edited.misconceptions.Y1.ad,
@@ -770,7 +806,7 @@ async function stepReport(browser, width) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   const p = await browser.newPage({ ...capture(1280, 850) });
-  await legacyServer(p);
+  if (process.env.PAYDA_LIVE !== "extended") await legacyServer(p);
   timeline.teacher = Date.now();
   p.setDefaultTimeout(9000);
   try {

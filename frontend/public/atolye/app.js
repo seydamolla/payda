@@ -299,20 +299,22 @@ function source(teacher, previous = {}) {
   let pages = previous.pages || [];
   const update = () => {
     const length = Array.from(area.value.trim()).length;
-    $("count").textContent = length + " / 4500 karakter";
+    $("count").textContent = length + " / 60000 karakter";
     const error =
-      length > 4500
-        ? "Metin uzun. İlgili bölümü seçerek 4500 karaktere kısalt."
+      length > 60000
+        ? "Metin uzun. İlgili bölümü seçerek 60000 karaktere kısalt."
         : length < 3
           ? "En az üç karakterlik bir ders notu gir."
           : "";
     area.setCustomValidity(error);
     $("lengthIssue").hidden = length <= 4500;
     $("lengthIssue").textContent =
-      length > 4500
-        ? error + " Fazla karakter sayısı " + (length - 4500) + "."
-        : "";
-    $("count").classList.toggle("invalid", length > 4500);
+      length > 60000
+        ? error + " Fazla karakter sayısı " + (length - 60000) + "."
+        : length > 4500
+          ? "4500 karakterden uzun metinlerde ilgili bölümler yerel embedding modeliyle seçilir. Model kurulu değilse metni kısalt."
+          : "";
+    $("count").classList.toggle("invalid", length > 60000);
   };
   area.value = previous.source || "";
   goal.value = previous.goal || "";
@@ -419,20 +421,40 @@ function preview(lesson, ai, previous, envelope = {}) {
   const questionKeys = ["initial", "probe", "transfer"];
   if (lesson.plain) questionKeys.splice(1, 0, "plain");
   const tags = Object.entries(lesson.misconceptions ?? {});
-  const input = (name, label, value, max = 520, optional = name.startsWith("tagHint")) =>
+  const input = (
+    name,
+    label,
+    value,
+    max = 520,
+    optional = name.startsWith("tagHint"),
+  ) =>
     `<label>${label}<textarea ${optional ? "" : "required"} maxlength="${max}" name="${name}">${escapeText(value)}</textarea></label>`;
   const editableTags =
     ai || tags.some(([, v]) => "hint" in v || "follow_up" in v);
   // Only offer extensions accepted by the server. Older lesson schemas forbid extra fields.
   const extraTagFields = (item, i, id) => {
-    const offers = key => key in item || envelope.supported_fields?.includes(key);
+    const offers = (key) =>
+      key in item || envelope.supported_fields?.includes(key);
     const follow = offers("follow_up")
-      ? input("follow_up"+i,escapeText(id)+" · Ek kontrol sorusu",item.follow_up??"",520,true)
+      ? input(
+          "follow_up" + i,
+          escapeText(id) + " · Ek kontrol sorusu",
+          item.follow_up ?? "",
+          520,
+          true,
+        )
       : "";
-    const emptyHint = !item.hint && (offers("hint") || offers("follow_up"))
-      ? input("tagHint"+i,escapeText(id)+" · Öğrenci ipucu","",180,true)
-      : "";
-    return follow+emptyHint;
+    const emptyHint =
+      !item.hint && (offers("hint") || offers("follow_up"))
+        ? input(
+            "tagHint" + i,
+            escapeText(id) + " · Öğrenci ipucu",
+            "",
+            180,
+            true,
+          )
+        : "";
+    return follow + emptyHint;
   };
   const summary = tags.length
     ? `<section class="tagSummary" aria-labelledby="tagTitle">
@@ -456,7 +478,12 @@ function preview(lesson, ai, previous, envelope = {}) {
                        item.note,
                      ) +
                      (item.hint
-                       ? input("tagHint" + i, escapeText(id) + " · Öğrenci ipucu", item.hint, 180)
+                       ? input(
+                           "tagHint" + i,
+                           escapeText(id) + " · Öğrenci ipucu",
+                           item.hint,
+                           180,
+                         )
                        : ""),
                  )
                  .join("")
@@ -636,12 +663,13 @@ function preview(lesson, ai, previous, envelope = {}) {
             ]),
           )
         : lesson.misconceptions;
-    if (editableTags) tags.forEach(([id], i) => {
-      const tag = edited.misconceptions[id];
-      if (!tag.hint?.trim()) delete tag.hint;
-      const follow = f.get("follow_up" + i)?.trim();
-      if (follow) tag.follow_up = follow;
-    });
+    if (editableTags)
+      tags.forEach(([id], i) => {
+        const tag = edited.misconceptions[id];
+        if (!tag.hint?.trim()) delete tag.hint;
+        const follow = f.get("follow_up" + i)?.trim();
+        if (follow) tag.follow_up = follow;
+      });
     if (f.has("reading")) edited.reading = f.get("reading");
     for (const k of questionKeys) {
       edited[k] = {
@@ -666,13 +694,24 @@ function preview(lesson, ai, previous, envelope = {}) {
       for (const field of ["concept_id", "source_refs", "generation_method"])
         if (from[field] != null) to[field] = from[field];
     }
-    if(envelope.generationId) for (const k of questionKeys) {
-      edited[k].source_refs = checks.references(k);
+    for (const field of ["source_id", "selected_blocks", "review_reasons"]) {
+      if (lesson[field] != null) edited[field] = lesson[field];
     }
+    if (envelope.generationId)
+      for (const k of questionKeys) {
+        edited[k].source_refs = checks.references(k);
+      }
     run(async () => {
       const payload = {
-        ...(envelope.generationId ? {generation_id:envelope.generationId} : {}),
-        ...(envelope.project_id && Number.isInteger(envelope.project_rev) ? {project_id:envelope.project_id, project_rev:envelope.project_rev} : {}),
+        ...(envelope.generationId
+          ? { generation_id: envelope.generationId }
+          : {}),
+        ...(envelope.project_id && Number.isInteger(envelope.project_rev)
+          ? {
+              project_id: envelope.project_id,
+              project_rev: envelope.project_rev,
+            }
+          : {}),
         lesson: edited,
         name: f.get("room"),
         approved: f.has("approved"),
@@ -763,7 +802,7 @@ async function report() {
   const { code, key } = room(),
     path = "rooms/" + encodeURIComponent(code),
     headers = { "X-Owner": key };
-  const d = await api(path+"?include_insights=true", undefined, headers);
+  const d = await api(path + "?include_insights=true", undefined, headers);
   view(
     "Öğretmen",
     `<div class="row reportHeading"><small>SINIF RAPORU</small><button id="refresh" class="alt">Sonuçları yenile</button></div>
@@ -865,7 +904,7 @@ window.addEventListener("pagehide", stopReading);
 function practice(d, solo = false) {
   const f = d.feedback;
   const feedback = f
-    ? `<div class="notice"><h3>${f.correct ? "Doğru yanıt" : "Bir kez daha bakalım"}</h3>${escapeText(f.note??"")}${f.hint ? `<aside class="personalHint"><small>SANA BİR İPUCU</small>${escapeText(f.hint)}</aside>` : ""}${f.support ? `<div class="support ${escapeText(f.route)}"><small>YANITLARINA GÖRE ÖNERİ</small><b>${paths[f.route]}</b><br>${escapeText(f.support)}</div>` : ""}</div>`
+    ? `<div class="notice"><h3>${f.correct ? "Doğru yanıt" : "Bir kez daha bakalım"}</h3>${escapeText(f.note ?? "")}${f.hint ? `<aside class="personalHint"><small>SANA BİR İPUCU</small>${escapeText(f.hint)}</aside>` : ""}${f.support ? `<div class="support ${escapeText(f.route)}"><small>YANITLARINA GÖRE ÖNERİ</small><b>${paths[f.route]}</b><br>${escapeText(f.support)}</div>` : ""}</div>`
     : "";
   if (d.step === "done") {
     view(

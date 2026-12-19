@@ -16,7 +16,7 @@ Web adresi http://127.0.0.1:8231/ ve [API belgesi](http://127.0.0.1:8231/docs). 
 
 [Atölyeyi aç](http://127.0.0.1:8231/atolye/) · [Ekip görevleri ve prova planı](docs/ekip.md)
 
-1. Öğretmen olarak hazır örneği seçin veya çalışan Ollama modeliyle kendi kaynağınızdan taslak üretin. Soruları, doğru yanıtları ve destek metinlerini kontrol edip yayımlayın. Öğretmen sekmesini açık tutun.
+1. Öğretmen olarak hazır örneği seçin veya çalışan Ollama modeliyle kendi kaynağınızdan taslak üretin. Soruları, doğru yanıtları ve destek metinlerini kontrol edip yayımlayın. Öğretmen sekmesini açık tutun. Üretim devam ederken sekmeyi yenilerseniz aynı iş takip edilir. Kaynak metni en çok 60.000 karakter olabilir. 4.500 karakteri aşan kaynaklarda ilgili bölümlerin seçilmesi için yerel embedding modeli gerekir (varsayılan `qwen3-embedding:0.6b`). Eksik alıntıları yayımdan önce kaynak paragrafını seçerek tamamlayın.
 2. Üç ayrı oturumda öğrenci olarak kodla katılın. Her yanıtta **Eminim** seçin. Hazır yüzde örneğinde seçeneklerin sırası değişebilir.
 
 Güncel örnekte sade soru ilk soruyla aynı tutarı ve oranları kullanır. Sade soru 60 TL ile başlıyorsa eski örnek açıktır. O sürümde ilk iki oturumda 60 TL, üçüncüde 45 TL seçin.

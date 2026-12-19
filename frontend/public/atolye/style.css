@@ -467,3 +467,129 @@ legend {
     min-height: 48px;
   }
 }
+
+.tagSummary,
+.wrongReport {
+  border: 1px solid #d6e3e2;
+  border-radius: 16px;
+  padding: 18px;
+  margin: 18px 0;
+}
+.tagSummary {
+  background: #f4faf9;
+}
+.tagSummary dl,
+.wrongReport ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+.tagSummary dl > div,
+.wrongReport li {
+  display: grid;
+  grid-template-columns: fit-content(30%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.tagSummary dt,
+.wrongReport li span {
+  color: #075f56;
+  background: #d8f6ed;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 8px;
+}
+.tagSummary dd {
+  margin: 0;
+}
+.tagSummary p {
+  font-size: 14px;
+  margin: 14px 0 0;
+}
+.wrongOption {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 15px 0;
+}
+.wrongOption label {
+  margin: 0;
+  min-width: 0;
+}
+.wrongOption select {
+  text-overflow: ellipsis;
+}
+.wrongReport li {
+  grid-template-columns: fit-content(30%) minmax(0, 1fr) auto;
+}
+.wrongReport b {
+  font-size: 20px;
+  color: #00675c;
+}
+.reportWarning,
+.listenCount {
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.reportWarning {
+  background: #fff6dc;
+  color: #704a0c;
+  font-size: 14px;
+}
+.reading,
+.listenCount {
+  color: #124e80;
+  background: #e3f2ff;
+}
+.questionHeading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 14px;
+}
+.questionHeading h3 {
+  margin: 0;
+}
+#listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  min-height: 44px;
+}
+@media (max-width: 600px) {
+  .wrongOption {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    border-top: 1px solid #d6e3e2;
+    padding-top: 12px;
+  }
+  .tagSummary,
+  .wrongReport {
+    padding: 14px;
+  }
+  .tagSummary dl > div,
+  .wrongReport li {
+    gap: 8px;
+  }
+}
+
+.reportHeading {
+  margin-bottom: 14px;
+}
+.reportHeading small {
+  margin-bottom: 0;
+}
+@media (max-width: 680px) {
+  .reportHeading > * {
+    width: auto;
+  }
+  .reportHeading button {
+    font-size: 14px;
+    padding: 10px;
+    min-height: 44px;
+  }
+}

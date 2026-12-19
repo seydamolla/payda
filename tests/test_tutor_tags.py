@@ -1,0 +1,179 @@
+"""Teacher-only fields and deterministic checks for workshop lessons."""
+
+from decimal import Decimal
+from unittest.mock import Mock
+
+import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from backend import tutor
+
+
+@pytest.fixture
+def data():
+    lesson = tutor.example().model_dump()
+    lesson.update(misconceptions=None, plain=None, reading=None)
+    for key in ("initial", "probe", "transfer"):
+        lesson[key]["wrong_tags"] = None
+    return lesson
+
+
+@pytest.fixture
+def simple(data):
+    data["plain"] = dict(
+        prompt="100 TL’nin %25’i kaç TL?",
+        correct="25 TL",
+        wrong=["20 TL", "50 TL"],
+        explanation="100 × 25 / 100 = 25 TL.",
+    )
+    data["reading"] = "Soruyu kısa bölümler halinde oku."
+    return data
+
+
+@pytest.mark.parametrize("tags", [[], ["x"], ["x", "y", "z"], ["x", "X"]])
+def test_tag_count_and_distinctness(data, tags):
+    with pytest.raises(ValidationError, match="iki farklı"):
+        tutor.Question.model_validate({**data["initial"], "wrong_tags": tags})
+
+
+@pytest.mark.parametrize("field", ["initial", "probe", "transfer", "plain"])
+def test_all_tags_must_resolve(simple, field):
+    simple[field]["wrong_tags"] = ["x", "y"]
+    with pytest.raises(ValidationError, match="yanılgı"):
+        tutor.Lesson.model_validate(simple)
+    simple["misconceptions"] = {"x": {"ad": "X", "note": "Test notu"}}
+    with pytest.raises(ValidationError, match="yanılgı"):
+        tutor.Lesson.model_validate(simple)
+    simple["misconceptions"]["y"] = {"ad": "Y", "note": "İkinci test notu"}
+    tutor.Lesson.model_validate(simple)
+
+
+@pytest.mark.parametrize("missing", ["reading", "plain"])
+def test_pair_required(simple, missing):
+    del simple[missing]
+    with pytest.raises(ValidationError, match="birlikte"):
+        tutor.Lesson.model_validate(simple)
+
+
+@pytest.mark.parametrize("field", ["initial", "probe", "transfer"])
+def test_plain_is_distinct(simple, field):
+    simple["plain"]["prompt"] = simple[field]["prompt"].rstrip("?")
+    with pytest.raises(ValidationError, match="diğer sorulardan"):
+        tutor.Lesson.model_validate(simple)
+
+
+@pytest.mark.parametrize("gain", [14.99, 15, 16])
+def test_reading_threshold(simple, monkeypatch, gain):
+    lesson = tutor.Lesson.model_validate(simple)
+    scores = {lesson.initial.prompt: 40, lesson.plain.prompt: 40 + gain}
+    monkeypatch.setattr(tutor.readability, "reading_ease", scores.__getitem__, raising=False)
+    if gain >= 15:
+        tutor.check_lesson(lesson)
+    else:
+        with pytest.raises(HTTPException) as exc:
+            tutor.check_lesson(lesson)
+        assert exc.value.status_code == 422
+        assert exc.value.detail == "Sade soru yeterince sade değil."
+
+
+@pytest.mark.parametrize("field", ["reading", "explanation"])
+def test_plain_cannot_leak_answer(simple, field):
+    target = simple if field == "reading" else simple["plain"]
+    target[field] += " Sonuç 198 TL olur."
+    with pytest.raises(HTTPException) as exc:
+        tutor.check_lesson(tutor.Lesson.model_validate(simple))
+    assert exc.value.status_code == 422
+    assert "daha önce" in exc.value.detail
+
+
+def test_extra_text_is_screened(simple, monkeypatch):
+    simple["misconceptions"] = {"x": {"ad": "Test adı", "note": "Test açıklaması"}}
+    screen = Mock()
+    monkeypatch.setattr(tutor, "screen", screen)
+    monkeypatch.setattr(tutor.readability, "reading_ease", Mock(side_effect=[80, 40]), raising=False)
+    lesson = tutor.Lesson.model_validate(simple)
+    tutor.check_lesson(lesson)
+    assert {lesson.plain.prompt, lesson.plain.explanation, lesson.reading,
+            "Test adı", "Test açıklaması"} <= set(screen.call_args.args[0])
+
+
+@pytest.mark.parametrize("key", ["correct", "wrong"])
+def test_successive_rejects_incorrect_key_or_equivalent_distractor(data, key):
+    if key == "correct":
+        data["initial"]["correct"] = "99 TL"
+    else:
+        data["initial"]["wrong"][0] = "96,00 TL"
+    with pytest.raises(HTTPException) as exc:
+        tutor.check_lesson(tutor.Lesson.model_validate(data))
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "Cevap anahtarı hesapla uyuşmuyor."
+
+
+def test_decimal_and_unrecognized_patterns():
+    question = tutor.example().initial
+    question.prompt = "300 TL için zam %15, ardından indirim %10. Son fiyat kaç TL?"
+    question.correct = "310,50 TL"
+    assert tutor._successive(question) == Decimal("310.50")
+    question.prompt = "300 TL için %15 vergi ve %10 indirim. Son fiyat kaç TL?"
+    assert tutor._successive(question) is None
+    question.prompt = "300 TL için %15 zam %10 vergi. Son fiyat kaç TL?"
+    assert tutor._successive(question) is None
+
+
+def test_only_uncomputed_question_sent_for_review():
+    lesson = tutor.example()
+    lesson.probe = tutor.Question(
+        prompt="Kırmızının eş anlamlısı nedir?", correct="Al",
+        wrong=["Mavi", "Yeşil"], explanation="Al sözcüğü kırmızı anlamına gelir.",
+    )
+    client = Mock()
+    client.generate_structured.side_effect = lambda **kw: (kw["response_model"](probe="Al"), None)
+    tutor._verify_answers(client, "test", lesson, "test", lesson.skill)
+    call = client.generate_structured.call_args.kwargs
+    assert set(call["response_model"].model_fields) == {"probe"}
+    assert lesson.initial.prompt not in call["prompt"]
+    assert lesson.transfer.prompt not in call["prompt"]
+
+
+@pytest.mark.parametrize("equation", [False, True])
+def test_plain_math_checked(simple, equation):
+    if equation:
+        simple["plain"]["explanation"] = "İşlem 2 + 2 = 5."
+    else:
+        simple["plain"]["correct"] = "26 TL"
+    with pytest.raises(HTTPException) as exc:
+        tutor.check_lesson(tutor.Lesson.model_validate(simple))
+    assert exc.value.status_code == 422
+
+
+def test_draft_does_not_request_teacher_fields():
+    schema = tutor._DraftLesson.model_json_schema()
+    assert not {"plain", "reading", "misconceptions"} & schema["properties"].keys()
+    assert "wrong_tags" not in schema["$defs"]["_DraftQuestion"]["properties"]
+
+
+def test_example_valid_and_support_preserved():
+    lesson = tutor.example()
+    tutor.check_lesson(lesson)
+    assert set(lesson.misconceptions) == {"Y1", "Y2", "Y3"}
+    assert lesson.initial.wrong_tags == lesson.plain.wrong_tags == ["Y1", "Y2"]
+    assert lesson.probe.wrong_tags == ["Y2", "Y3"]
+    assert lesson.transfer.wrong_tags == ["Y1", "Y2"]
+    assert lesson.plain.correct == "45 TL"
+    assert tutor._reading_ease(lesson.plain.prompt) - tutor._reading_ease(
+        lesson.initial.prompt
+    ) >= tutor.MIN_READING_GAIN
+    support = lesson.foundation, lesson.strategy
+    client = Mock()
+    tutor._verify_answers(client, "test", lesson, "test", lesson.skill)
+    client.generate_structured.assert_not_called()
+    assert (lesson.foundation, lesson.strategy) == support
+
+
+def test_ready_lesson_without_reading_module_extension(monkeypatch):
+    lesson = tutor.example()
+    expected = [tutor._reading_ease(q.prompt) for q in (lesson.initial, lesson.plain)]
+    monkeypatch.delattr(tutor.readability, "reading_ease", raising=False)
+    assert [tutor._reading_ease(q.prompt) for q in (lesson.initial, lesson.plain)] == expected
+    tutor.check_lesson(lesson)

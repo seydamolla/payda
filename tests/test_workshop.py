@@ -11,7 +11,13 @@ def browser(tmp_path):
         yield c
 
 def publish(c):
-    payload={"lesson":c.get(R+"/example").json(),"name":"8-A","approved":True}
+    # These tests explicitly cover lessons published before the reading extension.
+    lesson = c.get(R + "/example").json()
+    for field in ("plain", "reading", "misconceptions"):
+        lesson.pop(field, None)
+    for step in ("initial", "probe", "transfer"):
+        lesson[step].pop("wrong_tags", None)
+    payload = {"lesson": lesson, "name": "8-A", "approved": True}
     result=c.post(R+"/publish",json=payload)
     assert result.status_code==201,result.text
     return result.json()

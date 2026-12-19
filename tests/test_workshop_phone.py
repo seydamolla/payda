@@ -26,7 +26,7 @@ def test_paired_student(tmp_path):
                                 ("POST", root + "/draft"), ("POST", root + "/solo")]:
                 assert student.request(method, url, headers=owner).status_code in (404, 405)
             step = student.post(path + "/join").json()
-            for answer in ["100 TL", "15 TL", "198 TL"]:
+            for answer in ["100 TL", "30 TL", "15 TL", "198 TL"]:
                 payload = dict(step=step["step"], confidence="sure",
                                choice=step["question"]["options"].index(answer))
                 step = student.post(root + "/answer", json=payload,

@@ -4669,6 +4669,24 @@ components:
           maxLength: 520
           minLength: 4
           title: Strategy
+        misconceptions:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/Misconception'
+            type: object
+          - type: 'null'
+          title: Misconceptions
+        plain:
+          anyOf:
+          - $ref: '#/components/schemas/Question'
+          - type: 'null'
+        reading:
+          anyOf:
+          - type: string
+            maxLength: 520
+            minLength: 4
+          - type: 'null'
+          title: Reading
       additionalProperties: false
       type: object
       required:
@@ -4679,6 +4697,24 @@ components:
       - foundation
       - strategy
       title: Lesson
+    Misconception:
+      properties:
+        ad:
+          type: string
+          maxLength: 180
+          minLength: 1
+          title: Ad
+        note:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Note
+      additionalProperties: false
+      type: object
+      required:
+      - ad
+      - note
+      title: Misconception
     Mutation:
       properties:
         base_rev:
@@ -4945,6 +4981,15 @@ components:
           maxLength: 520
           minLength: 4
           title: Explanation
+        wrong_tags:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Wrong Tags
       additionalProperties: false
       type: object
       required:
@@ -4959,6 +5004,7 @@ components:
           type: string
           enum:
           - initial
+          - plain
           - probe
           - transfer
           title: Step
@@ -4974,6 +5020,10 @@ components:
           - unsure
           - guess
           title: Confidence
+        listened:
+          type: boolean
+          title: Listened
+          default: false
       additionalProperties: false
       type: object
       required:

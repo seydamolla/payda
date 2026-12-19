@@ -256,16 +256,17 @@ async function suite(browser, p) {
     await both((t) => pick(t, "100 TL"));
     await pause(2100);
     await both(submit);
-    await both((t) => t.getByText("Ön bilgi kontrolü").waitFor());
+    await both((t) => t.getByText("Sade soru", { exact: true }).waitFor());
     await pause(2700);
-    await both((t, i) => pick(t, i === 0 ? "30 TL" : "15 TL"));
-    await pause(2600);
+    await both((t, i) => pick(t, i === 0 ? "45 TL" : "30 TL"));
     await both(submit);
-    await both((t, i) =>
-      t
-        .locator(i === 0 ? ".support.strategy" : ".support.foundation")
-        .waitFor(),
-    );
+    await tabs[0].locator(".support.reading").waitFor();
+    assert(!((await tabs[0].locator(".notice").innerText()).includes("undefined")));
+    await tabs[1].getByText("Ön bilgi kontrolü").waitFor();
+    await pick(tabs[1], "15 TL");
+    await pause(2600);
+    await submit(tabs[1]);
+    await tabs[1].locator(".support.foundation").waitFor();
     await both(fits);
     await both((t, i) => shot(t, "support" + i));
     await pause(6600);
@@ -294,7 +295,8 @@ async function suite(browser, p) {
       "2",
       "2 / 2",
     ]);
-    assert.equal(await p.locator("#strategy").innerText(), "1");
+    assert.equal(await p.locator("#reading").innerText(), "1");
+    assert.equal(await p.locator(".wrongReport li").first().locator("b").innerText(), "2");
     assert.equal(await p.locator("#foundation").innerText(), "1");
     await shot(p, "report");
     await pause(6000);

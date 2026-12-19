@@ -9,12 +9,14 @@
   </head>
   <body>
     <header>
-      <button id="brand"><span>◒</span> Payda</button
-      ><a href="/">Ders kaynakları ↗</a>
+      <button id="brand" type="button">
+        <span aria-hidden="true">◒</span> Payda
+      </button>
+      <a href="/">Ders kaynakları ↗</a>
     </header>
     <main>
       <div id="page"></div>
-      <div id="status" role="status"></div>
+      <div id="status" role="status" aria-atomic="true"></div>
     </main>
     <footer>
       PAYDA &nbsp; / &nbsp; Yerel demo &nbsp; · &nbsp; Gerçek öğrenci bilgisi

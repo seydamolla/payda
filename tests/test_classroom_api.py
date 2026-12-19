@@ -21,6 +21,11 @@ def classroom(tmp_path):
 
 def publish(client, name="8-A"):
     lesson = client.get(f"{LEARN}/example").json()
+    # Keep the original report contract under test with a legacy activity.
+    for field in ("plain", "reading", "misconceptions"):
+        lesson.pop(field, None)
+    for step in ("initial", "probe", "transfer"):
+        lesson[step].pop("wrong_tags", None)
     response = client.post(
         f"{LEARN}/publish", json={"name": name, "approved": True, "lesson": lesson}
     )

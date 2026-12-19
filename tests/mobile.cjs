@@ -81,7 +81,7 @@ async function run(engine, profile, tag) {
     assert(await p.evaluate(() => !!sessionStorage.getItem("payda-phone")));
     await btn(p, "Başla →").tap();
     await p.locator("#answerForm").waitFor();
-    for (const choice of ["100 TL", "30 TL", "198 TL"]) {
+    for (const choice of ["100 TL", "60 TL", "30 TL", "198 TL"]) {
       await p.locator("label.pick").filter({ hasText: choice }).tap();
       await p.locator("select").selectOption("sure");
       await btn(p, "Yanıtla →").tap();

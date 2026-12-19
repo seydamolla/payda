@@ -12,8 +12,8 @@ Tarih: 19 Aralık 2026 · Dal: `feat/diagnostics`
 
 1. **İlk soru (`initial`):** 100 TL’lik bir ürün önce %20 zamlanıyor, sonra yeni fiyatı üzerinden %20 indirime giriyor. Son fiyat kaç TL?
    - Şıklar: `96 TL` (doğru), `100 TL` (**Y1**), `80 TL` (**Y2**)
-2. **Sade ikiz (`plain`):** 60 TL. Önce %50 zam. Sonra %50 indirim. Son fiyat kaç TL?
-   - Şıklar: `45 TL` (doğru), `60 TL` (**Y1**), `30 TL` (**Y2**)
+2. **Sade ikiz (`plain`):** 100 TL. Önce %20 zam. Yeni fiyata %20 indirim. Son fiyat kaç TL?
+   - Şıklar: `96 TL` (doğru), `100 TL` (**Y1**), `80 TL` (**Y2**)
 3. **Takip sorusu (`probe`):** 40 TL’lik bir ürün önce %50 zamlanıyor. Yeni fiyat üzerinden %50 indirim yapılırsa son fiyat kaç TL olur?
    - Şıklar: `30 TL` (doğru), `20 TL` (**Y2**), `15 TL` (**Y3**)
 4. **Yeni örnek (`transfer`):** 200 TL’lik bir çanta önce %10 zamlanıyor. Ardından yeni fiyatı üzerinden %10 indirim uygulanıyor. Kaç TL ödenir?

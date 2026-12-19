@@ -160,7 +160,9 @@ def test_example_valid_and_support_preserved():
     assert lesson.initial.wrong_tags == lesson.plain.wrong_tags == ["Y1", "Y2"]
     assert lesson.probe.wrong_tags == ["Y2", "Y3"]
     assert lesson.transfer.wrong_tags == ["Y1", "Y2"]
-    assert lesson.plain.correct == "45 TL"
+    assert lesson.plain.correct == lesson.initial.correct == "96 TL"
+    assert lesson.plain.wrong == lesson.initial.wrong
+    assert "100 TL" in lesson.plain.prompt and lesson.plain.prompt.count("%20") == 2
     assert tutor._reading_ease(lesson.plain.prompt) - tutor._reading_ease(
         lesson.initial.prompt
     ) >= tutor.MIN_READING_GAIN
@@ -169,6 +171,35 @@ def test_example_valid_and_support_preserved():
     tutor._verify_answers(client, "test", lesson, "test", lesson.skill)
     client.generate_structured.assert_not_called()
     assert (lesson.foundation, lesson.strategy) == support
+
+
+@pytest.mark.parametrize("correct", ["96 TL", "96,00 TL", "96.0 tl", "96"])
+def test_generated_keys_must_differ_but_legacy_lessons_still_open(correct):
+    lesson = tutor.example()
+    lesson.probe = tutor.Question(
+        prompt="480 TL’nin %20’si kaç TL?", correct=correct,
+        wrong=["80 TL", "100 TL"], explanation="480 × 20 / 100 = 96 TL.",
+    )
+    tutor.check_lesson(lesson)
+    with pytest.raises(ValueError, match="farklı"):
+        tutor._verify_answers(Mock(), "test", lesson, "test", lesson.skill)
+
+
+def test_percent_placement_does_not_distinguish_generated_answers():
+    assert tutor._answer_identity("%96") == tutor._answer_identity("96,00 %")
+    assert tutor._answer_identity("%96") != tutor._answer_identity("96 TL")
+
+
+def test_check_lesson_distinguishes_discount_from_final_price():
+    lesson = tutor.example()
+    lesson.plain = lesson.reading = None
+    lesson.initial.prompt = "100 TL ürüne %20 zam sonra %20 indirim yapılıyor. İndirim kaç TL?"
+    lesson.initial.wrong = ["100 TL", "24 TL"]
+    with pytest.raises(HTTPException, match="uyuşmuyor"):
+        tutor.check_lesson(lesson)
+    lesson.initial.correct = "24 TL"
+    lesson.initial.wrong = ["100 TL", "96 TL"]
+    tutor.check_lesson(lesson)
 
 
 def test_ready_lesson_without_reading_module_extension(monkeypatch):

@@ -14,7 +14,7 @@ from pydantic import Field, create_model, model_validator
 from .schemas import Input
 from .ai import OllamaClient, OllamaRuntimeOptions, OllamaError, OllamaResponseError
 from .quality import readability
-from .quality.numeric_checker import arithmetic_issues
+from .quality.numeric_checker import arithmetic_issues, successive_amount
 from .quality.models import Activity, Context
 from .quality.safety_checker import safety_issues
 
@@ -121,17 +121,17 @@ def example():
                 }
             },
             plain={
-                "prompt": "60 TL. Önce %50 zam. Sonra %50 indirim. Son fiyat kaç TL?",
-                "correct": "45 TL",
+                "prompt": "100 TL. Önce %20 zam. Yeni fiyata %20 indirim. Son fiyat kaç TL?",
+                "correct": "96 TL",
                 "wrong": [
-                    "60 TL",
-                    "30 TL"
+                    "100 TL",
+                    "80 TL"
                 ],
                 "wrong_tags": [
                     "Y1",
                     "Y2"
                 ],
-                "explanation": "60 TL’nin yarısı 30 TL, zam sonrası 90 TL olur. 90 TL’nin yarısı 45 TL çıkınca 45 TL kalır."
+                "explanation": "100 TL’ye 20 TL ekle. 120 TL’nin %20’si 24 TL. 120 TL’den 24 TL çıkınca 96 TL kalır."
             },
             reading="Soruyu üç kısa adımda oku: 1) Başlangıç fiyatını bul. 2) İlk değişimi (zam) uygulayıp ara fiyatı yaz. 3) İkinci değişimi (indirim) mutlaka bu ara fiyat üzerinden hesapla.",
             initial=dict(
@@ -211,31 +211,9 @@ def _percentage(question):
 
 
 def _successive(question):
-    prompt = _normalize(question.prompt)
-    amount = re.search(r"(?<![\d.,])(\d+)\s*tl\b", prompt)
-    rates = list(re.finditer(r"%\s*(\d+)(?!\d|[.,]\d)", prompt))
-    if not amount or len(rates) < 2 or len(rates) != prompt.count("%"):
+    result = successive_amount(question.prompt)
+    if result is None:
         return None
-
-    result = Decimal(amount[1])
-    previous_end = 0
-    for rate in rates:
-        after = re.match(r"\s*([a-zçğıöşü]+)", prompt[rate.end():])
-        before = re.search(r"([a-zçğıöşü]+)\s*:?\s*$", prompt[previous_end:rate.start()])
-        for word in (after, before):
-            if not word:
-                continue
-            if word[1].startswith(("zam", "artış", "artır", "yüksel")) and not word[1].startswith("zaman"):
-                sign = 1
-                break
-            if word[1].startswith(("indirim", "düş", "ucuzla")):
-                sign = -1
-                break
-        else:
-            return None
-        # A word between two rates must not assign the operation twice.
-        previous_end = rate.end() + (after.end() if word is after else 0)
-        result *= 1 + sign * Decimal(rate[1]) / 100
 
     for index, option in enumerate([question.correct, *question.wrong]):
         value = re.fullmatch(r"([+-]?\d+(?:[.,]\d+)?)\s*(?:tl|₺)?", _option(option))
@@ -244,7 +222,20 @@ def _successive(question):
     return result
 
 
+def _answer_identity(text):
+    value = _option(text)
+    amount = re.fullmatch(r"(%?)\s*([+-]?\d+(?:[.,]\d+)?)\s*(tl|₺|%)?", value)
+    if amount:
+        # Both price validators accept the lira suffix as optional.
+        percent = amount[1] == "%" or amount[3] == "%"
+        return Decimal(amount[2].replace(",", ".")), percent
+    return value
+
+
 def _verify_answers(client, model, lesson, source, goal):
+    # Only generated tasks require different keys. A plain rewording repeats the first.
+    if len({_answer_identity(q.correct) for q in (lesson.initial, lesson.probe, lesson.transfer)}) != 3:
+        raise ValueError("Üretilen üç sorunun doğru cevapları farklı olmalı.")
     # Solve without the generated key or explanations. Vary the correct position.
     questions = {}
     verified = set()

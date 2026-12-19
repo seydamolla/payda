@@ -65,7 +65,6 @@ def test_percentage_misconceptions_math_and_contract():
         return after_raise * (1 - Fraction(pct, 100))
 
     assert seq_price(100, 20) == 96
-    assert seq_price(60, 50) == 45
     assert seq_price(40, 50) == 30
     assert seq_price(200, 10) == 198
     # Probe distractor derivations on current main (40 TL +/- %50):
@@ -83,8 +82,9 @@ def test_percentage_misconceptions_math_and_contract():
 
     assert lesson["initial"]["wrong"] == ["100 TL", "80 TL"]
     assert lesson["initial"]["wrong_tags"] == ["Y1", "Y2"]
-    assert lesson["plain"]["correct"] == "45 TL"
-    assert lesson["plain"]["wrong"] == ["60 TL", "30 TL"]
+    assert lesson["plain"] == tutor.example().plain.model_dump()
+    assert lesson["plain"]["correct"] == lesson["initial"]["correct"] == "96 TL"
+    assert lesson["plain"]["wrong"] == lesson["initial"]["wrong"]
     assert lesson["plain"]["wrong_tags"] == ["Y1", "Y2"]
     assert lesson["probe"]["correct"] == "30 TL"
     assert lesson["probe"]["wrong"] == ["20 TL", "15 TL"]

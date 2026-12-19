@@ -18,7 +18,7 @@ Hazır örnek (`GET /api/v1/learn/example` → **Ardışık yüzde değişimleri
 |---|---|---|---|
 | **İlk soru** (`100 TL` ± `%20`) | **`100 TL`** (`sure`) → etiket **`Y1`** | **`100 TL`** (`sure`) → etiket **`Y1`** | **`80 TL`** (`sure`) → etiket **`Y2`** |
 | **Geçiş** | `plain` (sade ikiz) | `plain` (sade ikiz) | `plain` (sade ikiz) |
-| **Sade ikiz (`plain`)** (`60 TL. Önce %50 zam. Sonra %50 indirim.`) | **`45 TL`** (Doğru) | **`60 TL`** (Yanlış, **`Y1`**) | **`30 TL`** (Yanlış, **`Y2`**) |
+| **Sade ikiz (`plain`)** (`100 TL. Önce %20 zam. Yeni fiyata %20 indirim.`) | **`96 TL`** (Doğru) | **`100 TL`** (Yanlış, **`Y1`**) | **`80 TL`** (Yanlış, **`Y2`**) |
 | **Ara geçiş** | Doğrudan `transfer` | `probe` (`40 TL` ± `%50`) | `probe` (`40 TL` ± `%50`) |
 | **Takip sorusu (`probe`)** (`40 TL` ± `%50`) | *(atlandı)* | **`30 TL`** (Doğru) | **`15 TL`** (Yanlış, **`Y3`**) |
 | **Yönlendirme (`route`)** | **`reading`** (**Okuma desteği**) | **`strategy`** (**Yöntem desteği**) | **`foundation`** (**Temel bilgi desteği**) |

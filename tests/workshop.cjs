@@ -258,7 +258,7 @@ async function suite(browser, p) {
     await both(submit);
     await both((t) => t.getByText("Sade soru", { exact: true }).waitFor());
     await pause(2700);
-    await both((t, i) => pick(t, i === 0 ? "45 TL" : "30 TL"));
+    await both((t, i) => pick(t, i === 0 ? "96 TL" : "80 TL"));
     await both(submit);
     await tabs[0].locator(".support.reading").waitFor();
     assert(!((await tabs[0].locator(".notice").innerText()).includes("undefined")));

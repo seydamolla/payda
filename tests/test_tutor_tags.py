@@ -156,8 +156,24 @@ def test_draft_does_not_request_teacher_fields():
 def test_example_valid_and_support_preserved():
     lesson = tutor.example()
     tutor.check_lesson(lesson)
+    assert set(lesson.misconceptions) == {"Y1", "Y2", "Y3"}
+    assert lesson.initial.wrong_tags == lesson.plain.wrong_tags == ["Y1", "Y2"]
+    assert lesson.probe.wrong_tags == ["Y2", "Y3"]
+    assert lesson.transfer.wrong_tags == ["Y1", "Y2"]
+    assert lesson.plain.correct == "45 TL"
+    assert tutor._reading_ease(lesson.plain.prompt) - tutor._reading_ease(
+        lesson.initial.prompt
+    ) >= tutor.MIN_READING_GAIN
     support = lesson.foundation, lesson.strategy
     client = Mock()
     tutor._verify_answers(client, "test", lesson, "test", lesson.skill)
     client.generate_structured.assert_not_called()
     assert (lesson.foundation, lesson.strategy) == support
+
+
+def test_ready_lesson_without_reading_module_extension(monkeypatch):
+    lesson = tutor.example()
+    expected = [tutor._reading_ease(q.prompt) for q in (lesson.initial, lesson.plain)]
+    monkeypatch.delattr(tutor.readability, "reading_ease", raising=False)
+    assert [tutor._reading_ease(q.prompt) for q in (lesson.initial, lesson.plain)] == expected
+    tutor.check_lesson(lesson)

@@ -102,19 +102,50 @@ class Lesson(_DraftLesson):
 
 
 def example():
+    # Hasan's percentage_misconceptions.json, also available without the examples folder.
     return Lesson.model_validate(
         dict(
             skill="Ardışık yüzde değişimleri",
+            misconceptions={
+                "Y1": {
+                    "ad": "Zam ve indirim aynı oranda olduğu için birbirini götürüyor sanıyor",
+                    "note": "Destek yolu: yöntem (strategy). İlk adım sonunda tutarın değiştiğini, ikinci yüzdenin yeni tabana uygulandığını birlikte gösterin."
+                },
+                "Y2": {
+                    "ad": "Zam adımını atlayıp yalnızca indirimi uyguluyor",
+                    "note": "Destek yolu: temel bilgi (foundation). İki işlemin sırayla yapıldığını ve önce zamlı ara tutarın bulunması gerektiğini pekiştirin."
+                },
+                "Y3": {
+                    "ad": "Yeni fiyatta indirim adımını iki kez uygulayıp yarısının yarısını alıyor",
+                    "note": "Destek yolu: temel bilgi (foundation). Zam sonrası oluşan tek ara tutardan yalnızca bir kez yüzde çıkarma yapıldığını örnekleyin."
+                }
+            },
+            plain={
+                "prompt": "60 TL. Önce %50 zam. Sonra %50 indirim. Son fiyat kaç TL?",
+                "correct": "45 TL",
+                "wrong": [
+                    "60 TL",
+                    "30 TL"
+                ],
+                "wrong_tags": [
+                    "Y1",
+                    "Y2"
+                ],
+                "explanation": "60 TL’nin yarısı 30 TL, zam sonrası 90 TL olur. 90 TL’nin yarısı 45 TL çıkınca 45 TL kalır."
+            },
+            reading="Soruyu üç kısa adımda oku: 1) Başlangıç fiyatını bul. 2) İlk değişimi (zam) uygulayıp ara fiyatı yaz. 3) İkinci değişimi (indirim) mutlaka bu ara fiyat üzerinden hesapla.",
             initial=dict(
                 prompt="100 TL’lik bir ürün önce %20 zamlanıyor, sonra yeni fiyatı üzerinden %20 indirime giriyor. Son fiyat kaç TL?",
                 correct="96 TL",
                 wrong=["100 TL", "80 TL"],
+                wrong_tags=["Y1", "Y2"],
                 explanation="Zamdan sonra fiyat 120 TL olur. İndirim 120 TL’nin %20’si, yani 24 TL. Son fiyat 96 TL.",
             ),
             probe=dict(
                 prompt="40 TL’lik bir ürün önce %50 zamlanıyor. Yeni fiyat üzerinden %50 indirim yapılırsa son fiyat kaç TL olur?",
                 correct="30 TL",
                 wrong=["20 TL", "15 TL"],
+                wrong_tags=["Y2", "Y3"],
                 explanation="40 TL’nin yarısını ekleyince fiyat 60 TL olur. Yeni fiyatın yarısını çıkarınca 30 TL kalır.",
             ),
             foundation="Yüzde, yüz eş parçadan kaçını aldığını gösterir. %20 beşte birdir. Önce verilen tutarı beşe böl. Zamda bu payı ekle, indirimde çıkar.",
@@ -123,6 +154,7 @@ def example():
                 prompt="200 TL’lik bir çanta önce %10 zamlanıyor. Ardından yeni fiyatı üzerinden %10 indirim uygulanıyor. Kaç TL ödenir?",
                 correct="198 TL",
                 wrong=["200 TL", "180 TL"],
+                wrong_tags=["Y1", "Y2"],
                 explanation="200 + 20 = 220 TL. 220’nin %10’u 22 TL olduğu için 220 − 22 = 198 TL.",
             ),
         )
@@ -316,6 +348,19 @@ def generate(source, goal):
         limit.release()
 
 
+def _reading_ease(text):
+    if hasattr(readability, "reading_ease"):
+        return readability.reading_ease(text)
+    # Same short-text calculation until feat/diagnostics lands on main.
+    info = readability.analyze(text)
+    if info["score"] is not None:
+        return float(info["score"])
+    word, sentence = info["avg_word_syllables"], info["avg_sentence_words"]
+    if word is None or sentence is None:
+        return 0.0
+    return round(198.825 - 40.175 * word - 2.610 * sentence, 2)
+
+
 def check_lesson(lesson):
     values = [lesson.skill, lesson.foundation, lesson.strategy]
     questions = [lesson.initial, lesson.probe, lesson.transfer]
@@ -391,8 +436,5 @@ def check_lesson(lesson):
         if re.search(r"(?:doğru )?(?:cevap|yanıt)\s*[:=]", question.prompt, re.I):
             raise HTTPException(422, "Soru metninden yanıtı kaldırın.")
     if lesson.plain:
-        reading_ease = getattr(readability, "reading_ease", None)
-        if reading_ease is None:
-            raise HTTPException(503, "Sade soru için okuma ölçümü henüz kullanılamıyor.")
-        if reading_ease(lesson.plain.prompt) - reading_ease(lesson.initial.prompt) < MIN_READING_GAIN:
+        if _reading_ease(lesson.plain.prompt) - _reading_ease(lesson.initial.prompt) < MIN_READING_GAIN:
             raise HTTPException(422, "Sade soru yeterince sade değil.")

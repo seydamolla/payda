@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import database as db, generation, jobs
-from . import review, exports, phone
+from . import review, exports, phone, learning
 from .documents.upload_router import router as documents
 from fastapi.staticfiles import StaticFiles
 from .schemas import Mutation, Revision, Finding, EditRevision, Decision, Report
@@ -187,11 +187,17 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
             return review.apply(conn, pid, body, "approve")
 
     api.include_router(exports.routes(engine))
+    api.include_router(learning.routes(engine))
     app.include_router(api)
     app.include_router(documents)
     app.include_router(phone.router)
-    if (phone.WEB/"index.html").is_file():
-        app.mount("/", StaticFiles(directory=phone.WEB,html=True),name="web")
+    workshop = phone.WEB.parent / "public" / "atolye"
+    if workshop.is_dir():
+        app.mount(
+            "/atolye", StaticFiles(directory=workshop, html=True), name="workshop"
+        )
+    if (phone.WEB / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=phone.WEB, html=True), name="web")
     return app
 
 

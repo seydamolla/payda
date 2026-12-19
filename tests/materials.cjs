@@ -144,12 +144,13 @@ async function suite(engine, tag, profile) {
     await go("Tahta modu");
     await button("Tahtadan çık").waitFor();
     await p.getByRole("img", { name: "PDF sayfası 2" }).waitFor();
-    assert(
-      await p.locator(".pdf-sheet canvas").evaluate((c) => {
-        const a = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-        return a.some((x, i) => i % 4 === 0 && x < 100);
-      }),
-    );
+    // PDF.js may replace the canvas after switching to board mode.
+    await p.waitForFunction(() => {
+      const c = document.querySelector(".pdf-sheet canvas");
+      if (!c?.width || !c.height) return false;
+      const pixels = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      return pixels.some((x, i) => i % 4 === 0 && x < 100 && pixels[i + 3] > 0);
+    }, null, { timeout: 5000 });
     assert(!(await p.locator(".shelf").isVisible()));
     await shot("pdf");
     await go("Tahtadan çık");

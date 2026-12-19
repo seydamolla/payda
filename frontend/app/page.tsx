@@ -287,6 +287,7 @@ export default function Home() {
             <span>Öğretmen alanı</span>
           </div>
           <div className="headerTools">
+              <a className="libraryLink" href="/atolye/">Öğrenme atölyesi</a>
             <button
               className="network"
               onClick={net.refresh}

@@ -137,6 +137,7 @@ def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     client = Mock()
     client.generate_structured.side_effect = [(base, None), (plain, None), (supports, None)]
     monkeypatch.setenv("PAYDA_MODEL", "test")
+    client.list_model_names.return_value = ["test"]
     with_context = Mock()
     with_context.__enter__ = Mock(return_value=client)
     with_context.__exit__ = Mock(return_value=False)
@@ -215,3 +216,24 @@ def test_each_block_requires_evidence_and_confirmation(content, confirmed):
     result = generator_with_refs(["blk-1", "wrong"]).generate(req, model="test", run_concept_analysis=False)
     assert not result.variants[0].items[0].source_refs
     assert any("wrong" in issue.message and issue.severity == "blocking" for issue in result.findings)
+
+
+def test_shared_local_selection(monkeypatch):
+    from backend.ai.model_manager import ModelManager, ModelUnavailable, select_local_model
+    from backend import tutor
+    from unittest.mock import Mock
+
+    monkeypatch.delenv("PAYDA_MODEL", raising=False)
+    coder = "qwen2.5-coder:7b"
+    assistant = "qwen3:4b-instruct"
+    client = Mock()
+    for available, expected in [([coder], coder), ([coder, assistant], assistant)]:
+        client.list_model_names.return_value = available
+        assert tutor._local_model(client) == ModelManager(client).select_best_available_model() == expected
+    for unavailable in ([], ["nomic-embed-text:latest"], ["qwen3:cloud"]):
+        with pytest.raises(ModelUnavailable):
+            select_local_model(unavailable)
+    monkeypatch.setenv("PAYDA_MODEL", coder)
+    assert select_local_model([coder, assistant]) == coder
+    with pytest.raises(ModelUnavailable):
+        select_local_model([assistant])

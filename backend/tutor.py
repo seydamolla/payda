@@ -1,7 +1,6 @@
 """Teacher-reviewed three-question practice sets. No learner identity goes to the model."""
 
 import json
-import os
 import re
 import unicodedata
 from decimal import Decimal
@@ -14,6 +13,7 @@ from pydantic import Field, create_model, model_validator
 
 from .schemas import Input
 from .ai import OllamaClient, OllamaRuntimeOptions, OllamaError, OllamaResponseError
+from .ai.model_manager import ModelUnavailable, select_local_model
 from .quality import readability
 from .quality.numeric_checker import arithmetic_issues, successive_amount
 from .quality.models import Activity, Context
@@ -253,13 +253,7 @@ def screen(values):
 
 
 def _local_model(client):
-    if configured := os.getenv("PAYDA_MODEL"):
-        return configured
-    installed = client.list_model_names()
-    for name in ("qwen3:4b-instruct", "qwen2.5-coder:7b"):
-        if name in installed:
-            return name
-    raise OllamaError("No supported local model installed")
+    return select_local_model(client.list_model_names())
 
 
 def _parse_number(raw):
@@ -602,6 +596,8 @@ def generate(source, goal):
             422,
             "Taslak doğrulanamadı. Kaynağı ve hedefi netleştirip yeniden deneyin veya hazır yüzde örneğini kullanın.",
         ) from exc
+    except ModelUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
     except OllamaError as exc:
         raise HTTPException(
             503,

@@ -110,6 +110,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
             "status": "ok",
             "database": "ok",
             "ai": "local_adapter",
+            "model_status": "checked_on_generation",
             "worker": "stopped" if app.state.worker_task.done() else "running",
         }
 

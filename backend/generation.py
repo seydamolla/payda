@@ -1,8 +1,7 @@
-"""Replace generate() with the team's async model adapter when available."""
+"""Asynchronous local generation for web materials."""
 
 import re
 import json
-import os
 from uuid import uuid4
 
 import httpx
@@ -11,7 +10,8 @@ from pydantic import Field
 from .schemas import Input
 from . import planning
 
-MODEL = os.getenv("PAYDA_MODEL", "qwen3:4b-instruct")
+from .ai.model_manager import ModelUnavailable, select_local_model
+from .ai.ollama_client import DEFAULT_OLLAMA_URL
 
 
 class Pair(Input):
@@ -101,7 +101,6 @@ async def generate(task, feedback):
     count = task["question_count"]
     schema["properties"]["pairs"].update(minItems=count, maxItems=count)
     payload = {
-        "model": MODEL,
         "stream": False,
         "format": schema,
         "system": (
@@ -152,10 +151,13 @@ async def generate(task, feedback):
         payload["system"] += (
             " previous_prompt ile aynı beceriyi ölçen farklı bir soru üret."
         )
-    async with httpx.AsyncClient(trust_env=False, timeout=100) as client:
-        response = await client.post(
-            "http://127.0.0.1:11434/api/generate", json=payload
-        )
+    async with httpx.AsyncClient(trust_env=False, timeout=100, base_url=DEFAULT_OLLAMA_URL) as client:
+        tags = await client.get("/api/tags", timeout=5)
+        tags.raise_for_status()
+        payload["model"] = select_local_model([
+            m["name"] for m in tags.json().get("models", []) if isinstance(m, dict) and m.get("name")
+        ])
+        response = await client.post("/api/generate", json=payload)
         response.raise_for_status()
         result = response.json()
     if result.get("done_reason") == "length":

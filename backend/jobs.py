@@ -258,6 +258,8 @@ class Worker:
                     status="FAILED",
                     error_message="Üretim süresi doldu. Daha kısa kaynak veya daha az soru deneyin.",
                 )
+            except generation.ModelUnavailable as exc:
+                self.change(job.id, status="FAILED", error_message=str(exc))
             except httpx.HTTPError:
                 self.change(
                     job.id, status="FAILED", error_message="Yerel model yanıt vermedi."

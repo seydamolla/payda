@@ -221,6 +221,8 @@ def routes(engine):
     @api.get("/rooms/{code}")
     def report(code: str, x_owner: str = Header(max_length=100)):
         with engine.connect() as conn:
+            # Keep the authorization and counts in the same SQLite read snapshot.
+            conn.exec_driver_sql("BEGIN")
             room = owner(conn, code, x_owner)
             states = conn.scalars(
                 select(attempts.c.state).where(attempts.c.room == code)

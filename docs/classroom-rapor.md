@@ -15,6 +15,8 @@ Rapor `GET /api/v1/learn/rooms/{code}` ile okunur. Öğretmen, yayımlama sıras
 
 `routes` sıfır değerli yolları içermez. Ekran bu yolları 0 gösterir. Her katılım ayrı oturumdur. Destek yolu ve son cevabın doğruluğu SQLite içindeki `practice.state` kaydının `route` ve `scores.transfer` alanlarında saklanır. Tamamlanınca seçenek ve soru metinleri oturum kaydından çıkarılır.
 
+Rapor, anahtar kontrolünü ve oturum sayımını aynı SQLite okumasında yapar. Eşzamanlı silme durumunda önce başlayan okuma tutarlı bir rapor döndürür. Silmeden sonraki yeni istek reddedilir.
+
 Silme, sınıfı ve ona bağlı tamamlanmış veya açık oturumları kaldırır. Ardından aynı kodla katılım 404, eski yönetim anahtarıyla rapor isteği 403 döner. Daha önce başlamış bir oturum da cevap göndermeye devam edemez. Öğretmen rapora ihtiyaç duyuyorsa silme işleminden önce incelemelidir.
 
 **Prova sonucu:** İki katılım, iki tamamlanan oturum, bir temel bilgi desteği, bir yöntem desteği ve bir doğru son cevap. Hazır örnek ve canlı Ollama taslağı ayrı ayrı yayımlanarak HTTP ve SQLite üzerinden doğrulandı.

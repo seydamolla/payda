@@ -1,9 +1,12 @@
 import json
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend import learning
 from backend.main import create_app
 
 LEARN = "/api/v1/learn"
@@ -65,9 +68,7 @@ def test_demo_flow_counts(classroom):
     a, b = join(client, path), join(client, path)
     distinct_sessions = a["id"] != b["id"]
     assert distinct_sessions
-    snapshots = [
-        report(client, path, headers),
-    ]
+    snapshots = [report(client, path, headers)]
     finish(client, a, "15 TL", "198 TL")
     snapshots.append(report(client, path, headers))
     finish(client, b, "30 TL", "200 TL")
@@ -160,3 +161,39 @@ def test_close_requires_own_key(classroom):
     assert client.delete(path, headers=other_key).status_code == 403
     assert report(client, path, own_key)["name"] == "8-A"
     assert client.delete(path, headers=own_key).status_code == 200
+
+
+def test_report_sees_consistent_snapshot_during_close(classroom, monkeypatch):
+    client, db_path = classroom
+    path, headers = publish(client)
+    finish(client, join(client, path), "15 TL", "198 TL")
+
+    # WAL permits deletion to commit while a report is reading an earlier snapshot.
+    with sqlite3.connect(db_path) as db:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+
+    checked_owner = Event()
+    continue_report = Event()
+    real_owner = learning.owner
+
+    def pause_after_report_authorization(conn, code, key):
+        room = real_owner(conn, code, key)
+        if not checked_owner.is_set():
+            checked_owner.set()
+            assert continue_report.wait(timeout=10)
+        return room
+
+    monkeypatch.setattr(learning, "owner", pause_after_report_authorization)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        pending_report = executor.submit(report, client, path, headers)
+        try:
+            assert checked_owner.wait(timeout=10)
+            assert client.delete(path, headers=headers).status_code == 200
+        finally:
+            continue_report.set()
+        snapshot = pending_report.result(timeout=10)
+
+    assert (snapshot["started"], snapshot["completed"]) == (1, 1)
+    assert snapshot["transfer"] == 1
+    assert snapshot["routes"] == {"foundation": 1}
+    assert client.get(path, headers=headers).status_code == 403

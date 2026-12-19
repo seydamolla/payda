@@ -1,4 +1,4 @@
-import { connectionHint, ENV } from '../config/env';
+import { connectionHint, ENV, mobileServer } from '../config/env';
 import { safeLogger } from '../logging/safeLogger';
 import { mapHttpError, PaydaApiError } from './errors';
 
@@ -41,6 +41,14 @@ export class PaydaApiClient {
    */
   async request<T>(options: RequestOptions): Promise<T> {
     const { method, path, body, formData, baseRev, timeoutMs, headers } = options;
+
+    if (!mobileServer(this.baseUrl)) {
+      throw new PaydaApiError({
+        code: 'WRONG_SERVICE',
+        userMessage: 'Mobil API adresini kontrol edin. Örnek adres http://localhost:8000/api/v1',
+        isRetryable: false,
+      });
+    }
 
     let finalBody: BodyInit | undefined;
     const requestHeaders: Record<string, string> = {
@@ -94,8 +102,8 @@ export class PaydaApiClient {
     });
 
     try {
-      // Recheck before every write. The server behind the same address may have changed.
-      if (method !== 'GET') {
+      // The server can change after reconnect. Check project reads and every write.
+      if (method !== 'GET' || path === '/projects' || path.startsWith('/projects/')) {
         const probe = await this.fetchImpl(this.baseUrl + '/capabilities', {
           method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal,
         });

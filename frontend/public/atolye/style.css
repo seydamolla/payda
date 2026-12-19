@@ -593,3 +593,94 @@ legend {
     min-height: 44px;
   }
 }
+
+.origin,
+.evidence summary,
+.jobSteps .now {
+  color: #076c64;
+  font-weight: 700;
+}
+.origin {
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+}
+.evidence,
+.checks,
+.personalHint,
+.jobSteps,
+.results dl {
+  background: #edf7f5;
+  padding: 14px 18px;
+  border-radius: 12px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.evidence summary {
+  cursor: pointer;
+}
+.evidence blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid #258778;
+  white-space: pre-line;
+  max-height: 14rem;
+  overflow: auto;
+}
+.checks {
+  background: #fff7df;
+}
+.checks h3,
+.results dd {
+  margin: 0;
+}
+.checks .link {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.5;
+  padding: 8px 0;
+  color: #734205;
+}
+.needsReview {
+  border-color: #ac670d;
+}
+.needsReview[aria-invalid="true"] {
+  border: 2px solid #a52830;
+  background: #fff7f6;
+}
+.personalHint {
+  border-left: 4px solid #076c64;
+}
+.personalHint small {
+  display: block;
+}
+.jobSteps {
+  list-style-position: inside;
+  line-height: 2.1;
+}
+.jobSteps .passed {
+  color: #486666;
+}
+.jobSteps .passed::after {
+  content: " ✓";
+}
+.results dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 12px 24px;
+}
+.results dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  border-bottom: 1px solid #c8e2df;
+  padding: 4px 0;
+}
+.results dd {
+  font-weight: 700;
+  text-align: right;
+}
+
+.evidence [hidden] { display:none; }
+fieldset select[name$="Source"] { min-width:0; max-width:100%; text-overflow:ellipsis; }

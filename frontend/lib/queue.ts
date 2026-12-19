@@ -1,8 +1,15 @@
 import { projectApi } from "./api";
 import { generationRequest, parseGeneration } from "./generation";
+import type { Variant } from "./generation";
 import type { Material } from "./materials";
 
-type Project = { id: string; rev: number; current_revision?: { rev: number } };
+export type Target = { id: string; kind: Variant["kind"] };
+type Project = {
+  sources: Source[];
+  id: string;
+  rev: number;
+  current_revision?: { rev: number };
+};
 type Source = {
   id: string;
   project_id: string;
@@ -36,6 +43,7 @@ export async function generateMaterial(
   m: Material,
   signal: AbortSignal,
   progress: (message: string) => void,
+  target?: Target,
 ) {
   const {
     subject,
@@ -59,23 +67,50 @@ export async function generateMaterial(
       "Üretim için 1–500 paragraf ve en fazla 10.000 karakter seçin.",
     );
 
-  progress("Yerel proje oluşturuluyor…");
-  const project = await projectApi<Project>("projects", signal, "POST", {
-    base_rev: 0,
-    subject,
-    grade_level,
-    output_language,
-    estimated_minutes,
-    question_count,
-    learning_goal,
-    support_preferences,
-  });
+  const service = await projectApi<{ service: string; capabilities: string[] }>(
+    "capabilities",
+    signal,
+  );
+  if (
+    service.service !== "payda-web" ||
+    !service.capabilities?.includes("materials")
+  )
+    throw new Error("Materyal üretimi için PAYDA web sunucusunu kullanın.");
+  let project: Project;
+  if (target) {
+    if (!m.serverProjectId || !m.serverRevision)
+      throw new Error("Bu materyalin sunucu kaydı bulunamadı.");
+    project = await projectApi<Project>(
+      "projects/" + encodeURIComponent(m.serverProjectId),
+      signal,
+    );
+    if (
+      project.id !== m.serverProjectId ||
+      project.rev !== m.serverRevision ||
+      project.sources.length !== 1
+    )
+      throw new Error("Sunucu sürümü değişti. Mevcut materyali kontrol edin.");
+  } else {
+    progress("Yerel proje oluşturuluyor…");
+    project = await projectApi<Project>("projects", signal, "POST", {
+      base_rev: 0,
+      subject,
+      grade_level,
+      output_language,
+      estimated_minutes,
+      question_count,
+      learning_goal,
+      support_preferences,
+    });
+  }
   const path = "projects/" + project.id;
-  const source = await projectApi<Source>(path + "/sources", signal, "POST", {
-    base_rev: project.rev,
-    kind: "text",
-    text: lines.join("\n"),
-  });
+  const source = target
+    ? project.sources[0]
+    : await projectApi<Source>(path + "/sources", signal, "POST", {
+        base_rev: project.rev,
+        kind: "text",
+        text: lines.join("\n"),
+      });
   // The source endpoints return a source, not the resulting project revision.
   async function current(expected: number) {
     const p = await projectApi<Project>(path, signal);
@@ -89,18 +124,21 @@ export async function generateMaterial(
     source.blocks.some((b, i) => b.text !== lines[i] || b.order !== i)
   )
     throw new Error("Sunucudaki kaynak onayladığınız metinle eşleşmedi.");
-  const saved = await current(project.rev + 1);
-  await projectApi<Source>(path + "/sources/" + source.id, signal, "PUT", {
-    base_rev: saved.rev,
-    blocks: source.blocks.map(({ id, text, order }) => ({
-      id,
-      text,
-      order,
-      included: true,
-      teacher_confirmed: true,
-    })),
-  });
-  const confirmed = await current(saved.rev + 1);
+  let confirmed = project;
+  if (!target) {
+    const saved = await current(project.rev + 1);
+    await projectApi<Source>(path + "/sources/" + source.id, signal, "PUT", {
+      base_rev: saved.rev,
+      blocks: source.blocks.map(({ id, text, order }) => ({
+        id,
+        text,
+        order,
+        included: true,
+        teacher_confirmed: true,
+      })),
+    });
+    confirmed = await current(saved.rev + 1);
+  }
   progress("Üretim kuyruğa alınıyor…");
   const { job_id } = await projectApi<{ job_id: string }>(
     path + "/generate",
@@ -108,6 +146,9 @@ export async function generateMaterial(
     "POST",
     {
       base_rev: confirmed.rev,
+      ...(target
+        ? { regenerate_item_id: target.id, variant_kind: target.kind }
+        : {}),
       learning_goal,
       support_preferences,
     },
@@ -148,7 +189,46 @@ export async function generateMaterial(
             ref.block_id = local;
             ref.source_id = m.id;
           }
-      return { content, rev: revision.rev };
+      const original = content;
+      if (target) {
+        const replacement = content.variants
+          .find((v) => v.kind === target.kind)
+          ?.items.find((q) => q.id === target.id);
+        if (
+          !replacement ||
+          !m.content.variants.some(
+            (v) =>
+              v.kind === target.kind && v.items.some((q) => q.id === target.id),
+          )
+        )
+          throw new Error("Yenilenen soru bu materyalle eşleşmedi.");
+        // Keep local teacher edits, including questions the server has never seen.
+        const variants = m.content.variants.map((v) =>
+          v.kind !== target.kind
+            ? v
+            : {
+                ...v,
+                items: v.items.map((q) =>
+                  q.id === target.id ? replacement : q,
+                ),
+              },
+        );
+        const findings = [
+          ...m.content.findings.filter(
+            (f) => f.item_id && f.item_id !== target.id,
+          ),
+          ...content.findings.filter(
+            (f) => !f.item_id || f.item_id === target.id,
+          ),
+        ];
+        return {
+          content: { variants, findings },
+          original,
+          rev: revision.rev,
+          projectId: project.id,
+        };
+      }
+      return { content, original, rev: revision.rev, projectId: project.id };
     }
   } finally {
     if (!finished) {

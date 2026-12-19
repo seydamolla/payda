@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { Material } from "../lib/materials";
-import type { Generation } from "../lib/generation";
-import { generateMaterial } from "../lib/queue";
+
+import { generateMaterial, type Target } from "../lib/queue";
 import { isDesktopServer } from "../lib/session";
 
 export function GenerationPanel({
+  target,
   material,
   busy,
   apply,
 }: {
   material: Material;
+  target?: Target;
   busy: boolean;
-  apply: (content: Generation, rev: number) => Promise<boolean>;
+  apply: (
+    result: Awaited<ReturnType<typeof generateMaterial>>,
+  ) => Promise<boolean>;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const [status, setStatus] = useState("");
@@ -45,6 +49,7 @@ export function GenerationPanel({
         material,
         controller.signal,
         setStatus,
+        target,
       );
       controller.signal.throwIfAborted();
       setResult(data);
@@ -69,28 +74,34 @@ export function GenerationPanel({
       {result ? (
         <>
           <h3>Revizyon {result.rev}</h3>
-          {result.content.variants.map((v) => (
-            <div key={v.id}>
-              <strong>{v.label}</strong>
-              <ol>
-                {v.items.map((q) => (
-                  <li key={q.id}>{q.prompt}</li>
-                ))}
-              </ol>
-            </div>
-          ))}
+          {result.content.variants
+            .filter((v) => !target || v.kind === target.kind)
+            .map((v) => (
+              <div key={v.id}>
+                <strong>{v.label}</strong>
+                <ol>
+                  {v.items
+                    .filter((q) => !target || q.id === target.id)
+                    .map((q) => (
+                      <li key={q.id}>{q.prompt}</li>
+                    ))}
+                </ol>
+              </div>
+            ))}
           {result.content.findings.map((f, i) => (
             <p key={i}>{f.message}</p>
           ))}
           <p>
-            Uyguladığınızda mevcut sorular ve düzenlemeler değişir. Yeni taslak
-            için tekrar öğretmen onayı gerekir.
+            {target
+              ? "Yalnızca seçtiğiniz soru ve ona ait düzenlemeler değişir."
+              : "Uyguladığınızda mevcut sorular ve düzenlemeler değişir."}{" "}
+            Yeni taslak için tekrar öğretmen onayı gerekir.
           </p>
           <div className="mlFooter">
             <button
               className="primary"
               onClick={async () => {
-                if (!(await apply(result.content, result.rev)))
+                if (!(await apply(result)))
                   setError(
                     "Revizyon kaydedilemedi. Güncel materyali kontrol edin.",
                   );
@@ -103,9 +114,10 @@ export function GenerationPanel({
       ) : (
         <>
           <p>
-            Kaynak metni ve ders ayarları yerel sunucuda yeni bir proje olarak
-            saklanır. Ollama ile üretilen soruları uygulamadan önce
-            inceleyebilirsiniz.
+            {target
+              ? "Seçili soru mevcut projenin kaynaklarıyla yeniden üretilecek. Diğer sorular korunacak."
+              : "Kaynak metni ve ders ayarları yerel sunucuda yeni bir proje olarak saklanır."}{" "}
+            Ollama ile üretilen soruları uygulamadan önce inceleyebilirsiniz.
           </p>
           <label className="mlTick">
             <input

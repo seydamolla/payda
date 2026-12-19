@@ -133,7 +133,9 @@ export default function Home() {
   function patch(values: Partial<Draft>) {
     setDraft((prev) => ({
       ...(prev || newDraft()),
+      ...(values.demoSelected ? blank : {}),
       ...values,
+      demoSelected: values.raw === undefined ? prev?.demoSelected : values.demoSelected === true,
       updatedAt: Math.max(Date.now(), (prev?.updatedAt || 0) + 1),
     }));
     setSaved(false);
@@ -268,7 +270,7 @@ export default function Home() {
   function openStudio(source: Source) {
     if (!busy)
       navigate(
-        { screen: "ders-ayarlari", material: createMaterial(source) },
+        { screen: "ders-ayarlari", material: createMaterial(source, draft?.demoSelected) },
         true,
       );
   }
@@ -469,12 +471,12 @@ export default function Home() {
                       onChange={(e) => patch({ ...blank, raw: e.target.value })}
                     />
                     <div className="flex items-center justify-between gap-3">
-                      <small>{draft?.raw.length || 0} karakter</small>
+                      <small>{Array.from(draft?.raw ?? "").length} karakter</small>
                       {!draft?.raw && (
                         <button
                           className="quiet"
                           onClick={() =>
-                            patch({ title: "Suyun yolculuğu", raw: example })
+                            patch({ title: "Suyun yolculuğu", raw: example, demoSelected: true })
                           }
                         >
                           Örnek metni kullan
@@ -574,6 +576,7 @@ export default function Home() {
           </div>
           <aside>
             <section className="shelf">
+              <p>Web taslakları bu tarayıcıda saklanır. Mobil uygulamadaki projeler ayrı tutulur.</p>
               <div className="listHead">
                 <h2>
                   <FolderOpen />
@@ -656,7 +659,7 @@ export default function Home() {
                 className="sample"
                 onClick={() => {
                   setTab("text");
-                  patch({ title: "Suyun yolculuğu", raw: example });
+                  patch({ title: "Suyun yolculuğu", raw: example, demoSelected: true });
                 }}
               >
                 <SampleArt />

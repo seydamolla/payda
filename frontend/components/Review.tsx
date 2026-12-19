@@ -29,6 +29,7 @@ import {
   type Material,
 } from "../lib/materials";
 import type { Save } from "./Materials";
+import type { Target } from "../lib/queue";
 import { GenerationPanel } from "./GenerationPanel";
 import { Board } from "./Board";
 
@@ -105,6 +106,7 @@ export function Review({
   const [variant, setVariant] = useState(0),
     [position, setPosition] = useState(0);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [target, setTarget] = useState<Target>();
   const [generating, setGenerating] = useState(false);
   const [board, setBoard] = useState(false);
   const [boardError, setBoardError] = useState("");
@@ -182,6 +184,7 @@ export function Review({
         ...m,
         origin: "import",
         serverRevision: undefined,
+        serverProjectId: undefined,
         content: pending,
         original: pending,
       };
@@ -283,7 +286,10 @@ export function Review({
           <button
             className="primary"
             disabled={busy}
-            onClick={() => setGenerating(true)}
+            onClick={() => {
+              setTarget(undefined);
+              setGenerating(true);
+            }}
           >
             AI ile üret
           </button>
@@ -393,6 +399,34 @@ export function Review({
                 </div>
               </div>
               <p dir="auto">{question.prompt}</p>
+              {view.items.some(
+                (other) =>
+                  other.id !== question.id &&
+                  other.prompt
+                    .toLocaleLowerCase("tr")
+                    .replace(/[\s\p{P}]/gu, "") ===
+                    question.prompt
+                      .toLocaleLowerCase("tr")
+                      .replace(/[\s\p{P}]/gu, ""),
+              ) && <p role="status">Bu sürümde aynı soru tekrarlanıyor.</p>}
+              {findings
+                .filter((f) => f.item_id === question.id)
+                .map((f, i) => (
+                  <p key={i} role="status">
+                    {f.message}
+                  </p>
+                ))}
+              {!first && initial && m.serverProjectId && (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setTarget({ kind: active.kind, id: question.id });
+                    setGenerating(true);
+                  }}
+                >
+                  Bu soruyu yeniden üret
+                </button>
+              )}
               {question.choices.map((c, i) => (
                 <p dir="auto" className="mlChoice" key={i}>
                   {i + 1}. {c}
@@ -548,21 +582,23 @@ export function Review({
           <GenerationPanel
             material={m}
             busy={busy}
-            apply={async (content, rev) => {
+            target={target}
+            apply={async ({ content, rev, projectId, original }) => {
               if (
                 !(await save(
                   {
                     ...m,
                     origin: "queue",
                     serverRevision: rev,
+                    serverProjectId: projectId,
                     content,
-                    original: content,
+                    original,
                   },
                   "edit",
                 ))
               )
                 return false;
-              selectVariant(0);
+              if (!target) selectVariant(0);
               setGenerating(false);
               return true;
             }}

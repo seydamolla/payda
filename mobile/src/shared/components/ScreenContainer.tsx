@@ -1,3 +1,4 @@
+import { ENV, mobileServer } from '../../core/config/env';
 import React from 'react';
 import { Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -41,6 +42,10 @@ export function ScreenContainer({
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
+        <Text style={styles.privacyText}>
+          Mobil sunucu · {mobileServer(ENV.apiBaseUrl) ?? 'Geçersiz API adresi'}{' '}
+          Web materyalleri ayrı saklanır.
+        </Text>
         {project ? (
           <View style={styles.statusStrip}>
             <Text style={styles.statusText}>
@@ -64,11 +69,16 @@ export function ScreenContainer({
         ) : null}
 
         {project && offlineDraft?.is_dirty && offlineDraft.project_id === project.id ? (
-          <Button
-            title="Yerel taslağı eşitle"
-            disabled={isLoading}
-            onPress={() => void syncLatestFromServer()}
-          />
+          <View>
+            <Text style={styles.privacyText}>
+              Taslağın bu cihazda kayıtlı. Bağlantı geri geldiğinde sürümleri karşılaştırıp eşitle.
+            </Text>
+            <Button
+              title="Yerel taslağı eşitle"
+              disabled={isLoading}
+              onPress={() => void syncLatestFromServer()}
+            />
+          </View>
         ) : null}
 
         <View style={styles.privacyBanner}>

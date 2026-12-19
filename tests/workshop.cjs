@@ -60,6 +60,11 @@ async function draft(p, source) {
   await button(p, /Yapay zekâ ile hazırla/).click();
   assert.deepEqual((await sent).postDataJSON(), { source, goal });
 }
+// These scenarios deliberately exercise the original synchronous /draft contract.
+// Queue and recovery are tested in experience.cjs.
+async function legacyServer(page) {
+  await page.route("**/learn/generations", r => r.fulfill({status:404,json:{detail:"Not Found"}}));
+}
 async function live(p) {
   await p.goto(url);
   await p.click("#mode0");
@@ -87,9 +92,9 @@ async function liveExtended(p) {
   await p.goto(url);
   await p.click("#mode0");
   const source = [
-    "200 TL’nin %20 oranındaki kısmı kaç TL? (40 TL, 20 TL, 80 TL)",
-    "100 TL’nin %15’i kaç TL? (15 TL, 5 TL, 25 TL)",
-    "300 TL’nin %10’u kaç TL? (30 TL, 10 TL, 60 TL)",
+    "Bir kitapçı 200 TL tutarındaki sipariş için yüzde 20 oranında kapora alıyor.",
+    "İkinci sipariş 100 TL ve kapora oranı yüzde 15.",
+    "Üçüncü sipariş 300 TL ve kapora oranı yüzde 10.",
   ].join("\n");
   await p.fill(
     "#goal",
@@ -123,41 +128,9 @@ async function liveExtended(p) {
       );
     }
     console.log(step, question.prompt, question.correct, question.wrong_tags);
-    // Simulate teacher review of these three specific math questions.
-    const field = p.locator("[name=" + step + "]");
-    const warning = field
-      .locator("xpath=ancestor::fieldset")
-      .locator(".reportWarning");
-    if (await warning.isVisible()) {
-      const reviewed = {
-        initial: "200 TL tutarındaki paranın %20 oranındaki kısmı kaç TL olur?",
-        plain: "200 TL’nin %20’si kaç TL?",
-        probe: "100 TL’nin %15’i kaç TL?",
-        transfer: "300 TL’nin %10’u kaç TL?",
-      };
-      // Direct percentage questions accept amounts only. Keep option order and tags.
-      const amount = (value) => {
-        const last = [...value.matchAll(/(\d+)\s*TL\b/gi)].at(-1);
-        assert(last, "Missing TL amount in " + value);
-        return last[1] + " TL";
-      };
-      const expected = {
-        initial: "40 TL",
-        plain: "40 TL",
-        probe: "15 TL",
-        transfer: "30 TL",
-      };
-      assert.equal(amount(question.correct), expected[step]);
-      question.correct = amount(question.correct);
-      question.wrong = question.wrong.map(amount);
-      assert.equal(new Set([question.correct, ...question.wrong]).size, 3);
-      if (step !== "plain") await p.fill("[name=" + step + "correct]", question.correct);
-      for (const [i, option] of question.wrong.entries())
-        if (step !== "plain") await p.fill("[name=" + step + i + "]", option);
-      question.prompt = reviewed[step];
-      await field.fill(question.prompt);
-      await warning.waitFor({ state: "hidden" });
-    }
+    assert(!source.includes(question.prompt));
+    assert.equal(new Set([question.correct, ...question.wrong]).size, 3);
+    assert.equal(await p.locator("[name=" + step + "]").inputValue(), question.prompt);
   }
   await p.getByRole("checkbox").check();
   const tag = Object.keys(lesson.misconceptions)[0];
@@ -492,6 +465,7 @@ async function contracts(browser, width) {
     hasTouch: true,
   });
   const p = await context.newPage();
+  await legacyServer(p);
   p.setDefaultTimeout(7500);
   try {
     await context.addInitScript(() => {
@@ -796,6 +770,7 @@ async function stepReport(browser, width) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   const p = await browser.newPage({ ...capture(1280, 850) });
+  await legacyServer(p);
   timeline.teacher = Date.now();
   p.setDefaultTimeout(9000);
   try {

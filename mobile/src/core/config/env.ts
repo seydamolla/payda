@@ -16,3 +16,16 @@ export function connectionHint(baseUrl: string): string {
     'USB ile bağlı Android telefon veya emülatör için bilgisayarda ' +
     `adb reverse tcp:${port} tcp:${port} çalıştırın. iOS simülatöründe yerel sunucuyu kontrol edin.`;
 }
+
+// Keep credentials, query strings and fragments out of the connection label.
+export function mobileServer(baseUrl: string): string | null {
+  try {
+    const url = new URL(baseUrl);
+    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname ||
+        url.username || url.password || url.search || url.hash ||
+        !url.pathname.replace(/\/+$/, '').endsWith('/api/v1')) return null;
+    return url.host;
+  } catch {
+    return null;
+  }
+}

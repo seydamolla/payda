@@ -171,6 +171,33 @@ const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
     await click("Materyale uygula");
     await p.getByText("Yerel AI · Revizyon 3").waitFor();
     await p.locator(".mlMatch").first().waitFor();
+    if (process.env.PAYDA_REGENERATE) {
+      const previous = await p.locator(".mlMatch").first().innerText();
+      const again = p.waitForResponse((r) => r.url().endsWith("/generate"));
+      await click("Bu soruyu yeniden üret");
+      await dialog.getByRole("checkbox").check();
+      await click("Üretimi başlat");
+      const retried = await again;
+      assert.equal(retried.status(), 202, await retried.text());
+      const body = retried.request().postDataJSON();
+      assert.equal(body.base_rev, 3);
+      assert.equal(body.variant_kind, "standard");
+      assert(body.regenerate_item_id);
+      await dialog
+        .locator("h3,[role=alert]")
+        .first()
+        .waitFor({ timeout: 135000 });
+      if (await dialog.getByRole("alert").count())
+        throw Error(await dialog.innerText());
+      await dialog.getByText("Revizyon 4", { exact: true }).waitFor();
+      assert.equal(await dialog.locator("li").count(), 1);
+      await click("Materyale uygula");
+      await p.getByText("Yerel AI · Revizyon 4").waitFor();
+      assert.equal(await p.locator(".mlMatch").first().innerText(), previous);
+      console.log(
+        "PASS regenerate one question, review, apply and source retained",
+      );
+    }
     console.log(
       "PASS server project, confirmed source, job 202, revision 3, source links",
     );

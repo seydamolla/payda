@@ -19,6 +19,7 @@ export type Draft = {
   file?: Blob;
   fileName?: string;
   raw: string;
+  demoSelected?: boolean;
   pages: Page[];
   warnings: WarningItem[];
   method?: string;

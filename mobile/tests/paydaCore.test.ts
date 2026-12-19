@@ -1,4 +1,4 @@
-import { connectionHint } from '../src/core/config/env';
+import { connectionHint, mobileServer } from '../src/core/config/env';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PaydaApiClient } from '../src/core/api/client';
@@ -533,7 +533,24 @@ test('wrong service never receives an offline draft or project mutation', async 
     }}));
     await assert.rejects(() => api.syncDraft(makeProject(), 1), err =>
       err instanceof PaydaApiError && err.code === 'WRONG_SERVICE');
-    assert.equal(calls.length, 1);
-    assert.ok(calls[0].endsWith('/api/v1/capabilities'));
+    await assert.rejects(() => api.listProjects(), err =>
+      err instanceof PaydaApiError && err.code === 'WRONG_SERVICE');
+    await assert.rejects(() => api.getProject('proj-1'), err =>
+      err instanceof PaydaApiError && err.code === 'WRONG_SERVICE');
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every(url => url.endsWith('/api/v1/capabilities')));
+  }
+});
+
+test('mobile API shows only its host and rejects invalid destinations before sending data', async () => {
+  assert.equal(mobileServer('http://192.168.1.5:8000/api/v1/'), '192.168.1.5:8000');
+  assert.equal(mobileServer('https://school.test/payda/api/v1'), 'school.test');
+  for (const baseUrl of ['https://user:key@school.test/api/v1','https://school.test/api/v1?token=x',
+    'http://localhost:8000','file:///api/v1', 'invalid']) {
+    assert.equal(mobileServer(baseUrl), null);
+    let sent = false;
+    const client = new PaydaApiClient({baseUrl, fetchImpl: async () => { sent = true; return new Response(); }});
+    await assert.rejects(() => client.request({method:'GET',path:'/projects'}), (e: unknown) => e instanceof PaydaApiError && e.code === 'WRONG_SERVICE');
+    assert.equal(sent, false);
   }
 });

@@ -685,3 +685,20 @@ def test_same_skill_different_context(browser):
     lesson = tutor.example().model_dump()
     lesson["transfer"]["prompt"] = lesson["transfer"]["prompt"].replace("çanta", "bilet")
     assert browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 201
+
+
+def test_report_uses_published_option_and_counts_untagged(browser):
+    lesson = tutor.example().model_dump()
+    for step in ("initial", "plain"):
+        lesson[step]["wrong"][0] = "120 TL"
+    lesson["misconceptions"]["Y1"]["ad"] = "100 TL — İşlem sırası (öneri)"
+    lesson["probe"]["wrong_tags"] = None
+    room = browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).json()
+    path = R+"/rooms/"+room["code"]
+    a = browser.post(path+"/join").json()
+    for choice in ("120 TL", "80 TL", "20 TL"):
+        a = answer(browser, a, choice).json()
+    stats = browser.get(path, headers={"X-Owner": room["key"]}).json()
+    assert stats["selected_options"]["initial"]["Y1"] == "120 TL"
+    assert "100 TL" not in stats["wrong_choices"][0]["ad"]
+    assert stats["untagged_errors"] == {"probe": 1}

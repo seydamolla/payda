@@ -416,7 +416,7 @@ async function suite(browser, p) {
     await both(submit);
     await both((t) => t.getByText("Sade soru", { exact: true }).waitFor());
     await pause(2700);
-    await both((t, i) => pick(t, i === 0 ? "96 TL" : "80 TL"));
+    await both((t, i) => pick(t, i === 0 ? (recording ? "96 TL" : changes.initialcorrect) : "80 TL"));
     await both(submit);
     await tabs[0].locator(".support.reading").waitFor();
     assert(
@@ -550,9 +550,12 @@ async function contracts(browser, width) {
         await warning.waitFor({ state: "hidden" });
         await p.fill("[name=tagName0]", "İki oranı birbirine eşitleme");
         await p.fill("[name=reading]", lesson.reading + " Tekrar oku.");
+        await p.fill("[name=initial1]", "81 TL");
+        assert.equal(await p.inputValue("[name=initialTag1]"), "");
+        await p.fill("[name=initial1]", lesson.initial.wrong[1]);
         await p.selectOption("[name=initialTag1]", "Y3");
         assert(await p.locator("[name=plainTag1]").isDisabled());
-        await p.fill("[name=plain]", lesson.plain.prompt + " Hesapla.");
+        await p.fill("[name=plain]", lesson.plain.prompt.replace("Son fiyat kaç TL?", "Ne kadar ödenir?"));
       }
       await fits(p);
       await shot(p, "approval-" + width);
@@ -590,7 +593,7 @@ async function contracts(browser, width) {
       } else {
         assert.deepEqual(edited.plain.wrong, lesson.plain.wrong);
         assert.deepEqual(edited.plain.wrong_tags, ["Y1", "Y3"]);
-        assert.equal(edited.plain.prompt, lesson.plain.prompt + " Hesapla.");
+        assert.equal(edited.plain.prompt, lesson.plain.prompt.replace("Son fiyat kaç TL?", "Ne kadar ödenir?"));
         assert.equal(edited.reading, lesson.reading + " Tekrar oku.");
         assert.equal(
           edited.misconceptions.Y1.ad,
@@ -770,7 +773,7 @@ async function stepReport(browser, width) {
         assert.equal(id, key === "probe" ? "Y2" : "Y1");
         assert.deepEqual(
           await section.locator("li span,li div,li b").allTextContents(),
-          [id, ad, String(count)],
+          [id, stats.selected_options[key][id] + " · " + ad, String(count)],
         );
       }
       await fits(teacher);

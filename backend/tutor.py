@@ -132,10 +132,10 @@ class _ExtendedDraft(_DraftLesson):
         tags = {}
         for name in ("initial", "probe", "transfer"):
             ids = []
-            for option, item in zip(data[name]["wrong"], getattr(self.supports, name), strict=True):
+            for item in getattr(self.supports, name):
                 tag = f"Y{len(tags) + 1}"
                 tags[tag] = Misconception(
-                    ad=f"{option[:120]} — {item.reason} (öneri)", note=item.follow_up,
+                    ad=f"{item.reason} (öneri)", note=item.follow_up,
                 )
                 ids.append(tag)
             data[name]["wrong_tags"] = ids

@@ -69,6 +69,8 @@ class ClassroomReport(Input):
     wrong_choices: list[WrongChoice] | None = None
     wrong_choices_by_step: dict[str, list[WrongChoice]] | None = None
     listened: int | None = None
+    selected_options: dict[str, dict[str, str]] | None = None
+    untagged_errors: dict[str, int] | None = None
 
 
 def digest(key):
@@ -308,9 +310,25 @@ def routes(engine):
             or room.lesson.get("plain")
             or any(room.lesson[step].get("wrong_tags") for step in ("initial", "probe", "transfer"))
         ):
+            # Each tag is unique within its step. Resolve against the immutable
+            # published choices rather than storing answer text in completed attempts.
+            stats["selected_options"] = {
+                step: dict(zip(q.get("wrong_tags") or [], q["wrong"]))
+                for step in ("initial", "plain", "probe", "transfer")
+                if (q := room.lesson.get(step)) and q.get("wrong_tags")
+            }
+            stats["untagged_errors"] = dict(Counter(
+                step for state in states for step, correct in state["scores"].items()
+                if not correct and step not in state.get("tags", {})
+            ))
+
+            def label(tag):
+                ad = misconceptions.get(tag, {}).get("ad", tag)
+                return ad.rsplit(" — ", 1)[-1] if ad.endswith("(öneri)") else ad
+
             by_step = {
                 step: [
-                    {"id": tag, "ad": misconceptions.get(tag, {}).get("ad", tag), "count": count}
+                    {"id": tag, "ad": label(tag), "count": count}
                     for tag, count in sorted(counter.items(), key=lambda pair: (-pair[1], pair[0]))
                 ]
                 for step, counter in counts.items()

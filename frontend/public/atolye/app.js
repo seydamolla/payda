@@ -518,6 +518,13 @@ function preview(lesson, ai, previous) {
   }
   const approval = form.elements.namedItem("approved");
   form.oninput = ({ target }) => {
+    const changed = /^(initial|probe|transfer)([01])$/.exec(target.name);
+    if (changed && tags.length) {
+      const select = form.elements.namedItem(changed[1] + "Tag" + changed[2]);
+      select.value = "";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      $("approvalHint").textContent = "Şık değişti. Yanılgı etiketini yeniden seçin veya iki etiketi de kaldırın.";
+    }
     if (target.name?.startsWith("tagName")) {
       const i = Number(target.name.slice(7));
       for (const select of form.querySelectorAll("select"))
@@ -609,25 +616,26 @@ function reportExtras(d) {
   // A new report omits empty steps. The legacy list repeats initial.
   if (byStep && typeof byStep === "object" && !Array.isArray(byStep)) {
     for (const [key, title] of Object.entries(reportSteps))
-      groups.push([title, Array.isArray(byStep[key]) ? byStep[key] : []]);
+      groups.push([title, Array.isArray(byStep[key]) ? byStep[key] : [], key]);
   } else if (Array.isArray(d.wrong_choices)) {
     groups.push(["İlk sorudaki etiketli yanlışlar", d.wrong_choices]);
   }
   if (!groups.length) return listened;
   return (
     listened +
-    `<p class="helper">Etiketli yanlışlar devam eden oturumları da kapsar. Etiketler öğretmene öneridir. Her katılım ayrı sayılır.</p>` +
+    `<p class="helper">Etiketli yanlışlar devam eden oturumları da kapsar. Destek sayıları yalnız tamamlanan oturumlardan gelir. Etiketler öğretmene öneridir. Her katılım ayrı sayılır.</p>` +
     groups
       .map(
-        ([title, choices]) => `<section class="wrongReport">
+        ([title, choices, step]) => `<section class="wrongReport">
     <h3>${title}</h3>
+    ${d.untagged_errors?.[step] ? `<p>Etiketsiz yanlış sayısı ${escapeText(d.untagged_errors[step])}</p>` : ""}
     ${
       choices.length
         ? `<ol>${[...choices]
             .sort((a, b) => b.count - a.count)
             .map(
               (item) =>
-                `<li><span>${escapeText(item.id)}</span><div>${escapeText(item.ad || item.id)}</div><b>${escapeText(item.count)}</b></li>`,
+                `<li><span>${escapeText(item.id)}</span><div>${escapeText([d.selected_options?.[step]?.[item.id], item.ad || item.id].filter(Boolean).join(" · "))}</div><b>${escapeText(item.count)}</b></li>`,
             )
             .join("")}</ol>`
         : "<p>Bu aşamada etiketli yanlış yok.</p>"

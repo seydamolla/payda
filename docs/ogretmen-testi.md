@@ -61,3 +61,34 @@ Tarih: 19 Aralık 2026 · Dal: `feat/diagnostics`
 - **Etiket uyum oranı:** `—` *(henüz ölçülmedi)*
 - **Soruyu okuyamayan / uzun metinde takılan öğrenci örneği var mı?** *Henüz öğretmene sorulmadı.*
 - **Öğretmenin önerdiği yeni etiket veya not:** *Henüz alınmadı.*
+
+---
+
+## 5. Sentetik Sınıf Simülasyonu (Yalnızca Sistem ve Rapor Testi)
+
+> [!NOTE]
+> Bu bölüm **yalnızca sentetik sistem/rapor testidir**; gerçek öğretmen veya öğrenci verisi **değildir** ve Bölüm 3–4'teki gerçek öğretmen doğrulamasının yerine geçmez.
+>
+> **Yapay zekâ modelinin kafasını karıştırmaz:** `scripts/simulate_synthetic_class.py` Ollama veya herhangi bir LLM'i **hiç çağırmaz**, model eğitimi yapmaz ve varsayılan olarak geçici SQLite veritabanında yalıtılmış şekilde çalışır. `backend/learning.py` kararları kural tabanlıdır ve oturum bitince soru/cevap metni silinir (`scrubbed_states_valid = True`).
+
+### Çalıştırma komutları
+
+```powershell
+# Yeni rastgele 20 sentetik öğrenciyle rapor üret
+python scripts/simulate_synthetic_class.py
+
+# Tekrarlanabilir tohum (seed) ile 20 sentetik öğrenci
+python scripts/simulate_synthetic_class.py --seed 42 --students 20
+
+# Yerelde çalışan prova sunucusuna sentetik sınıf ekle (yalnızca 127.0.0.1 / localhost)
+python scripts/simulate_synthetic_class.py --base-url http://127.0.0.1:8231
+```
+
+### Kayıtlı örnek koşu (`--seed 42 --students 20`, **sentetik**)
+
+- **Başlayan / tamamlanan oturum (`started` / `completed`):** `20` / `20`
+- **İlk soru doğru (`initial`) / yeni soru doğru (`transfer`) / emin yanlış (`confident_errors`):** `3` / `17` / `5`
+- **Destek yolları (`routes`):** `{"direct": 2, "foundation": 6, "reading": 7, "strategy": 5}`
+- **İlk soru etiketli yanlışlar (`wrong_choices`):** `Y1: 10`, `Y2: 7` *(takip sorusunda `Y3` 3 oturumda görüldü)*
+- **Sesli dinleme (`listened`):** `17`
+- **Oturum sonu veri temizliği (`scrubbed_states_valid`):** `True` *(yalnızca `step`, `scores`, `route`, `confidence`, `tags`, `listened` saklandı)*

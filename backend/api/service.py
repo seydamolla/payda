@@ -8,6 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from backend.ai import (
+    AnswerKeyEntry,
     ContentGenerator,
     GenerationRequest,
     OllamaClient,
@@ -71,7 +72,7 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
         variant_kind: str | None = None,
     ) -> None:
         prior = existing_by_key.get((code, item_id, variant_kind))
-        if prior is not None:
+        if prior is not None and code not in {"MISSING_SOURCE_REF", "INVALID_SOURCE_REF"}:
             findings.append(prior)
             return
         findings.append(
@@ -143,22 +144,35 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
         failed += term_violations
 
     # Check 3: Source reference grounding
-    missing_refs = 0
+    valid_refs = {
+        (src.id, b.id) for src in project.sources for b in src.blocks
+        if b.included and b.source_id == src.id
+    }
+    invalid_refs = 0
     for variant in revision.variants:
         for item in variant.items:
             if not item.source_refs:
-                missing_refs += 1
+                invalid_refs += 1
                 _add_finding(
                     "MISSING_SOURCE_REF",
                     "Soru herhangi bir kaynak bloğa bağlanmamış.",
-                    "warning",
+                    "blocking",
                     item_id=item.id,
                     variant_kind=variant.kind,
                 )
-    if missing_refs == 0:
+            elif any((ref.source_id, ref.block_id) not in valid_refs for ref in item.source_refs):
+                invalid_refs += 1
+                _add_finding(
+                    "INVALID_SOURCE_REF",
+                    "Soru geçersiz, dışlanmış veya farklı bir kaynağa ait blok referansı içeriyor.",
+                    "blocking",
+                    item_id=item.id,
+                    variant_kind=variant.kind,
+                )
+    if invalid_refs == 0:
         passed += 1
     else:
-        pending_review += missing_refs
+        failed += invalid_refs
 
     # Check 4: Requested support fields present
     missing_supports = 0
@@ -304,9 +318,14 @@ class PaydaBackendService:
                 raise ValueError("Üretim için dahil edilmiş en az bir kaynak blok eklemelisiniz.")
 
             locked_items = {}
+            existing_keys = self.store.get_answer_keys(project.id)
+            existing_answer_keys = {}
             if project.current_revision and previous_status != "SOURCES_READY":
                 for variant in project.current_revision.variants:
                     locked_items[variant.kind] = variant.items
+                    existing_answer_keys[variant.kind] = [
+                        AnswerKeyEntry.model_validate(entry) for entry in existing_keys.get(variant.kind, [])
+                    ]
 
             ai_request = GenerationRequest(
                 project_id=project.id,
@@ -321,6 +340,7 @@ class PaydaBackendService:
                 regenerate_item_id=payload.regenerate_item_id,
                 target_variant_kind=payload.variant_kind,
                 locked_items=locked_items,
+                existing_answer_keys=existing_answer_keys,
             )
 
             generator = self._generator_factory()
@@ -331,20 +351,30 @@ class PaydaBackendService:
 
             # Merge regenerated single variant while keeping untouched variants intact.
             merged_variants = list(ai_output.variants)
+            if project.current_revision and previous_status != "SOURCES_READY" and not payload.regenerate_item_id:
+                old_variants = {variant.kind: variant for variant in project.current_revision.variants}
+                # No draft was generated for a fully locked variant. Keep its existing instructional text.
+                merged_variants = [
+                    old_variants[v.kind].model_copy(update={
+                        "supports": v.supports,
+                        "items": v.items,
+                        "estimated_pages": v.estimated_pages,
+                        "second_language_note": old_variants[v.kind].second_language_note if v.supports.second_language else None,
+                    })
+                    if v.kind in old_variants and all(item.is_locked for item in v.items) else v
+                    for v in merged_variants
+                ]
             if payload.variant_kind and project.current_revision and previous_status != "SOURCES_READY":
                 existing_others = [
                     v for v in project.current_revision.variants if v.kind != payload.variant_kind
                 ]
-                merged_variants = existing_others + list(ai_output.variants)
+                merged_variants = existing_others + merged_variants
                 merged_variants.sort(key=lambda v: 0 if v.kind == "standard" else 1)
 
-            existing_keys = self.store.get_answer_keys(project.id)
             merged_keys = dict(ai_output.teacher_answer_keys)
             if payload.variant_kind:
                 for k, entries in existing_keys.items():
                     if k != payload.variant_kind:
-                        from backend.ai.schemas import AnswerKeyEntry
-
                         merged_keys[k] = [AnswerKeyEntry.model_validate(e) for e in entries]  # type: ignore[index]
 
             revision = RevisionModel(

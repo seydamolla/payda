@@ -229,6 +229,7 @@ class GenerationRequest(BaseModel):
     regenerate_item_id: str | None = None
     target_variant_kind: VariantKind | None = None
     locked_items: dict[VariantKind, list[GeneratedItem]] = Field(default_factory=dict)
+    existing_answer_keys: dict[VariantKind, list[AnswerKeyEntry]] = Field(default_factory=dict)
 
 
 class GenerationFinding(BaseModel):

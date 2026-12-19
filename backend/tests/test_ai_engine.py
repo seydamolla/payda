@@ -296,7 +296,7 @@ def test_content_generator_full_flow_and_student_safe_stripping() -> None:
         estimated_minutes=20,
         question_count=2,
         learning_goal="Öğrenci eşit paydalı kesir problemlerini adım adım çözer.",
-        source_blocks=_make_source_blocks(confirmed=False),
+        source_blocks=_make_source_blocks(confirmed=True),
         support_preferences={
             "standard": VariantSupportConfig(),
             "supported": VariantSupportConfig(
@@ -316,8 +316,8 @@ def test_content_generator_full_flow_and_student_safe_stripping() -> None:
     assert output.concept_analysis is not None
     assert "supported" in output.second_language_notes
 
-    # Unconfirmed source warning emitted
-    assert any(f.code == "UNCONFIRMED_SOURCE_BLOCKS" for f in output.findings)
+    # Confirmed inputs are not flagged
+    assert not any(f.code == "UNCONFIRMED_SOURCE_BLOCKS" for f in output.findings)
 
     # Supported variant repaired after forbidden word "kolay"
     supported = next(v for v in output.variants if v.kind == "supported")
@@ -429,3 +429,16 @@ def test_unlinked_concepts_stay_unlinked(refs):
     assert telemetry.total_attempts == 2
     assert all(c.source_block_ids == [] for c in out.concepts)
     assert len(warnings) >= len(out.concepts)
+
+
+def test_unconfirmed_source_warns_and_never_becomes_a_verified_reference():
+    raw = _sample_variant_json(count=1, with_supports=False)
+    gen = ContentGenerator(client=_mock_ollama_client([raw] * 2),
+                           retry_manager=RetryManager(max_attempts=2, sleep_fn=lambda _: None))
+    request = GenerationRequest(subject="Matematik", grade_level=5, learning_goal="Kesirleri toplama",
+        question_count=1, source_blocks=_make_source_blocks(confirmed=False),
+        support_preferences={"standard": VariantSupportConfig()})
+    result = gen.generate(request, model="test", run_concept_analysis=False)
+    assert any(f.code == "UNCONFIRMED_SOURCE_BLOCKS" for f in result.findings)
+    assert not result.variants[0].items[0].source_refs
+    assert any(f.severity == "blocking" for f in result.findings)

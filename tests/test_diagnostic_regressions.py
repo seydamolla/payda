@@ -27,7 +27,7 @@ def fixed_hardware(monkeypatch):
     ))
 
 
-def _seed_project(app, items=None, keys=(), supports=SUPPORTS):
+def _seed_project(app, items=None, keys=(), supports=SUPPORTS, first_text="Bitkiler su ve ışığa ihtiyaç duyar."):
     sources = [
         SourceModel(
             id=source_id, project_id="p", kind="text", created_at=NOW,
@@ -35,7 +35,7 @@ def _seed_project(app, items=None, keys=(), supports=SUPPORTS):
                                included=included, teacher_confirmed=True)],
         )
         for source_id, block_id, content, included in [
-            ("source-1", "block-1", "Bitkiler su ve ışığa ihtiyaç duyar.", True),
+            ("source-1", "block-1", first_text, True),
             ("source-2", "block-2", "Tepsinin sabah 3/8, öğleden sonra 2/8 kesri satıldı.", True),
             ("source-3", "block-3", "Başka bir tepside 7/8 börek var.", False),
         ]
@@ -73,7 +73,8 @@ def _mock_generator(responses):
     )
 
 
-@pytest.mark.parametrize("refs", [None, [], ["unknown"], ["block-3"], ["block-2", "unknown"]])
+@pytest.mark.parametrize("refs", [None, [], ["unknown"], ["block-3"], ["block-2", "unknown"],
+                                  ["block-2", "block-1"], ["block-1", "block-2"]])
 def test_h3_invalid_model_references_retry_and_prevent_approval(tmp_path, refs):
     draft = json.loads(_sample_variant_json(count=1, with_supports=False))
     if refs is None:
@@ -101,7 +102,7 @@ def test_h3_valid_model_references_preserved(tmp_path, refs):
     generator = _mock_generator([_sample_concept_json("block-2"), json.dumps(draft)])
     app = create_app(data_dir=tmp_path, generator_factory=lambda: generator, run_jobs_in_thread=False)
     client = TestClient(app)
-    updated = _generate(client, _seed_project(app))
+    updated = _generate(client, _seed_project(app, first_text="Tepsinin kalan kesrini bütünden çıkararak bul."))
     revision = updated["current_revision"]
     assert [ref["block_id"] for ref in revision["variants"][0]["items"][0]["source_refs"]] == refs
     assert revision["checks"]["failed_count"] == 0

@@ -201,3 +201,17 @@ def test_subject_limits_for_model_suggestions(domain, valid, invalid):
     data["probe"][0]["reason"] = invalid
     with pytest.raises(ValidationError):
         schema.model_validate(data)
+
+
+@pytest.mark.parametrize("content,confirmed", [
+    ("Gezegenlerin 3/8 oranı gözlendi.", True),
+    ("Güneş tutulması ve gezegenler.", True),
+    ("Tepsinin satılan kesri 3/8 olur.", False),
+])
+def test_each_block_requires_evidence_and_confirmation(content, confirmed):
+    req = request_for_generation()
+    req.source_blocks[0].text = content
+    req.source_blocks[0].teacher_confirmed = confirmed
+    result = generator_with_refs(["blk-1", "wrong"]).generate(req, model="test", run_concept_analysis=False)
+    assert not result.variants[0].items[0].source_refs
+    assert any("wrong" in issue.message and issue.severity == "blocking" for issue in result.findings)

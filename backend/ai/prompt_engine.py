@@ -213,7 +213,7 @@ class PromptEngine:
             f"{concept_section}"
             f"\nDestek ve Uyarlama Kuralları:\n{support_rules}\n"
             "\nSoru ve Cevap Anahtarı Kuralları:\n"
-            "- Her soru `source_block_ids` alanında dayandığı kaynak blok id'sini içermelidir.\n"
+            "- Her sorunun `source_block_ids` alanına yalnız o soruyu doğrudan destekleyen onaylı blokları yaz. Her blok ayrı kontrol edilir.\n"
             "- `question_type`: multiple_choice, open_ended, short_answer veya step_problem.\n"
             "- Çoktan seçmeli sorularda 4 seçenek (`choices`) üret.\n"
             "- Her soru için `teacher_answer`, `explanation`, `total_points` ve en az 1 ölçüt içeren `rubric` "

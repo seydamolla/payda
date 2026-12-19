@@ -1,5 +1,7 @@
 """Student worksheet PDFs. Only student-facing fields are read."""
 
+import re
+
 from reportlab.platypus import NextPageTemplate, PageBreak
 
 from .layout import coerce_layout
@@ -23,7 +25,12 @@ def _worksheet_story(activity, wide_or_layout):
         paragraph(activity.adapted_text, style["body"]),
     ]
     for number, question in enumerate(activity.questions, 1):
-        question_parts = [paragraph(f"{number}. {question.prompt}", style["question"])]
+        prompt_text = (
+            question.prompt
+            if re.match(rf"^\s*{number}\.\s+", question.prompt)
+            else f"{number}. {question.prompt}"
+        )
+        question_parts = [paragraph(prompt_text, style["question"])]
         if question.hint:
             question_parts.append(paragraph(f"İpucu: {question.hint}", style["hint"]))
         rtype = resolve_response_type(question, activity.subject)

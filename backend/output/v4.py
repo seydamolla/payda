@@ -29,8 +29,6 @@ def _source_text(header: dict | None, job: dict | None = None) -> str:
             return header["source_text"]
         if isinstance(header.get("sources"), dict):
             return "\n".join(str(v) for v in header["sources"].values())
-        if isinstance(header.get("adapted_text"), str):
-            return header["adapted_text"]
     if isinstance(job, dict) and isinstance(job.get("source_text"), str):
         return job["source_text"]
     return ""

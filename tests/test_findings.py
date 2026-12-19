@@ -207,3 +207,12 @@ def test_export_allowed_and_pending_count():
     assert pending_count(final, rev=2) == 0
     allowed_after, _ = export_allowed(final, rev=2)
     assert allowed_after is True
+
+
+def test_pending_count_and_export_allowed_reject_invalid_rev():
+    import pytest
+    for bad_rev in (0, -1, True):
+        with pytest.raises(ValueError):
+            pending_count([], bad_rev)
+        with pytest.raises(ValueError):
+            export_allowed([], bad_rev)

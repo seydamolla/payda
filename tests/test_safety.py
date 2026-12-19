@@ -241,3 +241,31 @@ class IntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_legitimate_history_onaylandi_in_source_allowed():
+    src = "Lozan Antlaşması 23 Ağustos 1923 tarihinde TBMM tarafından onaylandı."
+    ctx = Context.model_validate({
+        "sources": {"B1": src},
+        "goal": "Tarihi belirle.",
+        "protected": ["23 Ağustos 1923"],
+    })
+    item, _ = _make(
+        source=src,
+        adapted_text=src,
+        subject="Tarih",
+        title="Lozan Antlaşması",
+        questions=[{
+            "id": "q1", "source_id": "B1", "skill": "Tarih",
+            "prompt": "Antlaşma hangi tarihte onaylandı?",
+        }],
+        answers={"q1": "23 Ağustos 1923"},
+    )
+    assert validate(item.model_dump(), ctx.model_dump()).status == "READY"
+
+
+def test_script_markup_blocked_even_when_in_source():
+    src = "Metin <script>alert(1)</script> içerir."
+    item, ctx = _make(source=src, adapted_text=src)
+    issues = [i for i in safety_issues(item, ctx) if i.code == "MARKUP"]
+    assert issues and all(i.severity == "BLOCKED" for i in issues)

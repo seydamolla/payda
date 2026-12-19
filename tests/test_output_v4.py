@@ -260,3 +260,83 @@ class TestV4LibraryFixture:
                 requested=1,
                 read_state=lambda: (1, 1, bad_digest, 0),
             )
+
+
+def test_student_package_rejects_adapted_text_label_bypass():
+    job = {
+        "job_id": "j_bypass",
+        "rev": 1,
+        "status": "REVIEW",
+        "findings": [],
+        "variants": [
+            {"id": "standard", "items": [{"family_id": "q1", "source_refs": ["B1"], "prompt": "Soru?"}]},
+            {"id": "guided", "items": [{"family_id": "q1", "source_refs": ["B1"], "prompt": "Soru?"}]},
+        ],
+        "teacher_keys": {"q1": "Cevap metni"},
+    }
+    with pytest.raises(PermissionError):
+        student_package(
+            job,
+            [{"variant_id": "standard", "copies": 1}],
+            header={"title": "Başlık", "subject": "Türkçe", "adapted_text": "BEP kolay metin"},
+        )
+
+
+def test_export_v4_validates_header_and_rev_match():
+    from backend.output.gate import export_v4, fingerprint_v4
+
+    job = {
+        "job_id": "j_gate",
+        "rev": 4,
+        "status": "REVIEW",
+        "findings": [],
+        "variants": [
+            {"id": "standard", "items": [{"family_id": "q1", "source_refs": ["B1"], "prompt": "Hangi hafta daha fazla? Farkı açıkla."}]},
+            {"id": "guided", "items": [{"family_id": "q1", "source_refs": ["B1"], "prompt": "Sayıları yaz. Farkı açıkla."}]},
+        ],
+        "teacher_keys": {"q1": "İkinci hafta, 13 kitap fazla."},
+    }
+    ctx = {
+        "sources": {"B1": "Okul kütüphanesinde ilk hafta 32 kitap, ikinci hafta 45 kitap ödünç verildi."},
+        "goal": "İki miktarı karşılaştır ve farkı açıkla.",
+        "protected": ["32", "45"],
+    }
+    plan = [{"variant_id": "standard", "copies": 1}]
+
+    # Smuggled forbidden label via header["title"] must be rejected as BLOCKED.
+    bad_header = {"title": "BEP kolay başlık", "subject": "Matematik"}
+    bad_digest = fingerprint_v4(job, ctx, plan, bad_header)
+    with pytest.raises(PermissionError):
+        export_v4(
+            "student_pdf", job, ctx, plan, bad_header,
+            requested=4, read_state=lambda: (4, 4, bad_digest, 0),
+        )
+
+    # Mismatched job["rev"] vs requested must be rejected.
+    good_header = {"title": "Kütüphanede iki hafta", "subject": "Matematik"}
+    stale_job = {**job, "rev": 3}
+    stale_digest = fingerprint_v4(stale_job, ctx, plan, good_header)
+    with pytest.raises(PermissionError):
+        export_v4(
+            "student_pdf", stale_job, ctx, plan, good_header,
+            requested=4, read_state=lambda: (4, 4, stale_digest, 0),
+        )
+
+
+def test_v1_gate_export_preserves_open_question_template():
+    from backend.output.gate import export, fingerprint
+
+    ctx = {"sources": {"s1": "Güneş doğdu."}, "goal": "Yorumla."}
+    data = {
+        "title": "Sabah",
+        "subject": "Türkçe",
+        "instruction": "Açıkla.",
+        "adapted_text": "Güneş doğdu.",
+        "questions": [{"id": "q1", "source_id": "s1", "skill": "Yorumla.", "prompt": "Ne hissettin?", "kind": "open"}],
+        "answers": {"q1": "Farklı gerekçeli yanıtlar kabul edilir."},
+    }
+    items = [(data, ctx, 1)]
+    digest = fingerprint(items)
+    pdf_bytes = export("student_pdf", items, requested=1, read_state=lambda: (1, 1, digest, 0))
+    text = PdfReader(BytesIO(pdf_bytes)).pages[0].extract_text()
+    assert "Gerekçeni yaz" in text

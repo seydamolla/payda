@@ -195,11 +195,13 @@ def reconcile(
 
 def pending_count(records: list[FindingRecord], rev: int) -> int:
     """Return the count of OPEN findings for rev (compatible with gate.read_state)."""
+    _validate_rev(rev)
     return sum(1 for r in records if r.status == "OPEN" and r.rev == rev)
 
 
 def export_allowed(records: list[FindingRecord], rev: int) -> tuple[bool, str]:
     """Allow export only when no OPEN findings exist for rev."""
+    _validate_rev(rev)
     open_records = [r for r in records if r.status == "OPEN" and r.rev == rev]
     if not open_records:
         return (True, "Açık bulgu yok; dışa aktarım için engel görünmüyor.")

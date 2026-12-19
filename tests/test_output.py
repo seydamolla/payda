@@ -151,3 +151,14 @@ class OutputTests(TestCase):
     def test_empty_batch_fails(self):
         with self.assertRaises(ValueError):
             worksheet_batch([])
+
+
+def test_prompt_starting_with_matching_number_does_not_double_number():
+    item = activity()
+    item.questions = [SimpleNamespace(
+        prompt="1. Her haftanın kitap sayısını yaz.\n2. Farkı açıkla.",
+        hint=None,
+    )]
+    text = pdf_pages(worksheet_pdf(item))[0].extract_text()
+    assert "1. 1." not in text
+    assert "1. Her haftanın kitap sayısını yaz." in text

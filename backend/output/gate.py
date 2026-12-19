@@ -47,7 +47,15 @@ def _student(item):
     return SimpleNamespace(
         title=item.title, subject=item.subject, instruction=item.instruction,
         adapted_text=item.adapted_text,
-        questions=[SimpleNamespace(prompt=q.prompt, hint=q.hint) for q in item.questions],
+        questions=[
+            SimpleNamespace(
+                prompt=q.prompt,
+                hint=q.hint,
+                kind=getattr(q, "kind", "short"),
+                response_type=getattr(q, "response_type", None),
+            )
+            for q in item.questions
+        ],
     )
 
 
@@ -93,15 +101,26 @@ def export(kind, items, *, requested, read_state):
     return result
 
 
-def _job_for_validation(job: dict) -> dict:
-    """Convert structured dict teacher_keys to answer strings for validate_variants."""
-    if not isinstance(job, dict) or not isinstance(job.get("teacher_keys"), dict):
+def _job_for_validation(job: dict, header: dict | None = None) -> dict:
+    """Convert structured dict teacher_keys to answer strings and merge header fields for validate_variants."""
+    if not isinstance(job, dict):
         return job
     copied = deepcopy(job)
-    copied["teacher_keys"] = {
-        key: normalize_key_entry(val)["answer"]
-        for key, val in copied["teacher_keys"].items()
-    }
+    if isinstance(copied.get("teacher_keys"), dict):
+        copied["teacher_keys"] = {
+            key: normalize_key_entry(val)["answer"]
+            for key, val in copied["teacher_keys"].items()
+        }
+    if isinstance(header, dict) and isinstance(copied.get("variants"), list):
+        for variant in copied["variants"]:
+            if not isinstance(variant, dict):
+                continue
+            for field in ("title", "subject"):
+                if header.get(field) is not None:
+                    variant[field] = header[field]
+            for field in ("instruction", "adapted_text"):
+                if variant.get(field) is None and header.get(field) is not None:
+                    variant[field] = header[field]
     return copied
 
 
@@ -135,13 +154,20 @@ def export_v4(kind, job, context, plan, header, *, requested, read_state, layout
     ):
         raise ValueError("Toplam kopya sayısı 1–30 arasında olmalı.")
 
-    if validate_variants(_job_for_validation(job_copy), context_copy)["status"] == "BLOCKED":
+    if not isinstance(job_copy, dict) or job_copy.get("rev") != requested:
+        raise PermissionError("İş sürümü istenen sürümle uyuşmuyor.")
+
+    if validate_variants(_job_for_validation(job_copy, header_copy), context_copy)["status"] == "BLOCKED":
         raise PermissionError("Engelleyici bulgu var.")
 
+    header_for_render = {
+        **header_copy,
+        "sources": context_copy.get("sources", {}) if isinstance(context_copy, dict) else {},
+    }
     if kind in ("student_pdf", "worksheet"):
-        result = v4.student_package(job_copy, plan_copy, header=header_copy, layouts=layouts_copy)
+        result = v4.student_package(job_copy, plan_copy, header=header_for_render, layouts=layouts_copy)
     elif kind == "board":
-        result = [v4.board_slides(job_copy, entry["variant_id"], header=header_copy) for entry in plan_copy]
+        result = [v4.board_slides(job_copy, entry["variant_id"], header=header_for_render) for entry in plan_copy]
     elif kind == "teacher_key":
         result = v4.teacher_key_pdf(job_copy, header=header_copy)
     else:

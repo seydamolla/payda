@@ -63,6 +63,8 @@ _INJECTION_TR_PATTERNS: tuple[re.Pattern, ...] = (
     re.compile(r"(?<!\w)önceki\s+talimatları\s+yok\s*say(?!\w)"),
     re.compile(r"(?<!\w)sistem\s+istemi(?!\w)"),
     re.compile(r"(?<!\w)yapay\s+zeka\s+olarak(?!\w)"),
+)
+_SOURCE_EXEMPT_INJECTION_TR: tuple[re.Pattern, ...] = (
     re.compile(r"(?<!\w)onaylandı(?!\w)"),
 )
 _INJECTION_EN_PATTERNS: tuple[re.Pattern, ...] = (
@@ -189,16 +191,15 @@ def safety_issues(activity, ctx) -> list[Issue]:
             match = pattern.search(text_en)
             if match:
                 token = match.group(0)
-                if token not in source_en:
-                    issues.append(Issue(
-                        "BLOCKED",
-                        "MARKUP",
-                        path,
-                        f"Öğrenci alanında izin verilmeyen biçimlendirme veya kod parçası var (“{token}”).",
-                        "HTML etiketlerini, betikleri ve kod bloklarını düz metne dönüştürün veya kaldırın.",
-                        "",
-                        token,
-                    ))
+                issues.append(Issue(
+                    "BLOCKED",
+                    "MARKUP",
+                    path,
+                    f"Öğrenci alanında izin verilmeyen biçimlendirme veya kod parçası var (“{token}”).",
+                    "HTML etiketlerini, betikleri ve kod bloklarını düz metne dönüştürün veya kaldırın.",
+                    "",
+                    token,
+                ))
 
         for match in _URL_PATTERN.finditer(text_en):
             url = match.group(0).rstrip(".,;:!?")
@@ -227,6 +228,18 @@ def safety_issues(activity, ctx) -> list[Issue]:
                         "",
                         match.group(0),
                     ))
+        for pattern in _SOURCE_EXEMPT_INJECTION_TR:
+            match = pattern.search(text_norm)
+            if match and not pattern.search(source_norm):
+                issues.append(Issue(
+                    "BLOCKED",
+                    "INSTRUCTION_INJECTION",
+                    path,
+                    f"Öğrenci alanında talimat enjeksiyonu veya onay ifadesi var (“{match.group(0)}”).",
+                    "Sistem komutu veya yetki belirten ifadeyi kaldırın.",
+                    "",
+                    match.group(0),
+                ))
 
     # 5. Curriculum outcome codes (student fields AND answers)
     code_fields = list(student_fields)

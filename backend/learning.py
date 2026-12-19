@@ -9,11 +9,12 @@ from typing import Literal
 from uuid import UUID
 
 
-from fastapi import APIRouter, HTTPException, Header, Response
+from fastapi import APIRouter, HTTPException, Header, Request, Response
 from pydantic import Field
 from sqlalchemy import Table, Column, String, JSON, Integer, select, insert, update, delete
 
-from .database import Base, now
+from .database import Base, Projects, now
+from .quality.workshop import STEPS, source_error
 from .schemas import Input
 from . import tutor, workshop_jobs
 from .workshop_jobs import Draft
@@ -43,6 +44,8 @@ class Publish(Input):
     name: str = Field(min_length=1, max_length=64)
     lesson: tutor.Lesson
     approved: bool = Field(strict=True)
+    project_id: UUID | None = None
+    project_rev: int | None = Field(default=None, ge=0, strict=True)
     reviewed: list[Literal["initial", "plain", "probe", "transfer"]] = Field(default_factory=list)
 
 
@@ -250,6 +253,36 @@ def advance(state, body):
     return feedback
 
 
+def _price_evidence(question, excerpt):
+    verified = tutor._percentage(question)
+    if verified is None:
+        return None
+    amount, rate, _ = verified
+    return any((int(a), int(r)) == (amount, rate)
+               for a, r in tutor.PRICE_PAIR.findall(excerpt))
+
+
+def _check_sources(conn, body: Publish):
+    has_refs = any(getattr(body.lesson, step) and getattr(body.lesson, step).source_refs for step in STEPS)
+    if not has_refs and body.project_id is None and body.project_rev is None:
+        return  # Existing text-only and manually created activities.
+    if body.project_id is None or body.project_rev is None:
+        raise HTTPException(422, "Kaynak alıntılarını doğrulamak için proje ve sürüm gerekli.")
+    project = conn.execute(
+        select(Projects.rev, Projects.sources).where(Projects.id == str(body.project_id))
+    ).first()
+    if not project or project.rev != body.project_rev:
+        raise HTTPException(409, "Kaynak projesi değişti veya artık kullanılamıyor.")
+    blocks = {
+        block["id"]: block["text"]
+        for source in project.sources for block in source["blocks"]
+        if block["included"] and block["teacher_confirmed"]
+    }
+    error = source_error(body.lesson, blocks, price_pair=_price_evidence)
+    if error:
+        raise HTTPException(422, error)
+
+
 def routes(engine):
     api = APIRouter(prefix="/learn", tags=["Öğrenme atölyesi"])
 
@@ -264,12 +297,21 @@ def routes(engine):
         return lesson
 
     @api.post("/publish", status_code=201, response_model=PublishedRoom)
-    def publish(body: Publish, x_generation_key: str | None = Header(default=None, max_length=128)):
+    def publish(body: Publish, request: Request, x_generation_key: str | None = Header(default=None, max_length=128)):
+        if body.generation_id is not None and (body.project_id is not None or body.project_rev is not None):
+            raise HTTPException(422, "Bir yayın için tek bir kaynak türü seçin.")
         if not body.approved:
             raise HTTPException(409, "Önce tüm soruları ve cevapları inceleyin.")
         labels = dict(initial="İlk soru", plain="Sade soru", probe="Takip sorusu", transfer="Yeni uygulama")
-        for step in tutor.check_lesson(body.lesson):
+        reasons = {}
+        for step in tutor.check_lesson(
+            body.lesson, review_reasons=reasons,
+            similarity=getattr(request.app.state, "question_similarity", None),
+            similarity_threshold=getattr(request.app.state, "question_similarity_threshold", .94),
+        ):
             if step not in body.reviewed:
+                if step in reasons:
+                    raise HTTPException(422, f"{labels[step]} — {' '.join(reasons[step])} [{step}]")
                 raise HTTPException(422, f"{labels[step]} hesapla doğrulanamadı. İşlemi ve seçenekleri kontrol edin. [{step}]")
         tutor.check_alignment(body.lesson)
         tutor.screen([body.name])
@@ -280,13 +322,18 @@ def routes(engine):
                 job = workshop_jobs.owned(conn, body.generation_id, x_generation_key)
                 if job.status != "SUCCEEDED":
                     raise HTTPException(409, "Tamamlanmamış etkinlik yayımlanamaz.")
-                workshop_jobs.check_refs(body.lesson, job.request["source"])
+                source = job.request["source"]
+                if body.lesson.source_id and body.lesson.source_id != workshop_jobs.digest(source):
+                    raise HTTPException(422, "Dersin kaynağı üretim kaydıyla eşleşmiyor.")
+                error = source_error(body.lesson, workshop_jobs.blocks(source), price_pair=_price_evidence)
+                if error:
+                    raise HTTPException(422, error)
                 if any(q and not q.source_refs for q in (
                     body.lesson.initial, body.lesson.plain, body.lesson.probe, body.lesson.transfer
                 )):
                     raise HTTPException(422, "Yayımlamadan önce eksik kaynak bağlantılarını tamamlayın.")
-            elif workshop_jobs.references(body.lesson):
-                raise HTTPException(422, "Kaynak bağlantıları için generation_id gerekli.")
+            else:
+                _check_sources(conn, body)
             while True:
                 code = secrets.token_hex(4).upper()
                 if not conn.scalar(select(rooms.c.code).where(rooms.c.code == code)):

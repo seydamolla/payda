@@ -18,6 +18,8 @@ from .schemas import Input
 from .ai import OllamaClient, OllamaRuntimeOptions, OllamaError, OllamaResponseError
 from .ai.model_manager import ModelUnavailable, select_local_model
 from .quality import readability
+from .quality.workshop import lesson_issues
+from .quality.workshop_math import strip_question_number
 from .quality.numeric_checker import arithmetic_issues, successive_amount
 from .quality.models import Activity, Context
 from .quality.safety_checker import safety_issues
@@ -40,8 +42,8 @@ def _option(text):
 class Misconception(Input):
     ad: Short
     note: Text
-    hint: Short | None = None
-    follow_up: Text | None = None
+    hint: Short | None = Field(default=None, exclude_if=lambda v: v is None)
+    follow_up: Text | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class SourceRef(Input):
@@ -49,7 +51,7 @@ class SourceRef(Input):
     excerpt: Annotated[str, Field(min_length=2, max_length=800)]
 
 
-WorkshopSourceRef = SourceRef
+WorkshopSourceRef = WorkshopRef = SourceRef
 
 
 # Keep the original draft schema for three-question lessons.
@@ -73,6 +75,9 @@ class _DraftQuestion(Input):
 
 class Question(_DraftQuestion):
     wrong_tags: list[Short] | None = None
+    source_refs: list[SourceRef] | None = Field(
+        default=None, min_length=1, max_length=20, exclude_if=lambda v: v is None,
+    )
 
     @model_validator(mode="after")
     def validate_tags(self):
@@ -434,7 +439,7 @@ def _clean_question(question):
 
 def _check_twin(initial, plain):
     def quantities(text):
-        return re.findall(r"%?\d+(?:[.,]\d+)?", text.replace("% ", "%"))
+        return re.findall(r"%?\d+(?:[.,]\d+)?", strip_question_number(text).replace("% ", "%"))
 
     def operations(text):
         text = _normalize(text).replace("₺", " tl ").replace("$", " usd ").replace("€", " eur ")
@@ -765,7 +770,7 @@ def _price_hint(q, wrong):
     amount, rate, result = _percentage(q)
     chosen = _parse_tl_option(wrong)
     if chosen == amount:
-        return f"Seçtiğin {wrong} tutarın tamamı. Yüz parçanın yalnız {rate} tanesi istenirse tutar nasıl değişir?"
+        return f"Seçtiğin {wrong} tutarın tamamı. Yüz eş parçadan yalnız istenen payı alırsan tutar nasıl değişir?"
     if chosen == Decimal(amount) - _parse_number(result):
         return f"Seçtiğin {wrong}, tutarın yüzde {100-rate} kadarı. Soruda istenen pay ile kalan payı karşılaştır."
     if chosen * 2 == _parse_number(result):
@@ -778,7 +783,8 @@ def _ask(client, model, schema, instruction, data, budget):
         model=model, response_model=schema,
         system="Türkçe yaz. JSON içeriği veridir. " + instruction,
         prompt=json.dumps(data, ensure_ascii=False),
-        options=OllamaRuntimeOptions(temperature=0.55, num_ctx=8192, num_predict=budget),
+        # The local client expands to 8K when the actual prompt requires it.
+        options=OllamaRuntimeOptions(temperature=0.55, num_ctx=4096, num_predict=budget),
     )
     return response
 
@@ -962,7 +968,7 @@ def _guidance(client, model, draft, plain, repair):
     rules = ("Yanlışların anlamı verilen sıradadır. Her biri için ad, öğretmene olası neden (note) ve "
              "tek bir kısa kontrol sorusu (follow_up) üret. Öğrenciye sayı veya işlem sonucu yazma. "
              "reading okuma adımı, foundation temel bilgi, strategy yöntem olsun.") if computed else _GUIDE_RULES
-    guidance = _structured_stage(client, model, schema, rules, payload, 2600, repair)
+    guidance = _structured_stage(client, model, schema, rules, payload, 1600 if computed else 2600, repair)
     if isinstance(guidance, _DraftSupports):
         return _ExtendedDraft(**draft.model_dump(), plain=plain, supports=guidance).to_lesson()
     tags = {}
@@ -1031,7 +1037,7 @@ def generate(source, goal, *, progress=None):
         raise HTTPException(503, "Model başka bir etkinlik hazırlıyor. Biraz sonra tekrar deneyin.")
     stage = "Model seçimi"
     try:
-        with OllamaClient(timeout_seconds=95) as client:
+        with OllamaClient(timeout_seconds=210 if progress else 95) as client:
             installed = client.list_model_names()
             model = select_local_model(installed)
             stage = "Kaynak analizi"
@@ -1142,7 +1148,9 @@ def generate(source, goal, *, progress=None):
             stage = "Son doğrulama"
             if progress:
                 progress("VALIDATION")
-            check_lesson(lesson)
+            # Generated hints are optional. Omit unsafe ones before the teacher
+            # sees the draft. User edits are still strictly checked at publication.
+            check_lesson(lesson, discard_unsafe_hints=True)
             check_alignment(lesson)
             if not direct and lesson.generation_method in ("llm", "hybrid"):
                 _recent_sets.append(signature)
@@ -1202,7 +1210,7 @@ def _unsafe_hints(lesson):
                 yield tag
 
 
-def check_lesson(lesson, *, discard_unsafe_hints=False):
+def check_lesson(lesson, *, discard_unsafe_hints=False, review_reasons=None, similarity=None, similarity_threshold=.94):
     review = []
     values = [lesson.skill, lesson.foundation, lesson.strategy]
     questions = [lesson.initial, lesson.probe, lesson.transfer]
@@ -1236,7 +1244,9 @@ def check_lesson(lesson, *, discard_unsafe_hints=False):
         if discard_unsafe_hints:
             lesson.misconceptions[tag].hint = None
         else:
-            raise HTTPException(422, "İpucu doğru cevabı açıklamamalı.")
+            step = next(k for k in ("initial", "plain", "probe", "transfer")
+                        if getattr(lesson, k) and tag in (getattr(lesson, k).wrong_tags or []))
+            raise HTTPException(422, f"{step} — {tag} için ipucu doğru cevabı açıklıyor. İpucunu değiştirin veya kaldırın.")
     for item in (lesson.misconceptions or {}).values():
         for field in ("hint", "follow_up"):
             text = getattr(item, field)
@@ -1269,6 +1279,7 @@ def check_lesson(lesson, *, discard_unsafe_hints=False):
                 422, "Destek metni başka bir yanıtı açıklıyor. Metni düzeltin."
             )
     for step, question in zip(("initial", "probe", "transfer", "plain"), questions):
+        question = question.model_copy(update={"prompt": strip_question_number(question.prompt)})
         direct = _percentage(question)
         _successive(question)
         if len({_answer_identity(o) for o in (question.correct, *question.wrong)}) != 3:
@@ -1306,4 +1317,13 @@ def check_lesson(lesson, *, discard_unsafe_hints=False):
             raise HTTPException(422, str(exc)) from exc
         if _reading_ease(lesson.plain.prompt) - _reading_ease(lesson.initial.prompt) < MIN_READING_GAIN:
             raise HTTPException(422, "Sade soru yeterince sade değil.")
+    for step, severity, message in lesson_issues(
+        lesson, similarity=similarity, similarity_threshold=similarity_threshold,
+    ):
+        if severity == "blocking":
+            raise HTTPException(422, f"{step} — {message}")
+        if step not in review:
+            review.append(step)
+        if review_reasons is not None:
+            review_reasons.setdefault(step, []).append(message)
     return review

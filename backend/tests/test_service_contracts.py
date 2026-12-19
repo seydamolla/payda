@@ -9,12 +9,14 @@ from backend.main import create_app as create_web
 
 ROOT = "/api/v1/projects"
 GOAL = "Kaynakları karşılaştırır."
+SOURCES = ["Kütüphanede roman ve hikâye kitapları bulunur.",
+           "Kütüphanede roman ve hikâye kitapları ödünç verilir."]
 
 
 def answer_key(item_id, points):
     return AnswerKeyEntry(
         item_id=item_id,
-        answer="Örnek",
+        answer="Roman ve hikâye kitapları",
         explanation=f"Açıklama {points}",
         total_points=points,
         rubric=[
@@ -38,7 +40,7 @@ def seed(store):
         dict(
             id=f"b{i}",
             source_id="s",
-            text=f"Kaynak {i}",
+            text=SOURCES[i - 1],
             order=i,
             teacher_confirmed=True,
         )
@@ -48,9 +50,9 @@ def seed(store):
         dict(
             id=f"q{i}",
             order=i,
-            prompt=f"Örnek {i} nedir?",
-            teacher_answer="Örnek",
-            source_refs=[dict(source_id="s", block_id=f"b{i}", excerpt=f"Kaynak {i}")],
+            prompt="Kütüphanede hangi kitaplar bulunur?" if i == 1 else "Kütüphanede hangi kitaplar ödünç verilir?",
+            teacher_answer="Roman ve hikâye kitapları",
+            source_refs=[dict(source_id="s", block_id=f"b{i}", excerpt=SOURCES[i - 1])],
         )
         for i in (1, 2)
     ]
@@ -102,7 +104,7 @@ def test_approval_checks_every_source(mobile, case):
     ref = item.source_refs[0]
     second = project.sources[0].blocks[1]
     item.source_refs.append(
-        ref.model_copy(update={"block_id": "b2", "excerpt": "Kaynak 2"})
+        ref.model_copy(update={"block_id": "b2", "excerpt": SOURCES[1]})
     )
     if case == "empty":
         item.source_refs.clear()
@@ -115,7 +117,7 @@ def test_approval_checks_every_source(mobile, case):
     elif case == "unconfirmed":
         second.teacher_confirmed = False
     elif case == "excerpt":
-        ref.excerpt = "Kaynak 2"
+        ref.excerpt = SOURCES[1]
     store.save_project(project, expected_rev=project.rev)
     response = client.post(ROOT + "/demo/approve", json={"base_rev": 0})
     assert response.status_code == (200 if case == "valid" else 422), response.text
@@ -158,7 +160,7 @@ def test_regeneration_preserves_stored_rubric_and_pdf(mobile, target, monkeypatc
     variant.items[0].is_locked = target is None
     store.save_project(project, expected_rev=project.rev)
     old = store.get_answer_keys("demo")["standard"][1]
-    variant.items[1].prompt = "Yeni örnek nedir?"
+    variant.items[1].prompt = "Kütüphaneden hangi kitapları ödünç alabiliriz?"
     output = GenerationOutput(
         variants=[variant],
         teacher_answer_keys={"standard": [answer_key("q1", 10), answer_key("q2", 15)]},

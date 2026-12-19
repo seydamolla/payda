@@ -14,6 +14,14 @@ from backend.ai.schemas import (
     AnswerKeyEntry, GeneratedItem, GenerationRequest, VariantSupportConfig,
 )
 from backend.tests.test_ai_engine import _make_source_blocks, _mock_ollama_client, _sample_variant_json
+from backend.quality.grounding import relevant
+
+
+PRICE_EVIDENCE = (
+    "100 TL'lik bir ürün önce %20 zamlanır ve yeni fiyatı üzerinden %20 indirim uygulanır.",
+    "40 TL'lik bir ürün önce %50 zamlanır ve yeni fiyatı üzerinden %50 indirim uygulanır.",
+    "200 TL'lik bir çanta önce %10 zamlanır ve yeni fiyatı üzerinden %10 indirim uygulanır.",
+)
 
 
 @pytest.mark.parametrize("target,key", [
@@ -27,6 +35,11 @@ def test_successive_price_target_and_wrong_keys(target, key):
     q.prompt = "100 TL önce %20 zamlanıyor, sonra %20 indirim uygulanıyor. " + target
     lesson.plain = lesson.reading = None  # This case changes the requested quantity.
     q.correct = key + " TL"
+    q.explanation = {
+        "96": "Zamlı fiyat 100 + 20 = 120 TL. İndirim 24 TL. 120 - 24 = 96 TL.",
+        "24": "Zamlı fiyat 100 + 20 = 120 TL. 120 * 0,20 = 24 TL.",
+        "4": "Zamlı fiyat 120 TL. Son fiyat 120 - 24 = 96 TL. Net azalma 100 - 96 = 4 TL.",
+    }[key]
     assert tutor._successive(q) == Decimal(key)
     tutor.check_lesson(lesson)
     q.correct = "24 TL" if key == "96" else "96 TL"
@@ -118,7 +131,7 @@ def test_original_rubric_survives_without_synthetic_questions(partial):
 
 def _draft_inputs():
     lesson = tutor.example()
-    data = lesson.model_dump(exclude={"misconceptions", "reading", "plain"})
+    data = lesson.model_dump(exclude={"misconceptions", "reading", "plain"}, exclude_none=True)
     for name in ("initial", "probe", "transfer"):
         data[name].pop("wrong_tags")
     base = tutor._DraftLesson.model_validate(data)
@@ -142,7 +155,7 @@ def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     with_context.__enter__ = Mock(return_value=client)
     with_context.__exit__ = Mock(return_value=False)
     monkeypatch.setattr(tutor, "OllamaClient", lambda **kwargs: with_context)
-    lesson = tutor.generate("Yüzdeler", "Yüzde değişimini hesapla")
+    lesson = tutor.generate(" ".join(PRICE_EVIDENCE), "Yüzde değişimini hesapla")
     assert lesson.initial.correct == lesson.plain.correct == "96 TL"
     assert lesson.initial.wrong == lesson.plain.wrong
     assert lesson.initial.wrong_tags == lesson.plain.wrong_tags
@@ -150,6 +163,8 @@ def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     assert all(t in lesson.misconceptions for q in (lesson.initial, lesson.probe, lesson.transfer)
                for t in q.wrong_tags)
     assert client.generate_structured.call_count == 3
+    assert all(relevant(q.prompt + " " + q.explanation, evidence)
+               for q, evidence in zip((lesson.initial, lesson.probe, lesson.transfer), PRICE_EVIDENCE))
     tutor.check_lesson(lesson)
 
 
@@ -202,6 +217,25 @@ def test_subject_limits_for_model_suggestions(domain, valid, invalid):
     data["probe"][0]["reason"] = invalid
     with pytest.raises(ValidationError):
         schema.model_validate(data)
+
+
+@pytest.mark.parametrize("reason", [
+    "Oranları aynı tabana uygulama", "İki olayın zamanını karıştırma",
+    "Mecazı gerçek anlam sanma", "Buharlaşma ile kaynamayı karıştırma",
+])
+def test_teacher_can_add_subject_specific_hints(reason):
+    suggestion = tutor.Misconception(ad=reason, note="Hangi bilgileri karşılaştırdın?",
+                                     hint="İki durumu ayrı incele.")
+    assert tutor.Misconception.model_validate(suggestion.model_dump()).hint == "İki durumu ayrı incele."
+    assert suggestion.ad == reason
+
+
+def test_workshop_question_retains_reviewable_source_quote():
+    data = tutor.example().initial.model_dump()
+    data["source_refs"] = [dict(block_id="B1", excerpt=PRICE_EVIDENCE[0])]
+    question = tutor.Question.model_validate(data)
+    assert question.model_dump()["source_refs"] == data["source_refs"]
+    assert relevant(question.prompt + " " + question.explanation, question.source_refs[0].excerpt)
 
 
 @pytest.mark.parametrize("content,confirmed", [
@@ -257,7 +291,7 @@ def test_stage_repairs_do_not_repeat_a_valid_draft(monkeypatch):
                                                (plain, None), (supports, None)]
     from contextlib import nullcontext
     monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
-    lesson = tutor.generate("Yüzdeler", "Yüzde değişimini hesapla")
+    lesson = tutor.generate(" ".join(PRICE_EVIDENCE), "Yüzde değişimini hesapla")
     assert lesson.plain.prompt == plain.prompt
     calls = client.generate_structured.call_args_list
     assert len(calls) == 4

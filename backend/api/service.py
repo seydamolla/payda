@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import threading
 import uuid
 from collections.abc import Callable
@@ -19,6 +18,7 @@ from backend.ai import (
     SourceBlockInput,
     find_forbidden_terms,
 )
+from backend.quality.grounding import relevant
 
 from .schemas import (
     CheckSummaryModel,
@@ -29,23 +29,6 @@ from .schemas import (
     RevisionModel,
 )
 from .store import NotFoundError, PaydaStore, RevisionConflictError, utc_now_iso
-
-
-_GROUNDING_STOP_STEMS = {
-    "soru", "ceva", "yanı", "hang", "nede", "nası",
-    "nedi", "bulu", "hesa", "yazı", "seçi", "veri", "önce", "sonr",
-}
-
-
-def _grounding_tokens(text: str) -> set[str]:
-    folded = text.translate(str.maketrans({"İ": "i", "I": "ı"})).casefold()
-    stems = {
-        word[:4]
-        for word in re.findall(r"[^\W\d_]{4,}", folded)
-        if word[:4] not in _GROUNDING_STOP_STEMS
-    }
-    digits = set(re.findall(r"\d+", folded))
-    return stems | digits
 
 
 def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, list[FindingModel]]:
@@ -192,24 +175,15 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
                 or (ref.excerpt is not None and (
                     not ref.excerpt.strip() or ref.excerpt not in confirmed[ref.source_id, ref.block_id]
                 ))
+                or not relevant(
+                    f"{item.prompt} {item.teacher_answer or ''}",
+                    ref.excerpt if ref.excerpt is not None else confirmed[ref.source_id, ref.block_id],
+                )
                 for ref in item.source_refs
             ):
                 code = "INVALID_SOURCE_REF"
-                message = "Sorunun kaynak bağlantısı veya alıntısı doğrulanamadı."
+                message = "Sorunun kaynak bağlantısı, alıntısı veya içerik ilişkisi doğrulanamadı."
             else:
-                item_tokens = _grounding_tokens(f"{item.prompt} {item.teacher_answer or ''}")
-                cited_tokens = _grounding_tokens(
-                    " ".join(confirmed[(ref.source_id, ref.block_id)] for ref in item.source_refs)
-                )
-                if item_tokens and cited_tokens and item_tokens.isdisjoint(cited_tokens):
-                    pending_review += 1
-                    _add_finding(
-                        "WEAK_SOURCE_REF",
-                        "Soru metni ile bağlanan kaynak bloğu arasında ortak kavram veya sayı bulunamadı; kaynak eşleşmesini kontrol edin.",
-                        "warning",
-                        item_id=item.id,
-                        variant_kind=variant.kind,
-                    )
                 continue
             invalid_refs += 1
             _add_finding(code, message, "blocking", item_id=item.id, variant_kind=variant.kind)

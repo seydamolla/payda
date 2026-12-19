@@ -2890,7 +2890,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Lesson'
+                $ref: '#/components/schemas/Lesson-Output'
         '404':
           description: Not Found
           content:
@@ -3045,7 +3045,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Lesson'
+                $ref: '#/components/schemas/Lesson-Output'
         '404':
           description: Not Found
           content:
@@ -5377,7 +5377,7 @@ components:
       properties:
         source:
           type: string
-          maxLength: 4500
+          maxLength: 60000
           minLength: 3
           title: Source
         goal:
@@ -5634,7 +5634,7 @@ components:
           title: Progress
         lesson:
           anyOf:
-          - $ref: '#/components/schemas/Lesson'
+          - $ref: '#/components/schemas/Lesson-Output'
           - type: 'null'
         error:
           anyOf:
@@ -5681,7 +5681,7 @@ components:
           title: Teacher Answer
         source_refs:
           items:
-            $ref: '#/components/schemas/SourceRef'
+            $ref: '#/components/schemas/backend__schemas__SourceRef'
           type: array
           title: Source Refs
         choices:
@@ -5762,19 +5762,29 @@ components:
       - created_at
       - updated_at
       title: Job
-    Lesson:
+    Lesson-Input:
       properties:
+        generation_method:
+          type: string
+          enum:
+          - manual
+          - llm
+          - computed
+          - hybrid
+          - example
+          title: Generation Method
+          default: manual
         skill:
           type: string
           maxLength: 180
           minLength: 1
           title: Skill
         initial:
-          $ref: '#/components/schemas/Question'
+          $ref: '#/components/schemas/Question-Input'
         probe:
-          $ref: '#/components/schemas/Question'
+          $ref: '#/components/schemas/Question-Input'
         transfer:
-          $ref: '#/components/schemas/Question'
+          $ref: '#/components/schemas/Question-Input'
         foundation:
           type: string
           maxLength: 520
@@ -5794,7 +5804,7 @@ components:
           title: Misconceptions
         plain:
           anyOf:
-          - $ref: '#/components/schemas/Question'
+          - $ref: '#/components/schemas/Question-Input'
           - type: 'null'
         reading:
           anyOf:
@@ -5803,6 +5813,117 @@ components:
             minLength: 4
           - type: 'null'
           title: Reading
+        source_id:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Source Id
+        review_reasons:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Review Reasons
+        selected_blocks:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Selected Blocks
+      additionalProperties: false
+      type: object
+      required:
+      - skill
+      - initial
+      - probe
+      - transfer
+      - foundation
+      - strategy
+      title: Lesson
+    Lesson-Output:
+      properties:
+        generation_method:
+          type: string
+          enum:
+          - manual
+          - llm
+          - computed
+          - hybrid
+          - example
+          title: Generation Method
+          default: manual
+        skill:
+          type: string
+          maxLength: 180
+          minLength: 1
+          title: Skill
+        initial:
+          $ref: '#/components/schemas/Question-Output'
+        probe:
+          $ref: '#/components/schemas/Question-Output'
+        transfer:
+          $ref: '#/components/schemas/Question-Output'
+        foundation:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Foundation
+        strategy:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Strategy
+        misconceptions:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/Misconception'
+            type: object
+          - type: 'null'
+          title: Misconceptions
+        plain:
+          anyOf:
+          - $ref: '#/components/schemas/Question-Output'
+          - type: 'null'
+        reading:
+          anyOf:
+          - type: string
+            maxLength: 520
+            minLength: 4
+          - type: 'null'
+          title: Reading
+        source_id:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Source Id
+        review_reasons:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Review Reasons
+        selected_blocks:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Selected Blocks
       additionalProperties: false
       type: object
       required:
@@ -6118,10 +6239,22 @@ components:
           minLength: 1
           title: Name
         lesson:
-          $ref: '#/components/schemas/Lesson'
+          $ref: '#/components/schemas/Lesson-Input'
         approved:
           type: boolean
           title: Approved
+        project_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Project Id
+        project_rev:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Project Rev
         reviewed:
           items:
             type: string
@@ -6153,7 +6286,7 @@ components:
       - code
       - key
       title: PublishedRoom
-    Question:
+    Question-Input:
       properties:
         prompt:
           type: string
@@ -6179,6 +6312,15 @@ components:
           maxLength: 520
           minLength: 4
           title: Explanation
+        source_refs:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/SourceRef-Input'
+            type: array
+            maxItems: 20
+            minItems: 1
+          - type: 'null'
+          title: Source Refs
         concept_id:
           anyOf:
           - type: string
@@ -6186,15 +6328,65 @@ components:
             minLength: 1
           - type: 'null'
           title: Concept Id
+        wrong_tags:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Wrong Tags
+      additionalProperties: false
+      type: object
+      required:
+      - prompt
+      - correct
+      - wrong
+      - explanation
+      title: Question
+    Question-Output:
+      properties:
+        prompt:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Prompt
+        correct:
+          type: string
+          maxLength: 180
+          minLength: 1
+          title: Correct
+        wrong:
+          items:
+            type: string
+            maxLength: 180
+            minLength: 1
+          type: array
+          maxItems: 2
+          minItems: 2
+          title: Wrong
+        explanation:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Explanation
         source_refs:
           anyOf:
           - items:
-              $ref: '#/components/schemas/WorkshopSourceRef'
+              $ref: '#/components/schemas/backend__tutor__SourceRef'
             type: array
-            maxItems: 32
+            maxItems: 20
             minItems: 1
           - type: 'null'
           title: Source Refs
+        concept_id:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Concept Id
         wrong_tags:
           anyOf:
           - items:
@@ -6334,23 +6526,21 @@ components:
       - blocks
       - created_at
       title: Source
-    SourceRef:
+    SourceRef-Input:
       properties:
-        source_id:
-          type: string
-          format: uuid
-          title: Source Id
         block_id:
           type: string
-          format: uuid
+          maxLength: 180
+          minLength: 1
           title: Block Id
         excerpt:
           type: string
+          maxLength: 800
+          minLength: 2
           title: Excerpt
       additionalProperties: false
       type: object
       required:
-      - source_id
       - block_id
       - excerpt
       title: SourceRef
@@ -6364,7 +6554,7 @@ components:
         by_step:
           additionalProperties:
             items:
-              $ref: '#/components/schemas/WorkshopSourceRef'
+              $ref: '#/components/schemas/backend__tutor__SourceRef'
             type: array
           type: object
           title: By Step
@@ -6518,24 +6708,6 @@ components:
       - correct
       - note
       title: WorkshopFeedback
-    WorkshopSourceRef:
-      properties:
-        block_id:
-          type: string
-          maxLength: 180
-          minLength: 1
-          title: Block Id
-        excerpt:
-          type: string
-          maxLength: 4500
-          minLength: 3
-          title: Excerpt
-      additionalProperties: false
-      type: object
-      required:
-      - block_id
-      - excerpt
-      title: WorkshopSourceRef
     WorkshopStep:
       properties:
         id:
@@ -6634,6 +6806,44 @@ components:
       - teacher_confirmed
       - source_id
       title: Block
+    backend__schemas__SourceRef:
+      properties:
+        source_id:
+          type: string
+          format: uuid
+          title: Source Id
+        block_id:
+          type: string
+          format: uuid
+          title: Block Id
+        excerpt:
+          type: string
+          title: Excerpt
+      additionalProperties: false
+      type: object
+      required:
+      - source_id
+      - block_id
+      - excerpt
+      title: SourceRef
+    backend__tutor__SourceRef:
+      properties:
+        block_id:
+          type: string
+          maxLength: 180
+          minLength: 1
+          title: Block Id
+        excerpt:
+          type: string
+          maxLength: 800
+          minLength: 2
+          title: Excerpt
+      additionalProperties: false
+      type: object
+      required:
+      - block_id
+      - excerpt
+      title: SourceRef
     backend__workshop_jobs__Block:
       properties:
         block_id:

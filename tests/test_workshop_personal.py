@@ -168,21 +168,26 @@ def wait(c, url, status):
 
 
 def test_sources(c, monkeypatch):
+    # Use source text that also passes semantic validation after integration.
+    example = tutor.example()
+    initial = example.initial.prompt.split('.')[0]
+    other = " ".join(getattr(example, k).prompt for k in ("probe", "plain", "transfer"))
+    body = dict(BODY, source=other.replace("?", "").replace(".", "") + "\n" + initial)
     def generate(source, goal, *, progress):
         progress("QUESTION_GENERATION")
         lesson = tutor.example()
         lesson.initial.source_refs = [
-            tutor.WorkshopSourceRef(block_id="B2", excerpt="İkinci metin")
+            tutor.WorkshopSourceRef(block_id="B2", excerpt=initial)
         ]
         return lesson
 
     monkeypatch.setattr(tutor, "generate", generate)
-    res = post(c)
+    res = post(c, body=body)
     assert res.status_code == 202, res.text
     url = res.headers["location"]
     job = wait(c, url, "SUCCEEDED")
     assert job["progress"] == 100
-    assert post(c).json()["job_id"] == job["job_id"]
+    assert post(c, body=body).json()["job_id"] == job["job_id"]
     assert post(c, body={**BODY, "goal": "Yeni amaç"}).status_code == 409
     for path in (url, url + "/sources"):
         assert c.get(path, headers=OTHER).status_code == 404
@@ -200,13 +205,14 @@ def test_sources(c, monkeypatch):
     assert c.post(R + "/publish", headers=KEY, json=payload).status_code == 422
     for step in ("probe", "plain", "transfer"):
         payload["lesson"][step]["source_refs"] = [
-            {"block_id": "B1", "excerpt": "Birinci metin"}
+            {"block_id": "B1", "excerpt": getattr(example, step).prompt.replace("?", "").replace(".", "")}
         ]
+    assert c.post(R + "/publish", headers=KEY, json=dict(payload, project_rev=1)).status_code == 422
     pub = c.post(R + "/publish", headers=KEY, json=payload)
     assert pub.status_code == 201, pub.text
     student = c.post(R + "/rooms/" + pub.json()["code"] + "/join")
     assert student.status_code == 200
-    assert "İkinci metin" not in student.text and "source_refs" not in student.text
+    assert "source_refs" not in student.text and "block_id" not in student.text
     payload["lesson"]["initial"]["source_refs"][0]["block_id"] = "B1"
     assert c.post(R + "/publish", headers=KEY, json=payload).status_code == 422
     assert c.delete(url, headers=KEY).status_code == 409
@@ -296,3 +302,40 @@ def test_identical_generated_hints_are_not_personal():
     hints["Y2"].hint = "Hangi tutara uyguladın ?"
     tutor._filter_generated_hints(lesson)
     assert not hints["Y1"].hint and not hints["Y2"].hint
+
+
+def test_integrated_queue_and_publication_keep_original_sentence_ids(c, monkeypatch):
+    # One paragraph, three distinct retrieval blocks. Only the model is stubbed.
+    body = dict(source="Boya 350 TL %20. Kalem 140 TL %15. Çanta 600 TL %12.",
+                goal="Bir tutarın yüzdesini hesaplar.")
+
+    def generate(source, goal, *, progress):
+        draft, plain = tutor._direct_prices(source, goal)
+        data = draft.model_dump()
+        data["plain"] = {**data["initial"], "prompt": plain.prompt}
+        return tutor.Lesson(**data, reading="Metindeki tutarı işaretle.",
+                            source_id=workshop_jobs.digest(source))
+
+    monkeypatch.setattr(tutor, "generate", generate)
+    url = post(c, body=body).headers["location"]
+    result = wait(c, url, "SUCCEEDED")
+    sources = c.get(url + "/sources", headers=KEY).json()
+    assert [s["block_id"] for s in sources["blocks"]] == ["B1", "B2", "B3"]
+    assert sources["by_step"]["transfer"][0]["block_id"] == "B3"
+    payload = dict(name="6-C", lesson=result["lesson"], approved=True,
+                   generation_id=result["job_id"], reviewed=list(workshop_jobs.STEPS))
+    published = c.post(R + "/publish", headers=KEY, json=payload)
+    assert published.status_code == 201, published.text
+    payload["lesson"]["source_id"] = "unrelated"
+    assert c.post(R + "/publish", headers=KEY, json=payload).status_code == 422
+    payload["lesson"]["source_id"] = workshop_jobs.digest(body["source"])
+    payload["lesson"]["transfer"]["source_refs"] = sources["by_step"]["probe"]
+    rejected = c.post(R + "/publish", headers=KEY, json=payload)
+    assert rejected.status_code == 422 and "transfer" in rejected.text
+
+
+def test_whole_amount_hint_does_not_reveal_result_when_base_is_hundred():
+    draft, _ = tutor._direct_prices("200 TL %20. 100 TL %15. 300 TL %10.",
+                                    "Bir tutarın yüzdesini hesaplar.")
+    hint = tutor._price_hint(draft.probe, "100 TL")
+    assert "tamamı" in hint and "15" not in hint

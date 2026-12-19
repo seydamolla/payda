@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "payda-v4-mobile",
+    "slug": "payda-v4-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Çalışma kağıdı ve ders materyali görsellerini seçmek için galeri erişimi gereklidir.",
+          "cameraPermission": "Ders materyali fotoğrafı çekmek için kamera erişimi gereklidir.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

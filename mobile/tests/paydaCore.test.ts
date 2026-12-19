@@ -27,6 +27,7 @@ import type { Project } from '../src/domain/models';
 function createMemoryStorage(): KeyValueStorage {
   const store = new Map<string, string>();
   return {
+    async getAllKeys() { return Array.from(store.keys()); },
     async getItem(key: string) {
       return store.get(key) ?? null;
     },
@@ -497,4 +498,18 @@ test('retry after response loss reuses the operation and copying keeps the origi
   assert.ok(ops[0]);
   assert.equal(ops[0], ops[1]);
   assert.equal(await reopened.getActiveProjectId(), copy.project_id);
+});
+
+
+test('all pending projects survive restart independently of active project and recent limit', async () => {
+  const storage = createMemoryStorage();
+  const store = new OfflineDraftStore(storage);
+  for (let i = 0; i < 7; i++) await store.saveDraft({ ...makeProject(0), id: 'local-' + i }, 0);
+  const reopened = new OfflineDraftStore(storage);
+  const all = await reopened.listPending();
+  assert.equal(all.length, 7);
+  const b = (await reopened.getDraft('local-6'))!;
+  await reopened.syncPending(b.project_snapshot, b, async p => ({ ...p, id: 'server-6', rev: 1 }));
+  assert.equal((await reopened.listPending()).length, 6);
+  assert.ok(await reopened.getDraft('local-0'));
 });

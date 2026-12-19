@@ -12,6 +12,7 @@ export function isLocalOnlyProjectId(projectId: string | null | undefined): bool
 }
 
 export interface KeyValueStorage {
+  getAllKeys(): Promise<readonly string[]>;
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
@@ -117,6 +118,15 @@ export class OfflineDraftStore {
     await this.storage.setItem(`${DRAFT_PREFIX}${project.id}`, JSON.stringify(draft));
     await this.storage.setItem(ACTIVE_PROJECT_ID_KEY, project.id);
     return draft;
+  }
+
+  async listPending(): Promise<OfflineDraft[]> {
+    const keys = (await this.storage.getAllKeys()).filter(key => key.startsWith(DRAFT_PREFIX));
+    const drafts = await Promise.all(keys.map(key => this.getDraft(key.slice(DRAFT_PREFIX.length))));
+    return drafts.filter((draft, i): draft is OfflineDraft =>
+      !!draft?.is_dirty && draft.project_id === draft.project_snapshot.id &&
+      keys[i] === DRAFT_PREFIX + draft.project_id
+    ).sort((a, b) => b.saved_at.localeCompare(a.saved_at));
   }
 
   async getDraft(projectId: string): Promise<OfflineDraft | null> {

@@ -43,6 +43,7 @@ export const DEFAULT_SUPPORT_CONFIG: Record<VariantKind, VariantSupportConfig> =
 interface ProjectWorkflowContextValue {
   project: Project | null;
   recentProjects: Project[];
+  pendingProjects: Project[];
   recentSubjects: string[];
   offlineDraft: OfflineDraft | null;
   isOfflineMode: boolean;
@@ -104,6 +105,7 @@ const ProjectWorkflowContext = createContext<ProjectWorkflowContextValue | null>
 export function ProjectWorkflowProvider({ children }: { children: React.ReactNode }) {
   const [project, setProject] = useState<Project | null>(null);
   const [comparison, setComparison] = useState<Project | null>(null);
+  const [pendingProjects, setPendingProjects] = useState<Project[]>([]);
   const [recentProjects, setRecentProjects] = useState<Project[]>([]);
   const [recentSubjects, setRecentSubjects] = useState<string[]>([]);
   const [offlineDraft, setOfflineDraft] = useState<OfflineDraft | null>(null);
@@ -164,6 +166,8 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
   const refreshProjectsList = useCallback(async () => {
     setIsLoading(true);
     try {
+      const drafts = await offlineDraftStore.listPending();
+      setPendingProjects(drafts.map(d => d.project_snapshot));
       const list = await paydaApi.listProjects();
       setRecentProjects(list);
       setIsOfflineMode(false);
@@ -892,7 +896,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     <ProjectWorkflowContext.Provider
       value={{
         project,
-        recentProjects,
+        recentProjects, pendingProjects,
         recentSubjects,
         offlineDraft,
         isOfflineMode,

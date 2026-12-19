@@ -67,7 +67,8 @@ def test_changed_source_or_unrelated_quote_blocked():
         tutor._ground(q, blocks, source)
 
 
-def test_live_hybrid_repairs_one_hint_and_preserves_refs(monkeypatch):
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_live_hybrid_repairs_one_hint_and_preserves_refs(monkeypatch, duplicate):
     source = "Boya 350 TL %20. Kalem 140 TL %15. Çanta 600 TL %12."
     client = Mock()
     monkeypatch.delenv("PAYDA_MODEL", raising=False)
@@ -78,7 +79,7 @@ def test_live_hybrid_repairs_one_hint_and_preserves_refs(monkeypatch):
                            hint=name, follow_up="Hangi tutarı aldın?")
     hints = {n: [hint(f"{n} birinci yolunu incele"), hint(f"{n} ikinci yolunu incele")]
              for n in tutor._STEPS}
-    hints["probe"][1].hint = "Sonuç 72 TL"
+    hints["probe"][1].hint = hints["probe"][0].hint if duplicate else "Sonuç 72 TL"
     plan = tutor._Guidance(foundation="Yüz eş parçayı düşün.", strategy="Payı hesapla.",
                            reading="Oranı bul.", **hints)
     client.generate_structured.side_effect = [(plan, None), (hint("Oranın tabanını kontrol et."), None)]
@@ -89,7 +90,11 @@ def test_live_hybrid_repairs_one_hint_and_preserves_refs(monkeypatch):
     assert lesson.misconceptions["Y4"].hint == "Oranın tabanını kontrol et."
     assert lesson.misconceptions["Y1"].hint == hints["initial"][0].hint
     assert client.generate_structured.call_count == 2
-    assert client.generate_structured.call_args.kwargs["response_model"] == tutor._Hint
+    schema = client.generate_structured.call_args.kwargs["response_model"]
+    if duplicate:
+        assert schema.model_json_schema()["properties"]["hint"]["pattern"].startswith("^Hangi ")
+    else:
+        assert schema == tutor._Hint
     assert all(c.kwargs["options"].seed is None for c in client.generate_structured.call_args_list)
 
 
@@ -206,3 +211,15 @@ def test_incomplete_live_questions(text):
 def test_plain_is_not_a_yes_no_question():
     with pytest.raises(ValueError, match="Evet"):
         tutor._check_plain(tutor.example().initial, tutor._PlainPrompt(prompt="Sıcaklık ölçen cihaz mı?"))
+
+
+def test_price_hints_describe_the_actual_wrong_choices():
+    draft, _ = tutor._direct_prices("Boya 350 TL %20. Kalem 140 TL %15. Çanta 600 TL %12.",
+                                   "Bir tutarın yüzdesini hesaplar.")
+    q = draft.initial
+    hints = [tutor._price_hint(q, value) for value in q.wrong]
+    assert "280 TL" in hints[0] and "yüzde 80" in hints[0]
+    assert "350 TL" in hints[1] and "tamamı" in hints[1]
+    assert not any("70 TL" in h or "72 TL" in h for h in hints)
+    with pytest.raises(ValueError):
+        tutor._price_hint(q, "250 TL")

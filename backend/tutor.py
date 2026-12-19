@@ -721,6 +721,35 @@ class _Guidance(Input):
     transfer: list[_Hint] = Field(min_length=2, max_length=2)
 
 
+class _PriceNote(Input):
+    ad: Short
+    note: Text
+    follow_up: Annotated[Text, _Reflect]
+
+
+class _PriceGuidance(Input):
+    # The three prices have known distractor formulas. Ask only for the teacher's
+    # fields and follow-up, never for an unverified calculation instruction.
+    reading: Text
+    foundation: Text
+    strategy: Text
+    initial: list[_PriceNote] = Field(min_length=2, max_length=2)
+    probe: list[_PriceNote] = Field(min_length=2, max_length=2)
+    transfer: list[_PriceNote] = Field(min_length=2, max_length=2)
+
+
+def _price_hint(q, wrong):
+    amount, rate, result = _percentage(q)
+    chosen = _parse_tl_option(wrong)
+    if chosen == amount:
+        return f"Seçtiğin {wrong} tutarın tamamı. Yüz parçanın yalnız {rate} tanesi istenirse tutar nasıl değişir?"
+    if chosen == Decimal(amount) - _parse_number(result):
+        return f"Seçtiğin {wrong}, tutarın yüzde {100-rate} kadarı. Soruda istenen pay ile kalan payı karşılaştır."
+    if chosen * 2 == _parse_number(result):
+        return f"Seçtiğin {wrong} için payı bir kez daha ikiye bölmüş olabilir misin? İstenen oranı yeniden oku."
+    raise ValueError("Yanlış seçenek için doğrulanmış bir hesap bulunamadı.")
+
+
 def _ask(client, model, schema, instruction, data, budget):
     response, _ = client.generate_structured(
         model=model, response_model=schema,
@@ -807,7 +836,8 @@ def _structured_stage(client, model, schema, rules, data, tokens, repair):
                 if not isinstance(raw.get(name), list) or index >= len(raw[name]):
                     raise
                 context["yanlış"] = data[name]["wrong"][index]
-                raw[name][index] = repair(_Hint, f"{name}[{index}]", exc, rules, context).model_dump()
+                item_type = _PriceNote if schema is _PriceGuidance else _Hint
+                raw[name][index] = repair(item_type, f"{name}[{index}]", exc, rules, context).model_dump()
             else:
                 field = create_model("Correction", __base__=Input, **{
                     name: (schema.model_fields[name].rebuild_annotation(), ...)
@@ -875,7 +905,7 @@ _GUIDE_RULES = (
     "ve sayıları vermesin. reading okuma adımı, foundation ön bilgi, strategy uygulama yöntemi "
     "olsun. Desteklerde yanıtları yazma. Her alan en fazla bir kısa cümle. "
     "Her ipucu benzersiz ve en fazla dokuz kelimelik kısa bir soru olsun. Bir olgu iddia etme. "
-    "Başka kavramların adını verme. Bir olgu iddia etme. Her soruda farklı ifadeler kullan. "
+    "Başka kavramların adını verme. Her soruda farklı ifadeler kullan. "
     "hint ilgili durumdaki ayırt edici özelliği bulmaya yönlendirsin. "
     "hint ve follow_up içinde araç, yöntem ve kavram adı yazma. "
     "Birinci ipucu sadece ilk yanlışın, ikinci sadece ikinci yanlışın neden uygun olmadığını düşündürsün. "
@@ -904,7 +934,12 @@ def _guidance(client, model, draft, plain, repair):
                 if _parse_tl_option(w) == amount else "Bulduğu payı gereksiz yere ikiye böldü."
                 for w in q.wrong
             ]
-    guidance = _structured_stage(client, model, _Guidance, _GUIDE_RULES, payload, 2600, repair)
+    computed = draft.generation_method == "computed"
+    schema = _PriceGuidance if computed else _Guidance
+    rules = ("Yanlışların anlamı verilen sıradadır. Her biri için ad, öğretmene olası neden (note) ve "
+             "tek bir kısa kontrol sorusu (follow_up) üret. Öğrenciye sayı veya işlem sonucu yazma. "
+             "reading okuma adımı, foundation temel bilgi, strategy yöntem olsun.") if computed else _GUIDE_RULES
+    guidance = _structured_stage(client, model, schema, rules, payload, 2600, repair)
     if isinstance(guidance, _DraftSupports):
         return _ExtendedDraft(**draft.model_dump(), plain=plain, supports=guidance).to_lesson()
     tags = {}
@@ -912,6 +947,9 @@ def _guidance(client, model, draft, plain, repair):
     for name in _STEPS:
         ids = []
         for i, suggestion in enumerate(getattr(guidance, name)):
+            if isinstance(suggestion, _PriceNote):
+                hint = _price_hint(getattr(draft, name), data[name]["wrong"][i])
+                suggestion = _Hint(**suggestion.model_dump(), hint=hint)
             while True:
                 try:
                     screen(list(suggestion.model_dump().values()))
@@ -926,11 +964,22 @@ def _guidance(client, model, draft, plain, repair):
                         raise ValueError("Kontrol sorusu soru işareti ile bitmeli.")
                     break
                 except (HTTPException, ValueError) as exc:
-                    suggestion = repair(_Hint, f"{name}.wrong[{i}]", exc,
+                    schema = _Hint
+                    if _normalize(suggestion.hint) in used:
+                        # Constrain only the opening of a repeated cue. The model supplies the content.
+                        openings = ("Hangi", "Neden", "Nasıl", "Seçtiğin", "Burada", "Önce", "Sence")
+                        opening = next(word for word in openings if not any(
+                            cue.startswith(_normalize(word) + " ") for cue in used
+                        ))
+                        cue = Annotated[Short, WithJsonSchema({
+                            "type": "string", "pattern": "^" + opening + r" [^0-9%.!?？:;]{8,90}[?]$"
+                        })]
+                        schema = create_model("DistinctCue", __base__=_Hint, hint=(cue, ...))
+                    suggestion = repair(schema, f"{name}.wrong[{i}]", exc,
                         "Tek bir yanlış seçeneği incele. ad olası neden, note öğretmen açıklaması. "
                         "hint işlemin ilk adımına yönelten kısa bir soru, follow_up farklı bir kontrol sorusu. "
                         "Doğru cevabı, terim adlarını ve önceki ifadeleri yazma.", {
-                        "kaçınılacak_ipuçları": sorted(used),
+                        "önceki_sorular": sorted(used),
                         "soru": data[name]["prompt"], "seçilen_yanlış": data[name]["wrong"][i],
                         "istenen": "Seçilen yanlışın doğru olacağı koşulu, bu sorudaki koşulla karşılaştır.",
                         "önceki": suggestion.model_dump(),

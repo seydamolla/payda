@@ -31,20 +31,20 @@ Testler — `tests/test_classroom_api.py`, `tests/test_workshop.py`, `tests/test
 
 Testler — `tests/test_numbers.py`, `tests/test_fidelity.py`, `tests/test_planning.py`, `tests/test_tutor_tags.py` ve yeni `tests/test_diagnostic_regressions.py`. Atölye ve API bağlantılarını Talha ve Şeyda kendi dosyalarında yapar.
 
-- [ ] **H1 · P0 · D · #1** — `backend/quality/numeric_checker.py` içinde ardışık yüzde karşılaştırmalarını ayır. 100 TL, %20 zam, %20 indirim için son fiyat 96, indirim 24, net azalma 4 TL. Belirsiz hedefte kesin sonuç verme. T1 için doğru ve yanlış anahtar çiftlerini teslim et.
-- [ ] **H2 · P0 · R · #1** — Aynı testlere farklı taban, iki ürün, ondalık oran, iki TL tutarı, virgül ve nokta ekle. 100 TL’ye önce %20 zam, sonra ilk fiyatın %20’si kadar indirim sonucu 100 TL olmalı. Tanınmayan metin 96 diye doğrulanmamalı.
-- [ ] **H3 · P0 · M · #3** — `tests/test_fidelity.py` ve yeni karşı örneklerde boş liste, bilinmeyen kimlik, yanlış ilk blok ve geçerli ikinci blok kullan. İlk üçü doğrulanmış görünmemeli. Sonuncuda yalnız ikinci blok seçilmeli. T2 ve S3’e aynı veriyi ver.
-- [ ] **H4 · P0 · M · #4–5** — Yeni testte model yanıtını taklit et. Kilitli 25 puanlık tek soru yeniden üretildiğinde sayı 1, puan 25, ölçüt aynı, yeni soru çağrısı 0 olmalı. İki sorudan biri yenilenirse diğerinin anahtarı korunmalı.
-- [ ] **H5 · P1 · K · #9–10** — `backend/tutor.py:123–150` örneğinde sadeleştirme hem 100 → 60 hem %20 → %50 değiştiriyor. Aynı sayı, işlem ve cevapla iki farklı anlatım hazırla. Okunabilirlik artışı en az 15 puan olsun. Sonuç yalnız destek önerisi sayılsın. T8 ile birlikte `tests/test_tutor_tags.py:150–169` örnek beklentilerini yenile, eski şema testini koru.
-- [ ] **H6 · P1 · K · #12** — `backend/generation.py:41–60` içinde yönlendirme kalitesini kontrol et. `tests/test_planning.py` içinde yalnız “Dikkatlice oku” eklenmiş soru ile gerçek ara adım veren soruyu karşılaştır. İlkini incelemeye gönder, ikinciyi kabul et. Her ikisinde hedef, sayı, birim ve cevap korunmalı.
-- [ ] **H7 · P2 · G · #13** — `backend/generation.py:67–95` için iki tarihli, üç tarihli, tek tarihli ve aynı yıllı kaynakları dene. Şablon yalnız desteklenen iki olayda çalışsın. Diğerlerinde tarih eklenmesin veya olay atılmasın.
-- [ ] **H8 · P1 · D · #11** — `backend/tutor.py:326,375–387` üç ayrı doğru cevap istiyor, kontrol yalnız üçünün de aynı olmasını reddediyor. İki cevabı 96 TL olan taslak kontrolden geçti. Üretilen taslakta iki eşit, üç eşit ve üç farklı cevabı sınayıp T1’e ver. Eski öğretmen derslerini ayrıca koru.
+- [x] **H1 · P0 · D · #1** — `backend/quality/numeric_checker.py` içinde ardışık yüzde karşılaştırmalarını ayır. 100 TL, %20 zam, %20 indirim için son fiyat 96, indirim 24, net azalma 4 TL. Belirsiz hedefte kesin sonuç verme. T1 için doğru ve yanlış anahtar çiftlerini teslim et.
+- [x] **H2 · P0 · R · #1** — Aynı testlere farklı taban, iki ürün, ondalık oran, iki TL tutarı, virgül ve nokta ekle. 100 TL’ye önce %20 zam, sonra ilk fiyatın %20’si kadar indirim sonucu 100 TL olmalı. Tanınmayan metin 96 diye doğrulanmamalı.
+- [x] **H3 · P0 · M · #3** — `tests/test_fidelity.py` ve yeni karşı örneklerde boş liste, bilinmeyen kimlik, yanlış ilk blok ve geçerli ikinci blok kullan. İlk üçü doğrulanmış görünmemeli. Sonuncuda yalnız ikinci blok seçilmeli. T2 ve S3’e aynı veriyi ver.
+- [x] **H4 · P0 · M · #4–5** — Yeni testte model yanıtını taklit et. Kilitli 25 puanlık tek soru yeniden üretildiğinde sayı 1, puan 25, ölçüt aynı, yeni soru çağrısı 0 olmalı. İki sorudan biri yenilenirse diğerinin anahtarı korunmalı.
+- [x] **H5 · P1 · K · #9–10** — `backend/tutor.py:123–150` örneğinde sadeleştirme hem 100 → 60 hem %20 → %50 değiştiriyor. Aynı sayı, işlem ve cevapla iki farklı anlatım hazırla. Okunabilirlik artışı en az 15 puan olsun. Sonuç yalnız destek önerisi sayılsın. T8 ile birlikte `tests/test_tutor_tags.py:150–169` örnek beklentilerini yenile, eski şema testini koru.
+- [x] **H6 · P1 · K · #12** — `backend/generation.py:41–60` içinde yönlendirme kalitesini kontrol et. `tests/test_planning.py` içinde yalnız “Dikkatlice oku” eklenmiş soru ile gerçek ara adım veren soruyu karşılaştır. İlkini incelemeye gönder, ikinciyi kabul et. Her ikisinde hedef, sayı, birim ve cevap korunmalı.
+- [x] **H7 · P2 · G · #13** — `backend/generation.py:67–95` için iki tarihli, üç tarihli, tek tarihli ve aynı yıllı kaynakları dene. Şablon yalnız desteklenen iki olayda çalışsın. Diğerlerinde tarih eklenmesin veya olay atılmasın.
+- [x] **H8 · P1 · D · #11** — `backend/tutor.py:326,375–387` üç ayrı doğru cevap istiyor, kontrol yalnız üçünün de aynı olmasını reddediyor. İki cevabı 96 TL olan taslak kontrolden geçti. Üretilen taslakta iki eşit, üç eşit ve üç farklı cevabı sınayıp T1’e ver. Eski öğretmen derslerini ayrıca koru.
 
 ## Ceyhun · web, atölye ve demo
 
 Testler — `tests/materials.cjs`, `tests/workshop.cjs`, `tests/browser.cjs`. Yerel taslakları ve mevcut JSON alışverişini koru.
 
-- [ ] **C1 · P1 · K · #16** — `README.md:16–20` ve `docs/atolye-prova.md` akışını güncelle. Mevcut örnekte önce 100 TL, sade soruda 60 TL, sonra iki oturumda 30 ve 15 TL seç. Sırasıyla yöntem ve temel bilgi desteği gelmeli. Sade soruda 45 TL seçen üçüncü oturum okuma yoluna gitmeli. T8 örneği değişirse bu sayıları da yenile.
+- [ ] **C1 · P1 · K · #16** — `README.md:16–20` ve `docs/atolye-prova.md` akışını güncelle. H5 sonrasında önce 100 TL, sade soruda 80 TL, sonra iki oturumda 30 ve 15 TL seç. Sırasıyla yöntem ve temel bilgi desteği gelmeli. Sade soruda 96 TL seçen üçüncü oturum okuma yoluna gitmeli. T8 örneği değişirse bu sayıları da yenile.
 - [ ] **C2 · P2 · K · #8–9** — `frontend/lib/materials.ts:17–93` ve `frontend/public/atolye/app.js:356–411` içinde hazır örnek ve model kaynağı bilgisini koru. Suyun yolculuğu örneği iki sabit soru açmalı. Bir cümlesi değişen metin hazır cevap almamalı. Hazır yüzde akışı model kapalıyken çalışmalı.
 - [ ] **C3 · P1 · K · #2** — `frontend/components/Review.tsx:274–284`, `frontend/lib/generation.ts:66–86`, `frontend/lib/api.ts`. S5 ile sunucu projesi ve kaynak oluştur, güncel sürümle üretimi başlat ve işi takip et. Başarıda revizyonu göster. 409, iptal, süre aşımı ve model yokluğunda içerik kaybolmasın. JSON indirme ayrı kalsın.
 - [ ] **C4 · P1 · D · #15** — `frontend/public/atolye/app.js:481–536` yeni adım kırılımını göster. Eski raporda “İlk sorudaki etiketli yanlışlar” başlığını kullan. Dinlemeyi benzersiz öğrenci yerine tamamlanan oturum olarak yaz. Aynı kişi iki katılımda iki oturum görünmeli.
@@ -65,6 +65,21 @@ Testler — `backend/tests/test_ai_engine.py`, `tests/test_readability_and_examp
 - [ ] **T6 · P1 · K · #14** — `mobile/src/core/config/env.ts:1–8` için fiziksel telefonda yanlış yerel adres kullanılıyorsa anlaşılır yönlendirme ver. Simülatörü ve izinli cihaz bağlantısını ayrı dene. Kimlik doğrulamasız servisi dış ağa açma.
 - [ ] **T7 · P1 · K** — `mobile/src/features/goals-supports/GoalsAndSupportsScreen.tsx:104–125` içinde S6 ile aynı kırpma ve uzunluk sınırlarını uygula. 4 ve 801 karakterde HTTP isteği gitmesin. 5 ve 800 karakterde doğru hedef gönderilsin.
 - [ ] **T8 · P1 · K · #9–11** — `backend/tutor.py:42–84,104–161,301–336` için eski şemayı koruyarak genişletilmiş taslak üret. Sade soru ile okuma birlikte gelsin, etiketler tanımlı olsun, sade anahtar da doğrulansın. H5 ile sayıları sabit tut. Eski `_DraftLesson` alanlarını değiştirmeden ayrı genişletilmiş şema kullan. Matematik, Türkçe ve tarihte hazır örneksiz çıktı, süre ve başarısız denemeleri kaydet.
+
+## Hasan · fix/hasan teslim kaydı
+
+19 Aralık 2026 · Başlangıç `abfa1ae`. Bu kutular Hasan kapsamını gösterir. Diğer dallar kendi entegrasyon testlerini ayrıca çalıştırır.
+
+| İş | Gerçek sonuç ve devir |
+|---|---|
+| H1–H2 | `tests/test_percent_targets.py` 41 test geçti. Yerel yayımlama denemesinde indirim tutarı için 96 TL reddedildi (422), 24 TL kabul edildi (201). İki değişimli açık TL sorularında son fiyat, indirim ve net azalma ayrıldı. Belirsiz hedef için kesin hesap verilmez. Talha T1’de bu denetimi korusun. |
+| H3 | `tests/test_diagnostic_regressions.py` boş, bilinmeyen, dışlanmış ve yanlış kaynak kimliği eşleşmelerini kapsıyor. Şeyda S3 ve Talha T2 bu kontrolleri yeniden yazmadan kullansın. Geçerli blok kimliği tek başına metnin anlamca uygunluğunu kanıtlamaz. |
+| H4 | Aynı pakette bütün sorular kilitliyken sıfır model çağrısı, bir soru ve öğretmen PDF’sinde 25 puan doğrulandı. Bağımsız incelemede bulunan giriş ve ikinci dil notu kaybı giderildi. Şeyda S4 ve Talha T3 için anahtarlar soru kimliğiyle taşınıyor. |
+| H5 | Sade soruda aynı 100 TL, iki %20 işlemi ve 96 TL sonucu korunuyor. Okunabilirlik farkı 38,5 puan. Chrome ve WebKit profillerinde atölye ve QR öğrenci akışları geçti. Ceyhun C1’de yeni seçenekleri kullansın. |
+| H6–H7 | `tests/test_planning.py` genel ipuçlarında inceleme uyarısını ve dört kronoloji senaryosunu sınadı. Uyarı mevcut inceleme adımında `backend/planning.py` içinde üretiliyor. Kronoloji biçimlendiricisinin davranışı zaten uygundu. |
+| H8 | `tests/test_tutor_tags.py` yeni model taslağındaki tekrarları denetliyor. İncelemede bulunan 96 ve 96 TL eşdeğerliği ile yüzde işaretinin konumu kapsandı. Eski derslerin açılması korunuyor. |
+
+Tam koşu 500 Python testi ve 135 alt test geçti. Türkçe Tesseract ve zxingcpp eksikliği nedeniyle iki test atlandı. Sekiz mobil test ve istemci tip denetimleri geçti. Turbopack yerel bağlantı kuramadı, Webpack derlemesi geçti. Tarayıcıda telefon provası `PAYDA_WORKSHOP_ONLY=1` ile OCR adımlarından önce sonlandı. Gerçek cihaz ve canlı Ollama sınanmadı.
 
 ## Teslim kontrolü
 

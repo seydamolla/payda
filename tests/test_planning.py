@@ -114,6 +114,115 @@ def test_guidance_preserves_core():
         assemble({"pairs": [dict(raw, guidance="Sonuç 8.")]})
 
 
+@pytest.mark.parametrize(
+    "guidance,needs_review",
+    [
+        ("Dikkatlice oku.", True),
+        ("Soruyu dikkatlice okuyun.", True),
+        ("ÖNCE İYİCE DÜŞÜN!", True),
+        ("Oku ve düşün.", True),
+        ("Dikkatlice oku. Toplamı raf sayısına böl.", False),
+        ("Toplam kitap sayısını raf sayısına böl.", False),
+    ],
+)
+def test_guidance_quality_preserves_question_and_requires_review(guidance, needs_review):
+    from backend import generation, review
+
+    evidence = "36 kitap 4 rafa eşit olarak dağıtılır."
+    standard = "36 kitap 4 rafa eşit dağıtılırsa her rafa kaç kitap düşer?"
+    answer = "9 kitap"
+    goal = "Eşit dağıtımda bir gruptaki kitap sayısını hesaplamak"
+    blocks = [
+        dict(
+            id="block",
+            source_id="source",
+            text=evidence,
+            included=True,
+            teacher_confirmed=True,
+        )
+    ]
+    task = {
+        "base_rev": 0,
+        "learning_goal": goal,
+        "support_preferences": {"standard": {}, "supported": {}},
+        "pedagogical_plan": planning.create({"learning_goal": goal}, blocks),
+    }
+    raw = dict(
+        block=1, evidence=evidence, standard=standard, guidance=guidance, answer=answer
+    )
+    generated = generation.Draft.model_validate(generation.assemble({"pairs": [raw]}))
+    assert not planning.check_draft(task, generated)
+    assert not generation.check(generated, blocks, 1)
+    revision = generation.revision(generated, blocks, task, "2026-12-19T12:00:00Z")
+    review.inspect(
+        {"question_count": 1, "sources": [{"id": "source", "blocks": blocks}]},
+        revision,
+    )
+
+    assert revision["learning_goal"] == goal
+    assert item(revision)["prompt"] == standard
+    assert item(revision, 1)["prompt"].endswith(standard)
+    for variant in (0, 1):
+        assert planning.numbers(item(revision, variant)["prompt"]) == {"36", "4"}
+        assert item(revision, variant)["teacher_answer"] == answer
+        assert item(revision, variant)["source_refs"][0]["excerpt"] == evidence
+    assert revision["checks"]["failed_count"] == 0
+    alignment = [f for f in revision["findings"] if f["code"] == "ALIGNMENT"]
+    assert bool(alignment) is needs_review
+    if alignment:
+        assert alignment[0]["status"] == "OPEN"
+        assert alignment[0]["severity"] == "warning"
+        assert alignment[0]["item_id"] == item(revision, 1)["id"]
+
+
+@pytest.mark.parametrize(
+    "source,supported",
+    [
+        ("Ada 2015 yılında okula başladı. Zeynep 2009 yılında doğdu.", True),
+        (
+            "Ada 2015 yılında okula başladı. Zeynep 2009 yılında doğdu. Ali 2010 yılında doğdu.",
+            False,
+        ),
+        ("Ada 2015 yılında okula başladı. Zeynep doğdu.", False),
+        ("Ada 2015 yılında okula başladı. Zeynep 2015 yılında doğdu.", False),
+    ],
+)
+def test_timeline_formatter_only_handles_two_distinct_dated_events(source, supported):
+    from copy import deepcopy
+    from backend.generation import ground_timeline
+
+    task = dict(
+        output_language="tr",
+        question_count=1,
+        pedagogical_plan={"learning_goal": "İki olayı tarih sırasına koymak"},
+        blocks=[{"text": source}],
+    )
+    raw = {
+        "pairs": [
+            dict(
+                block=1,
+                evidence=source,
+                standard="Olayları nasıl sıralarsın?",
+                guidance="Olayların yılını işaretle.",
+                answer="Modelin yanıtı",
+            )
+        ]
+    }
+    original = deepcopy(raw)
+    result = ground_timeline(task, raw)
+    assert raw == original
+    if supported:
+        pair = result["pairs"][0]
+        assert pair["evidence"] == source
+        assert pair["standard"] == (
+            "A) Ada 2015 yılında okula başladı. B) Zeynep 2009 yılında doğdu. "
+            "Olayların eskiden yeniye doğru sırası nedir?"
+        )
+        assert pair["answer"] == "B (2009) → A (2015)"
+    else:
+        assert result == original
+
+
 def test_missing_protected_fact():
     from backend.generation import Draft
 

@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session";
 import type { Draft } from "./types";
 export async function extract(
   d: Draft,
@@ -13,6 +14,7 @@ export async function extract(
       body: data,
       signal,
       cache: "no-store",
+      headers: sessionHeaders(),
     });
   } catch {
     throw new Error(

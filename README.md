@@ -40,7 +40,20 @@ Arayüz derlendikten sonra sunucuyu başlatın.
 .\.venv\Scripts\python.exe -m uvicorn backend.demo:app --host 127.0.0.1 --port 8231
 ~~~
 
-[Öğretmen alanını açın](http://127.0.0.1:8231/). Sunucuyu durdurmak için terminalde Ctrl+C kullanın. Bu adres yalnızca sunucunun çalıştığı bilgisayardan açılır. Kamera erişimi için tarayıcı izni ve güvenli bağlam (localhost veya HTTPS) gerekir.
+[Öğretmen alanını açın](http://127.0.0.1:8231/). Sunucuyu durdurmak için terminalde Ctrl+C kullanın. Masaüstü adresi yalnızca bu bilgisayardan açılır.
+
+## Android ve iPhone
+
+1. Telefonla bilgisayarı aynı güvenilir özel Wi-Fi ağına bağlayın. Bilgisayarda **Telefonda aç** düğmesine basın.
+2. **QR kodu oluştur** ile 30 dakikalık bir bağlantı başlatın. QR kodunu telefonun kamerasıyla tarayıp Chrome veya Safari'de açın. Kodu başkalarıyla paylaşmayın.
+3. **Kamera → Telefon kamerası** ile fotoğraf çekin ya da **Fotoğraf seç** ile galeriyi açın. Görseli döndürüp kırpabilirsiniz. **Metni çıkar** seçildiğinde dosya bağlı bilgisayara gider. PDF ve metin girişi de aynı ekrandadır.
+4. İşiniz bitince bilgisayardaki telefon menüsünden **Bağlantıyı kapat** seçeneğini kullanın. QR penceresini kapatmak bağlantıyı sonlandırmaz. Taslaklar her cihazda kendi tarayıcısında saklanır.
+
+**Bağlantı güvenliği.** Varsayılan Wi-Fi erişimi HTTP kullanır. QR oturum anahtarı şifreleme sağlamaz. Yalnızca kişisel bilgi içermeyen deneme belgeleri kullanın. Öğrenci bilgileri için yerel masaüstü sürümünü kullanın. Telefonda HTTPS kullanmak için sunucuyu başlatmadan önce PAYDA_TLS_CERT ve PAYDA_TLS_KEY ortam değişkenlerini, telefonun güvendiği ve bilgisayarın özel IP adresi için geçerli sertifika ile anahtarın yerel yollarına ayarlayın. Anahtarı depoya eklemeyin. Sertifika uyarılarını atlamayın.
+
+Uygulama telefona erişimi kendiliğinden açmaz. Paylaşım sırasında yalnızca bilgisayarın seçilen özel IPv4 adresinde TCP 8232 dinlenir. Birden çok ağ bağdaştırıcısı varsa PAYDA_LAN_IP ile doğru özel IPv4 adresi seçilebilir. Güvenlik duvarı veya kablosuz ağın cihazları birbirinden yalıtması erişimi engelleyebilir. Uygulama güvenlik duvarını değiştirmez.
+
+Canlı kamera önizlemesi ve kamera değiştirme güvenli tarayıcı bağlamı ve izin gerektirir. Telefonun kendi kamerası ile galeri seçenekleri cihazın dosya seçicisine bağlıdır. Tarayıcının açabildiği HEIC ve HEIF fotoğrafları JPEG'e dönüştürülür. Büyük kamera kareleri düzenlemeden önce küçültülür. Şifresiz bağlantıda otomatik panoya kopyalama yerine metin seçilebilir. HTTP ile telefonda sayfayı yeniden açabilmek için bilgisayar bağlantısı gerekir.
 
 ## Veriler ve sınırlar
 
@@ -54,11 +67,11 @@ Arayüz derlendikten sonra sunucuyu başlatın.
 
 - GET /api/health servis ve OCR durumunu ayrı alanlarda döndürür.
 - POST /api/documents/extract formda yalnızca bir file veya text alanı alır. Yanıt method, pages ve warnings alanlarını içerir. İşaretleme aralıkları sayfa metninde UTF-16 birimleriyle ölçülür. Sayfalar 1'den, aralıklar 0'dan başlar. Bitiş konumu aralığa dahil değildir.
-- Ekip API'sine bağlamak için backend.documents.upload_router içindeki router kullanılabilir. Yerel uygulama kimlik doğrulaması içermez.
+- Ekip API'sine bağlamak için backend.documents.upload_router içindeki router kullanılabilir. Masaüstü uygulaması kullanıcı hesabı gerektirmez. Telefon servisi ayrı bir oturum anahtarıyla belge ve sağlık API'lerine erişim sağlar.
 
 ## Testler
 
-Aynı Tesseract ayarlarıyla depo kökünde çalıştırın. Türkçe paket bulunmazsa gerçek OCR testi atlanır.
+Aynı Tesseract ayarlarıyla depo kökünde çalıştırın. Türkçe paket bulunmazsa gerçek OCR testi atlanır. Üretilen QR kodun görüntüden okunup erişim sağladığını sınayan isteğe bağlı test için sanal ortama zxing-cpp paketini kurun.
 
 ~~~powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -75,3 +88,11 @@ node tests\browser.cjs
 ~~~
 
 Test, geçici Chrome profili ve sanal kamera kullanır. Metin girişi, maskeleme, JSON indirme, çevrimdışı yeniden açma, yerel servis kesintisi, bozuk PDF, mobil görünüm, fotoğraf düzenleme, OCR ve taslak silme akışlarını denetler.
+
+
+Android ve iPhone tarayıcı profilleri için yukarıdaki test ortamında ek olarak aşağıdaki komutları çalıştırın. Testler geçici sunucuları yalnızca 127.0.0.1 adresinde 18231 ve 18232 portlarında başlatır. Fiziksel kamera, QR tarayıcı ve yönlendirici erişimi gerçek cihazlarla ayrıca doğrulanmalıdır.
+
+~~~powershell
+.\test-results\node_modules\.bin\playwright.cmd install webkit
+.\.venv\Scripts\python.exe -m tests.mobile
+~~~

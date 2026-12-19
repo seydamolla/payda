@@ -85,13 +85,11 @@ const output = process.env.PAYDA_SHOTS;
     await p.getByText("Yerel servis hazır").waitFor();
     console.log("PASS API outage and recovery while browser stays online");
     await button("Yeni kaynak").click();
-    await p
-      .getByLabel("Kaynak dosyası")
-      .setInputFiles({
-        name: "bozuk.pdf",
-        mimeType: "application/pdf",
-        buffer: Buffer.from("not a PDF"),
-      });
+    await p.getByLabel("Kaynak dosyası").setInputFiles({
+      name: "bozuk.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("not a PDF"),
+    });
     await button("Metni çıkar").click();
     await p
       .locator("main")
@@ -104,9 +102,26 @@ const output = process.env.PAYDA_SHOTS;
     await shot("mobile");
     await button("Kamera").click();
     await button("Kamerayı aç").click();
+    await button("Fotoğraf çek").waitFor();
+    const cameraStopped = await p.evaluate(() => {
+      const track = document
+        .querySelector("video")
+        .srcObject.getVideoTracks()[0];
+      window.dispatchEvent(new Event("pagehide"));
+      return track.readyState === "ended";
+    });
+    assert(cameraStopped);
+    await button("Kamerayı aç").click();
+    await button("Kamerayı değiştir").click();
     await button("Fotoğraf çek").click();
+    await p.waitForFunction(
+      () => document.querySelector(".photobox img")?.naturalWidth > 0,
+    );
     await button("Sağa döndür").click();
-    await p.waitForTimeout(500);
+    await p.waitForFunction(() => {
+      const img = document.querySelector(".photobox img");
+      return img && img.naturalHeight > img.naturalWidth;
+    });
     await button("Kırp").click();
     await button("Kırpmayı uygula").click();
     await button("Kırp").waitFor();

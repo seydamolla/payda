@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionHeaders } from "../lib/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type NetworkStatus = {
@@ -32,6 +33,7 @@ export function useConnectivity(): NetworkStatus & { refresh: () => void } {
       try {
         const res = await fetch("/api/health", {
           cache: "no-store",
+          headers: sessionHeaders(),
           mode: "same-origin",
           redirect: "error",
           signal: controller.signal,
@@ -61,12 +63,14 @@ export function useConnectivity(): NetworkStatus & { refresh: () => void } {
     const timer = window.setInterval(visibleCheck, 15_000);
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
+    window.addEventListener("hashchange", refresh);
     document.addEventListener("visibilitychange", visibleCheck);
     refresh();
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", refresh);
+      window.removeEventListener("hashchange", refresh);
       document.removeEventListener("visibilitychange", visibleCheck);
       active.current?.abort();
       active.current = null;

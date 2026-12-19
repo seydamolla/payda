@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
-  BookOpen,
+  FolderOpen,
   Camera as CameraIcon,
   Check,
   ChevronRight,
@@ -11,7 +11,6 @@ import {
   FileImage,
   FileText,
   FileUp,
-  FolderOpen,
   HardDrive,
   LoaderCircle,
   Plus,
@@ -25,6 +24,9 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
+import { Mark, Scholar, FolderArt, SampleArt } from "../components/Art";
+import { PhoneLink, NetworkNotice } from "../components/PhoneLink";
+import { preparePhoto } from "../lib/photo";
 import { ImageEditor } from "../components/ImageEditor";
 import { Result } from "../components/Result";
 import { Camera } from "../components/Camera";
@@ -49,7 +51,11 @@ const when = new Intl.DateTimeFormat("tr-TR", {
   minute: "2-digit",
 });
 const newDraft = (): Draft => ({
-  id: crypto.randomUUID(),
+  id:
+    crypto.randomUUID?.() ??
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join(""),
   source: "text",
   title: "",
   raw: "",
@@ -98,7 +104,11 @@ export default function Home() {
   }
   useEffect(() => {
     void refreshList();
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
+    if (
+      process.env.NODE_ENV === "production" &&
+      window.isSecureContext &&
+      "serviceWorker" in navigator
+    )
       navigator.serviceWorker.register("/sw.js").catch(() => {
         setError(
           "Çevrimdışı açılış hazırlanamadı. Sekmeyi kapatmadan çalışabilirsiniz.",
@@ -173,22 +183,31 @@ export default function Home() {
       setError("Taslak silinemedi. Tekrar deneyin.");
     }
   }
-  async function choose(file: File) {
+  async function choose(file: File, camera = false) {
     if (busy) return;
     const ext = file.name.toLowerCase().split(".").pop() || "";
     if (!file.size) return setError("Bu dosya boş. Başka bir dosya seçin.");
-    if (file.size > 10485760) return setError("Dosya 10 MB sınırını aşıyor.");
-    if (!["png", "jpg", "jpeg", "webp", "pdf", "txt"].includes(ext))
+    if (file.size > 10485760 && !camera)
+      return setError("Dosya 10 MB sınırını aşıyor.");
+    if (
+      !camera &&
+      !["png", "jpg", "jpeg", "webp", "heic", "heif", "pdf", "txt"].includes(
+        ext,
+      )
+    )
       return setError("PDF, JPG, PNG, WebP veya TXT seçin.");
-    const source = ext === "pdf" ? "pdf" : ext === "txt" ? "text" : "image";
+    const source = camera
+      ? "image"
+      : ext === "pdf"
+        ? "pdf"
+        : ext === "txt"
+          ? "text"
+          : "image";
     setBusy(true);
     setError("");
     try {
       if (source === "image") {
-        const img = await createImageBitmap(file);
-        const tooBig = img.width * img.height > 25000000;
-        img.close();
-        if (tooBig) return setError("Fotoğraf 25 megapikselden küçük olmalı.");
+        file = await preparePhoto(file, camera);
       }
       if (!(await persist())) return;
       setDraft({
@@ -200,8 +219,12 @@ export default function Home() {
       });
       setSaved(false);
       setTab("file");
-    } catch {
-      setError("Görsel açılamadı. Dosyanın bozuk olmadığını kontrol edin.");
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Görsel açılamadı. JPG veya PNG seçin.",
+      );
     } finally {
       setBusy(false);
     }
@@ -244,43 +267,44 @@ export default function Home() {
         <div className="shell flex flex-wrap items-center justify-between gap-3">
           <div className="identity">
             <span className="brand">
-              <BookOpen size={29} strokeWidth={2.4} />
+              <Mark />
               Payda
             </span>
             <span>Öğretmen alanı</span>
           </div>
-          <button
-            className="network"
-            onClick={net.refresh}
-            title="Ağ, yerel API ve OCR durumunu yenile"
-          >
-            <span>
-              {net.internet ? <Wifi /> : <WifiOff />}{" "}
-              {net.internet === null
-                ? "Ağ aranıyor"
-                : net.internet
-                  ? "Ağ bağlı"
-                  : "Çevrimdışı"}
-            </span>
-            <span className={net.api ? "healthy" : ""}>
-              <HardDrive />{" "}
-              {net.api === null
-                ? "Kontrol ediliyor"
-                : net.api
-                  ? "Yerel servis hazır"
-                  : "Servis kapalı"}
-            </span>
-            <RefreshCw />
-          </button>
+          <div className="headerTools">
+            <button
+              className="network"
+              onClick={net.refresh}
+              title="Ağ, yerel API ve OCR durumunu yenile"
+            >
+              <span>
+                {net.internet ? <Wifi /> : <WifiOff />}{" "}
+                {net.internet === null
+                  ? "Ağ aranıyor"
+                  : net.internet
+                    ? "Ağ bağlı"
+                    : "Çevrimdışı"}
+              </span>
+              <span className={net.api ? "healthy" : ""}>
+                <HardDrive />{" "}
+                {net.api === null
+                  ? "Kontrol ediliyor"
+                  : net.api
+                    ? "Yerel servis hazır"
+                    : "Servis kapalı"}
+              </span>
+              <RefreshCw />
+            </button>
+            <PhoneLink />
+          </div>
         </div>
       </header>
       <main className="shell">
         <div className="heading flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1>Ders kaynakları</h1>
-            <p>
-              Bir sayfayı fotoğraftan, dosyadan veya yazıdan metne dönüştürün.
-            </p>
+            <p>Dosya yükleyin, fotoğraf çekin veya ders metninizi yazın.</p>
           </div>
           {draft && (
             <button disabled={busy} onClick={() => reset()}>
@@ -289,6 +313,7 @@ export default function Home() {
             </button>
           )}
         </div>
+        <NetworkNotice />
         <div className="workspace">
           <div className="editor">
             <section className="surface">
@@ -313,7 +338,7 @@ export default function Home() {
                   aria-label="Kaynak dosyası"
                   ref={input}
                   hidden
-                  accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.txt,application/pdf,text/plain,image/*"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) void choose(f);
@@ -348,28 +373,25 @@ export default function Home() {
                       void choose(e.dataTransfer.files[0]);
                     }}
                   >
-                    <div className="stack" aria-hidden="true">
-                      <span>
-                        <FileImage />
+                    <Scholar />
+                    <h2>
+                      <span className="desktopCopy">
+                        Dosyanızı buraya bırakın
                       </span>
-                      <span>
-                        <FileText />
-                      </span>
-                      <span>
-                        <Upload />
-                      </span>
-                    </div>
-                    <h2>Dosyanızı buraya bırakın</h2>
+                      <span className="mobileCopy">Ders kaynağı ekleyin</span>
+                    </h2>
                     <p>PDF, JPG, PNG, WebP veya TXT</p>
                     <button
                       className="primary"
                       disabled={busy}
                       onClick={() => input.current?.click()}
                     >
-                      <FolderOpen />
+                      <Upload />
                       Dosya seç
                     </button>
-                    <small>En fazla 10 MB ve 5 sayfa</small>
+                    <small>
+                      En fazla 10 MB <span aria-hidden="true">·</span> 5 sayfa
+                    </small>
                   </div>
                 )}
                 {tab === "file" && selected && draft && (
@@ -408,7 +430,9 @@ export default function Home() {
                     )}
                   </>
                 )}
-                {tab === "camera" && <Camera onFile={(f) => void choose(f)} />}
+                {tab === "camera" && (
+                  <Camera onFile={(f) => void choose(f, true)} />
+                )}
                 {tab === "text" && (
                   <>
                     <textarea
@@ -450,8 +474,8 @@ export default function Home() {
                 {net.api === false && (
                   <p className="offline">
                     <CloudOff />
-                    Yerel servis kapalı. Metin çıkarmak için servisi başlatın.
-                    Taslaklar cihazda kalır.
+                    Bilgisayarda servisi başlatın. Telefonda QR kodunu tekrar
+                    okutun. Taslaklar cihazda kalır.
                   </p>
                 )}
                 {net.ocr === false && (
@@ -511,85 +535,90 @@ export default function Home() {
             <div className="privacy">
               <ShieldCheck />
               <p>
-                Belgeleriniz bu cihazda işlenir. Taslaklar bu tarayıcıya
-                otomatik kaydedilir.
+                Taslaklarınız bu tarayıcıda otomatik saklanır. Metin çıkarma
+                bağlı bilgisayarda yapılır.
               </p>
             </div>
           </div>
           <aside>
-            <div className="listHead">
-              <h2>Taslaklarım</h2>
-              <button
-                className="icon"
-                aria-label="Taslakları yenile"
-                title="Taslakları yenile"
-                onClick={refreshList}
-              >
-                <RefreshCw />
-              </button>
-            </div>
-            {loading ? (
-              <p className="muted">Taslaklar yükleniyor…</p>
-            ) : storeError ? (
-              <div role="alert">
-                Tarayıcı depolaması kullanılamıyor. Site izinlerini kontrol
-                edin.
+            <section className="shelf">
+              <div className="listHead">
+                <h2>
+                  <FolderOpen />
+                  Taslaklarım
+                </h2>
+                <button
+                  className="icon"
+                  aria-label="Taslakları yenile"
+                  title="Taslakları yenile"
+                  onClick={refreshList}
+                >
+                  <RefreshCw />
+                </button>
               </div>
-            ) : entries.length === 0 ? (
-              <div className="empty">
-                <FolderOpen size={32} />
-                <h3>Henüz taslak yok</h3>
-                <p>İlk kaynağınızı eklediğinizde burada göreceksiniz.</p>
-              </div>
-            ) : (
-              <ul>
-                {entries.slice(0, showAll ? undefined : 5).map((d) => (
-                  <li
-                    key={d.id}
-                    className={d.id === draft?.id ? "current" : ""}
-                  >
-                    <button
-                      className="draft"
-                      onClick={() => load(d)}
-                      disabled={busy}
+              {loading ? (
+                <p className="muted">Taslaklar yükleniyor…</p>
+              ) : storeError ? (
+                <div role="alert">
+                  Tarayıcı depolaması kullanılamıyor. Site izinlerini kontrol
+                  edin.
+                </div>
+              ) : entries.length === 0 ? (
+                <div className="empty">
+                  <FolderArt />
+                  <h3>Henüz taslak yok</h3>
+                  <p>Eklediğiniz kaynaklar burada görünür.</p>
+                </div>
+              ) : (
+                <ul>
+                  {entries.slice(0, showAll ? undefined : 5).map((d) => (
+                    <li
+                      key={d.id}
+                      className={d.id === draft?.id ? "current" : ""}
                     >
-                      {d.source === "image" ? <FileImage /> : <FileText />}
-                      <span>
-                        <b>{labelOf(d)}</b>
-                        <small>
-                          {when.format(d.updatedAt)} /{" "}
-                          {d.pages.length
-                            ? d.pages.length + " sayfa"
-                            : "Taslak"}
-                        </small>
-                      </span>
-                    </button>
-                    <button
-                      className="icon"
-                      aria-label={labelOf(d) + " taslağını sil"}
-                      disabled={busy}
-                      onClick={() => setConfirm(d.id)}
-                    >
-                      <Trash2 />
-                    </button>
-                    {confirm === d.id && (
-                      <div className="confirm">
-                        <p>Bu taslak cihazdan silinsin mi?</p>
-                        <button onClick={() => setConfirm("")}>Vazgeç</button>
-                        <button disabled={busy} onClick={() => remove(d.id)}>
-                          Sil
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {entries.length > 5 && (
-              <button className="quiet" onClick={() => setShowAll(!showAll)}>
-                {showAll ? "Daha az göster" : "Tümünü göster"}
-              </button>
-            )}
+                      <button
+                        className="draft"
+                        onClick={() => load(d)}
+                        disabled={busy}
+                      >
+                        {d.source === "image" ? <FileImage /> : <FileText />}
+                        <span>
+                          <b>{labelOf(d)}</b>
+                          <small>
+                            {when.format(d.updatedAt)} /{" "}
+                            {d.pages.length
+                              ? d.pages.length + " sayfa"
+                              : "Taslak"}
+                          </small>
+                        </span>
+                      </button>
+                      <button
+                        className="icon"
+                        aria-label={labelOf(d) + " taslağını sil"}
+                        disabled={busy}
+                        onClick={() => setConfirm(d.id)}
+                      >
+                        <Trash2 />
+                      </button>
+                      {confirm === d.id && (
+                        <div className="confirm">
+                          <p>Bu taslak cihazdan silinsin mi?</p>
+                          <button onClick={() => setConfirm("")}>Vazgeç</button>
+                          <button disabled={busy} onClick={() => remove(d.id)}>
+                            Sil
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {entries.length > 5 && (
+                <button className="quiet" onClick={() => setShowAll(!showAll)}>
+                  {showAll ? "Daha az göster" : "Tümünü göster"}
+                </button>
+              )}
+            </section>
             {!draft && (
               <button
                 className="sample"
@@ -598,7 +627,11 @@ export default function Home() {
                   patch({ title: "Suyun yolculuğu", raw: example });
                 }}
               >
-                <span>Örnek metinle dene</span>
+                <SampleArt />
+                <span>
+                  <small>Örnek metinle dene</small>
+                  <b>Suyun yolculuğu</b>
+                </span>
                 <ChevronRight />
               </button>
             )}

@@ -49,21 +49,38 @@ async function transaction<T>(
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
     const request = run(tx.objectStore(STORE));
+    let failure: DOMException | null = null;
+    tx.onerror = (event) => {
+      failure = (event.target as IDBRequest).error;
+    };
     tx.oncomplete = () => resolve(request.result);
     tx.onabort = () =>
-      reject(tx.error ?? new Error("Taslak işlemi tamamlanamadı."));
+      reject(failure ?? tx.error ?? new Error("Taslak işlemi tamamlanamadı."));
   });
 }
 
+// Some WebKit storage modes cannot persist File/Blob objects. Keep the
+// original schema readable and rehydrate the byte representation on open.
+type RecordDraft = Draft & { fileBytes?: ArrayBuffer; fileType?: string };
+let useBytes = false;
+function restore({ fileBytes, fileType, ...draft }: RecordDraft): Draft {
+  if (fileBytes) draft.file = new Blob([fileBytes], { type: fileType });
+  return draft;
+}
+
 export async function listDrafts(): Promise<Draft[]> {
-  const drafts = await transaction<Draft[]>("readonly", (store) =>
+  const drafts = await transaction<RecordDraft[]>("readonly", (store) =>
     store.getAll(),
   );
-  return drafts.sort((a, b) => b.updatedAt - a.updatedAt);
+  return drafts.map(restore).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function getDraft(id: string): Promise<Draft | undefined> {
-  return transaction("readonly", (store) => store.get(id));
+  const record = await transaction<RecordDraft | undefined>(
+    "readonly",
+    (store) => store.get(id),
+  );
+  return record && restore(record);
 }
 
 export async function deleteDraft(id: string): Promise<void> {
@@ -71,6 +88,29 @@ export async function deleteDraft(id: string): Promise<void> {
 }
 
 export async function putDraft(draft: Draft): Promise<void> {
+  if (!draft.file) return save(draft);
+  if (!useBytes) {
+    try {
+      await save(draft);
+      return;
+    } catch (e) {
+      if (
+        !(e instanceof DOMException) ||
+        !["UnknownError", "DataCloneError", "AbortError"].includes(e.name)
+      )
+        throw e;
+    }
+  }
+  const { file, ...fields } = draft;
+  await save({
+    ...fields,
+    fileType: file.type,
+    fileBytes: await file.arrayBuffer(),
+  });
+  useBytes = true;
+}
+
+async function save(draft: RecordDraft) {
   // Compare and update in one transaction so an older queued save cannot
   // replace a newer draft that another window already committed.
   await transaction("readwrite", (store) => {
@@ -81,7 +121,11 @@ export async function putDraft(draft: Draft): Promise<void> {
         store.transaction.abort();
         return;
       }
-      store.put(draft);
+      try {
+        store.put(draft);
+      } catch {
+        store.transaction.abort();
+      }
     };
     return lookup;
   });

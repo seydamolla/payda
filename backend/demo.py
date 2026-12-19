@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
 from .documents.upload_router import router
+from .phone import router as phone_router
 
 app = FastAPI(title="PAYDA • Belge işleme", docs_url=None, redoc_url=None)
 app.add_middleware(
@@ -15,6 +16,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
 )
 app.include_router(router)
+app.include_router(phone_router)
 
 web = Path(__file__).resolve().parents[1] / "frontend" / "out"
 if (web / "index.html").is_file():

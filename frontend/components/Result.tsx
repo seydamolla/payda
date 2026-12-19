@@ -19,6 +19,7 @@ function highlighted(text: string, issues: WarningItem[]) {
 
 export function Result({ draft: d }: { draft: Draft }) {
   const [status, setStatus] = useState("");
+  const [manual, setManual] = useState(false);
   const [hide, setHide] = useState(false);
   const names: Record<string, string> = {
     ocr: "Fotoğraftan okundu",
@@ -53,8 +54,10 @@ export function Result({ draft: d }: { draft: Draft }) {
     const a = document.createElement("a");
     a.href = href;
     a.download = "payda-kaynak.json";
+    document.body.appendChild(a);
     a.click();
-    setTimeout(() => URL.revokeObjectURL(href), 1000);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 30000);
   }
   return (
     <section className="result" aria-labelledby="readTitle">
@@ -119,12 +122,14 @@ export function Result({ draft: d }: { draft: Draft }) {
         <button
           onClick={async () => {
             try {
+              setManual(false);
               await navigator.clipboard.writeText(
                 content.map((p) => p.text).join("\n\n"),
               );
               setStatus("Kopyalandı");
             } catch {
-              setStatus("Kopyalanamadı. Metni elle seçin.");
+              setManual(true);
+              setStatus("Seçili metni kopyalamak için basılı tutun.");
             }
           }}
         >
@@ -136,6 +141,20 @@ export function Result({ draft: d }: { draft: Draft }) {
         </button>
         <span role="status">{status}</span>
       </div>
+      {manual && (
+        <textarea
+          className="sourceText"
+          readOnly
+          aria-label="Kopyalanacak metin"
+          ref={(el) => {
+            if (el) {
+              el.focus();
+              el.select();
+            }
+          }}
+          value={content.map((p) => p.text).join("\n\n")}
+        />
+      )}
     </section>
   );
 }

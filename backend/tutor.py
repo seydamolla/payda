@@ -224,11 +224,19 @@ def _successive(question):
 
 def _answer_identity(text):
     value = _option(text)
-    amount = re.fullmatch(r"(%?)\s*([+-]?\d+(?:[.,]\d+)?)\s*(tl|₺|%)?", value)
-    if amount:
+    amount = re.fullmatch(
+        r"(%|₺|tl)?\s*([+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?))\s*(tl|₺|%)?",
+        value,
+    )
+    if amount and not (amount[1] and amount[3]):
         # Both price validators accept the lira suffix as optional.
+        raw = amount[2]
+        if "," in raw:
+            raw = raw.replace(".", "").replace(",", ".")
+        elif re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+", raw):
+            raw = raw.replace(".", "")
         percent = amount[1] == "%" or amount[3] == "%"
-        return Decimal(amount[2].replace(",", ".")), percent
+        return Decimal(raw), percent
     return value
 
 

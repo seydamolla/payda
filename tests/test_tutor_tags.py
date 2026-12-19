@@ -188,6 +188,24 @@ def test_generated_keys_must_differ_but_legacy_lessons_still_open(correct):
 def test_percent_placement_does_not_distinguish_generated_answers():
     assert tutor._answer_identity("%96") == tutor._answer_identity("96,00 %")
     assert tutor._answer_identity("%96") != tutor._answer_identity("96 TL")
+    assert tutor._answer_identity("%96") != tutor._answer_identity("₺96")
+    assert tutor._answer_identity("1.000 TL") == tutor._answer_identity("1000 TL")
+    assert tutor._answer_identity("1.000 TL") == tutor._answer_identity("1.000,00 TL")
+    assert tutor._answer_identity("96 TL") == tutor._answer_identity("₺96")
+    assert tutor._answer_identity("%96 TL") != tutor._answer_identity("96 TL")
+
+
+@pytest.mark.parametrize("left,right", [
+    ("1.000 TL", "1000 TL"),
+    ("96 TL", "₺96"),
+    ("1.000 TL", "1.000,00 TL"),
+])
+def test_grouped_and_prefixed_currency_duplicates_rejected(left, right):
+    lesson = tutor.example()
+    lesson.initial.correct = left
+    lesson.probe.correct = right
+    with pytest.raises(ValueError, match="farklı"):
+        tutor._verify_answers(Mock(), "test", lesson, "test", lesson.skill)
 
 
 def test_check_lesson_distinguishes_discount_from_final_price():

@@ -192,3 +192,55 @@ def test_h4_partial_regeneration_preserves_untouched_key_by_id(tmp_path, old_key
         assert "q1" not in keys
     assert keys["q2"]["total_points"] == 10
     assert keys["q2"]["rubric"][0]["criterion"] == "Satılan toplam kesri bulma"
+
+
+@pytest.mark.parametrize("mode", ["unrelated", "too_many", "broken", "corrected"])
+def test_h3_h4_grounding_and_regen_edge_cases(tmp_path, mode):
+    draft = json.loads(_sample_variant_json(count=1, block_id="block-2", with_supports=False))
+    if mode == "unrelated":
+        draft["items"][0]["source_block_ids"] = ["block-1"]
+    if mode == "too_many":
+        draft["items"] *= 2
+    raw = json.dumps(draft)
+    replies = {
+        "unrelated": [_sample_concept_json("block-2"), raw],
+        "too_many": [_sample_concept_json("block-2"), raw, raw],
+        "broken": ["{", "{"],
+        "corrected": ["{", raw],
+    }
+    generator = _mock_generator(replies[mode])
+    app = create_app(data_dir=tmp_path, generator_factory=lambda: generator, run_jobs_in_thread=False)
+    old = _old_key("q1", 25)
+    project = _seed_project(app, [_existing_item("q1"), _existing_item("q2", 2, False)], [old])
+    with TestClient(app) as client:
+        payload = {
+            "base_rev": project.rev,
+            "learning_goal": GOAL,
+            "support_preferences": {"standard": {}},
+            "variant_kind": "standard",
+        }
+        if mode in ("broken", "corrected"):
+            payload["regenerate_item_id"] = "q2"
+        res = client.post("/api/v1/projects/p/generate", json=payload)
+        assert res.status_code == 202
+        job = client.get(f"/api/v1/jobs/{res.json()['job_id']}").json()
+        final = client.get("/api/v1/projects/p").json()
+        rev = final["current_revision"]
+        items = rev["variants"][0]["items"]
+        keys = app.state.store.get_answer_keys("p")["standard"]
+        approval = client.post("/api/v1/projects/p/approve", json={"base_rev": final["rev"]})
+        assert old.model_dump() in keys
+        if mode == "unrelated":
+            assert job["status"] == "SUCCEEDED"
+            assert any(f["code"] == "WEAK_SOURCE_REF" and f["severity"] == "warning" for f in rev["findings"])
+        elif mode == "too_many":
+            assert job["status"] == "SUCCEEDED"
+            assert any(f["code"] == "QUESTION_COUNT_MISMATCH" and f["severity"] == "blocking" for f in rev["findings"])
+            assert approval.status_code == 422
+        elif mode == "broken":
+            assert job["status"] == "FAILED"
+            assert [i["id"] for i in items] == ["q1", "q2"]
+        elif mode == "corrected":
+            assert job["status"] == "SUCCEEDED"
+            assert len(items) == 2
+            assert approval.status_code == 200

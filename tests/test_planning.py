@@ -118,11 +118,20 @@ def test_guidance_preserves_core():
     "guidance,needs_review",
     [
         ("Dikkatlice oku.", True),
+        ("Yalnızca dikkatlice oku.", True),
+        ("Dikkatle oku.", True),
+        ("Önce oku ve sonra düşün.", True),
+        ("Soruyu tekrar oku.", True),
+        ("Metni dikkatle incele.", True),
+        ("Doğru cevabı bul.", True),
         ("Soruyu dikkatlice okuyun.", True),
         ("ÖNCE İYİCE DÜŞÜN!", True),
         ("Oku ve düşün.", True),
         ("Dikkatlice oku. Toplamı raf sayısına böl.", False),
         ("Toplam kitap sayısını raf sayısına böl.", False),
+        ("Toplamı raf sayısına böl.", False),
+        ("Önce her rafı say.", False),
+        ("Verilenleri karşılaştır.", False),
     ],
 )
 def test_guidance_quality_preserves_question_and_requires_review(guidance, needs_review):

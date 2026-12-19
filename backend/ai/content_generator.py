@@ -421,7 +421,13 @@ class ContentGenerator:
                         variant_kind=kind,
                         code="AI_QUALITY_CHECK",
                         message=issue,
-                        severity="blocking" if "yasaklı ifade" in issue.lower() or "source_block_ids" in issue else "warning",
+                        severity=(
+                            "blocking"
+                            if "yasaklı ifade" in issue.lower()
+                            or "source_block_ids" in issue
+                            or "soru üretilmeliydi" in issue.lower()
+                            else "warning"
+                        ),
                     )
                 )
 

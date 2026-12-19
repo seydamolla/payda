@@ -434,6 +434,7 @@ function preview(lesson, ai, previous) {
   <form><label>Sınıf adı<input name="room" placeholder="Ör. 8-A" required maxlength="64"></label>
   ${input("skill", "Beceri", lesson.skill, 180)}
   ${lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
+  <p class="helper">İlk soru, takip sorusu ve yeni uygulama aynı beceriyi ölçmeli. Özellikle sözel sorularda anlamı ve istenen bilgiyi hedefle karşılaştır.</p>
   ${summary}
   ${questionKeys
     .map(
@@ -447,7 +448,7 @@ function preview(lesson, ai, previous) {
     .join("")}
   ${input("foundation", "Temel bilgi desteği", lesson.foundation)}${input("strategy", "Yöntem desteği", lesson.strategy)}
   ${lesson.reading != null || lesson.plain ? input("reading", "Okuma desteği", lesson.reading ?? "") : ""}
-  <label><input type="checkbox" name="approved" required> Soruları, yanıtları ve açıklamaları kontrol ettim.</label>
+  <label><input type="checkbox" name="approved" required> Soruları, yanıtları ve açıklamaları kontrol ettim. Her sorunun hedef beceriyle uyumunu doğruladım.</label>
   <p class="helper" id="approvalHint" role="status"></p>
   <button>Onayla ve sınıf kodu oluştur</button></form>`,
   );

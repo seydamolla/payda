@@ -670,3 +670,18 @@ def test_plain_cannot_change_task(browser, update):
     lesson = tutor.example().model_dump()
     lesson["plain"].update(update)
     assert browser.post(R + "/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 422
+
+
+@pytest.mark.parametrize("step", ["initial", "probe", "transfer"])
+def test_reject_unrelated_skill(browser, step):
+    lesson = tutor.example().model_dump()
+    lesson.update(plain=None, reading=None)
+    lesson[step].update(prompt="Türkiye’nin başkenti hangi şehirdir?", correct="Ankara",
+                        wrong=["Bursa", "İzmir"], explanation="Başkent Ankara’dır.")
+    assert browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 422
+
+
+def test_same_skill_different_context(browser):
+    lesson = tutor.example().model_dump()
+    lesson["transfer"]["prompt"] = lesson["transfer"]["prompt"].replace("çanta", "bilet")
+    assert browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 201

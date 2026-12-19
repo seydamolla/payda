@@ -199,6 +199,7 @@ def routes(engine):
         for step in tutor.check_lesson(body.lesson):
             if step not in body.reviewed:
                 raise HTTPException(422, f"{labels[step]} hesapla doğrulanamadı. İşlemi ve seçenekleri kontrol edin. [{step}]")
+        tutor.check_alignment(body.lesson)
         tutor.screen([body.name])
         key = secrets.token_urlsafe(32)
         with engine.begin() as conn:

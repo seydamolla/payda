@@ -449,7 +449,44 @@ def _simplify(client, model, initial):
     return plain
 
 
+def _skill_kind(text):
+    text = _normalize(text)
+    for kind, pattern in (
+        ("reading", r"ana (?:fik|düşünce)|neden.?sonuç|ana duygu|metni yorum"),
+        ("word", r"eş anlam|karşıt anlam|zıt anlam"),
+        ("history", r"hangi yıl|kronoloji|tarihsel sır"),
+        ("geography", r"başkent|hangi (?:il|şehir|ülke)"),
+        ("percent", r"yüzde|%\s*\d"),
+        ("sum", r"\b(?:toplam|artı)|\d\s*\+"),
+    ):
+        if re.search(pattern, text):
+            return kind
+    return None
+
+
+def check_alignment(lesson):
+    """Only reject explicit conflicts. Leave uncertain meaning to the teacher."""
+    expected = _skill_kind(lesson.skill)
+    labels = {"initial": "İlk soru", "plain": "Sade soru", "probe": "Takip sorusu", "transfer": "Yeni uygulama"}
+    for step, label in labels.items():
+        question = getattr(lesson, step)
+        if question is None:
+            continue
+        detected = _skill_kind(question.prompt)
+        if expected and detected and detected != expected:
+            raise HTTPException(422, f"{label} hedef beceriyle uyuşmuyor. Soru ve hedefi karşılaştırın.")
+        if expected == "percent" and detected == "percent":
+            goal = _normalize(lesson.skill)
+            prompt = _normalize(question.prompt)
+            if (("ardışık" in goal and len(re.findall(r"%|yüzde", prompt)) < 2)
+                    or ("indirim tutarı" in goal and "indirimli fiyat" in prompt)):
+                raise HTTPException(422, f"{label} farklı bir işlem istiyor. Kazanımı kontrol edin.")
+
+
 def _domain(draft):
+    kind = _skill_kind(draft.skill)
+    if kind:
+        return kind if kind in ("history", "word", "percent") else "other"
     text = _normalize(f"{draft.skill} {draft.initial.prompt}")
     if "%" in text or "yüzde" in text:
         return "percent"
@@ -553,6 +590,7 @@ def generate(source, goal):
             for q in (lesson.initial, lesson.probe, lesson.transfer):
                 _clean_question(q)
             check_lesson(Lesson.model_validate(lesson.model_dump()))
+            check_alignment(Lesson.model_validate(lesson.model_dump()))
             lesson = _generate_supports(client, model, lesson)
             check_lesson(lesson)
             _verify_answers(client, model, lesson, source, goal)

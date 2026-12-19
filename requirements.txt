@@ -8,3 +8,4 @@ python-multipart>=0.0.20,<1
 pymupdf>=1.26,<3
 Pillow>=11.2,<14
 qrcode>=8,<9
+psutil>=5.9,<8

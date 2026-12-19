@@ -31,3 +31,7 @@ Thumbs.db
 *.traineddata
 uploads/
 frontend/public/pdf.worker.js
+backend/.data/
+.expo/
+.ruff_cache/
+!.env.example

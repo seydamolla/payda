@@ -70,7 +70,8 @@ def phone_app(address: str, token: str, deadline: float) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    phone.mount("/", StaticFiles(directory=WEB, html=True, check_dir=False))
+    if (WEB / "index.html").is_file():
+        phone.mount("/", StaticFiles(directory=WEB, html=True))
     return phone
 
 

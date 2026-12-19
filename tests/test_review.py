@@ -1,4 +1,4 @@
-from test_jobs import client, prepare, submit, result, PAIR, BODY
+from .test_jobs import client, prepare, submit, result, PAIR, BODY
 import pytest
 
 

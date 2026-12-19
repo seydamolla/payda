@@ -167,13 +167,23 @@ class Lab(BaseHTTPRequestHandler):
         name, mime = ASSETS[self.path]
         self.send((ROOT / name).read_bytes(), mime)
 
+    def reject_post(self, code):
+        # Avoid a Windows TCP reset when a rejected request still has unread bytes.
+        self.close_connection = True
+        self.send({"error": "Geçersiz istek."}, code=code)
+        self.connection.settimeout(0.15)
+        try:
+            self.rfile.read1(8192)
+        except OSError:
+            pass
+
     def do_POST(self):
         if not self.allowed() or self.headers.get_content_type() != "application/json":
-            return self.send({}, code=403)
+            return self.reject_post(403)
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 256_000:
-                return self.send({"error": "İstek boyutu geçersiz."}, code=413)
+                return self.reject_post(413)
             data = json.loads(self.rfile.read(size))
             result = action(self.path[1:], data)
         except (ValueError, PermissionError, RecursionError):

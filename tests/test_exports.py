@@ -1,7 +1,7 @@
 from io import BytesIO
 from pypdf import PdfReader
 import pytest
-from test_review import draft, patch, approve, decide
+from .test_review import draft, patch, approve, decide
 from backend.printing import render
 
 

@@ -2,9 +2,9 @@ openapi: 3.1.0
 info:
   title: PAYDA • Proje ve kaynak API
   description: Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.
-  version: 1.4.1
+  version: 1.5.0
 servers:
-- url: http://127.0.0.1:8000
+- url: http://127.0.0.1:8231
 paths:
   /api/v1/health:
     get:
@@ -2728,6 +2728,51 @@ paths:
                 - instance
                 title: Problem
                 type: object
+  /api/health:
+    get:
+      summary: Health
+      operationId: health_api_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/documents/extract:
+    post:
+      summary: Extract
+      description: Accept either multipart file or a text field. No persistent upload
+        storage.
+      operationId: extract_api_documents_extract_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/phone/{action}:
+    post:
+      summary: Control
+      operationId: control_api_phone__action__post
+      parameters:
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     Accepted:
@@ -3216,6 +3261,15 @@ components:
       - learning_goal
       - support_preferences
       title: Generate
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
     Item:
       properties:
         family_id:
@@ -3679,6 +3733,32 @@ components:
       additionalProperties: false
       type: object
       title: Supports
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
     Variant:
       properties:
         id:

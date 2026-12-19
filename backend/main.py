@@ -14,7 +14,9 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import database as db, generation, jobs
-from . import review, exports
+from . import review, exports, phone
+from .documents.upload_router import router as documents
+from fastapi.staticfiles import StaticFiles
 from .schemas import Mutation, Revision, Finding, EditRevision, Decision, Report
 from .schemas import Generate, Job, Accepted
 from .schemas import AddText, CreateProject, EditSource, Problem, Project, Source
@@ -57,9 +59,9 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
 
     app = FastAPI(
         title="PAYDA • Proje ve kaynak API",
-        version="1.4.1",
+        version="1.5.0",
         description="Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.",
-        servers=[{"url": "http://127.0.0.1:8000"}],
+        servers=[{"url": "http://127.0.0.1:8231"}],
         lifespan=lifespan,
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -186,6 +188,10 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
 
     api.include_router(exports.routes(engine))
     app.include_router(api)
+    app.include_router(documents)
+    app.include_router(phone.router)
+    if (phone.WEB/"index.html").is_file():
+        app.mount("/", StaticFiles(directory=phone.WEB,html=True),name="web")
     return app
 
 

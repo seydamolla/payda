@@ -2,8 +2,8 @@ from copy import deepcopy
 from uuid import uuid4
 import pytest
 from fastapi import HTTPException
-from test_review import draft, item, patch, approve, decide
-from test_jobs import PAIR
+from .test_review import draft, item, patch, approve, decide
+from .test_jobs import PAIR
 from backend import generation, planning, review
 
 

@@ -1,6 +1,6 @@
 import pytest
-from test_jobs import client, prepare, result, PAIR, BODY
-from test_review import draft, item, patch, decide, approve
+from .test_jobs import client, prepare, result, PAIR, BODY
+from .test_review import draft, item, patch, decide, approve
 from backend import planning
 
 

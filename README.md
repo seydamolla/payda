@@ -3,6 +3,8 @@
 Tek bilgisayarda, örnek verilerle geliştirme. Veri akışı: Project → Source → Block → Job → Revision.
 Her ders adı serbesttir. Mobil istemcinin mevcut sınıf ve dil seçenekleri geçerlidir.
 
+[Gelecek işler — Kişiselleştirme](docs/gelecek-isler.md) ilk görevler tamamlandıktan sonra değerlendirilecek.
+
 ## Windows PowerShell
 
 ```powershell

@@ -55,7 +55,7 @@ _TOKEN = re.compile(
     re.IGNORECASE,
 )
 _BINARY_EXPRESSION = re.compile(rf"{_NUMBER}\s*[+−*/×÷-]\s*{_NUMBER}")
-_MATH_FRAGMENT = re.compile(r"(?<![\w.,])[\d(+−-][\d., \t+−*/×÷^xX()=≈-]*")
+_MATH_FRAGMENT = re.compile(r"(?<![\w.,])[\d(+−-][\d., \t+−*/×÷^xX()=≈%\-]*")
 _MATH_TOKEN = re.compile(rf"{_UNSIGNED_NUMBER}|[+−*/×÷()-]")
 _PRECEDENCE = {"+": 1, "-": 1, "−": 1, "*": 2, "×": 2, "/": 2, "÷": 2}
 _CONVERSION = re.compile(
@@ -400,7 +400,13 @@ def arithmetic_issues(prompt: str, answer: str, path: str) -> list[Issue]:
     for expression, result, raw in answer_expressions:
         try:
             expected = _evaluate(expression)
-            if not re.fullmatch(_NUMBER, result):
+            rate = re.fullmatch(rf"(?:%\s*({_NUMBER})|({_NUMBER})\s*%)", result)
+            if rate:
+                # A percentage result represents its rate divided by 100.
+                # Compare in percentage points to keep rounding precision.
+                expected *= 100
+                result = rate[1] or rate[2]
+            elif not re.fullmatch(_NUMBER, result):
                 raise ValueError("Unsupported result")
             issue = _wrong_result(path, expected, _number(result), result, raw)
             if issue:

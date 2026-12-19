@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import update, select
 from . import database as db, generation, planning
+from .quality.grounding import relevant
 
 
 def items(rev):
@@ -56,6 +57,25 @@ def merge(project, data, fresh):
     return rev
 
 
+def valid_citations(item, blocks):
+    refs = item["source_refs"]
+    seen = set()
+    for ref in refs:
+        key = (ref["source_id"], ref["block_id"])
+        excerpt = ref["excerpt"]
+        if not excerpt or not excerpt.strip() or excerpt not in blocks.get(key, ""):
+            return False
+        if (key, excerpt.strip()) in seen:
+            return False
+        seen.add((key, excerpt.strip()))
+        # Legacy single-source templates can have generic question stems.
+        if len(refs) > 1 and not relevant(
+            f"{item['prompt']} {item['teacher_answer']}", excerpt
+        ):
+            return False
+    return bool(refs)
+
+
 def inspect(project, rev, reset=False):
     planning.validate_structure(project, rev)
     refs = {
@@ -84,11 +104,7 @@ def inspect(project, rev, reset=False):
     ]
     passed = 0
     for kind, item in items(rev):
-        valid = bool(item["source_refs"]) and all(
-            r["excerpt"]
-            and r["excerpt"] in refs.get((r["source_id"], r["block_id"]), "")
-            for r in item["source_refs"]
-        )
+        valid = valid_citations(item, refs)
         for code, error in [
             ("SOURCE", None if valid else "Kaynak alıntısı doğrulanamadı."),
             ("PROMPT", generation.prompt_error(item["prompt"], item["teacher_answer"])),

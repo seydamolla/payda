@@ -110,7 +110,7 @@ def test_h3_valid_model_references_preserved(tmp_path, refs):
 
 
 def _existing_item(item_id, order=1, locked=True):
-    return GeneratedItem(id=item_id, order=order, prompt="Önceki soru", teacher_answer="Önceki yanıt",
+    return GeneratedItem(id=item_id, order=order, prompt="Tepside satılan kesir nedir?", teacher_answer="5/8 satıldı.",
                          source_refs=[REAL_REF], is_locked=locked)
 
 
@@ -134,8 +134,36 @@ def test_h3_stored_reference_must_match_source_and_included_block(tmp_path, ref)
     assert client.post("/api/v1/projects/p/approve", json={"base_rev": current["rev"]}).status_code == 422
 
 
+@pytest.mark.parametrize("source_text,excerpt,valid", [
+    ("Tepsinin kalan kesri bütünden satılan kesir çıkarılarak bulunur.", None, True),
+    ("Tepsinin kalan kesri bütünden satılan kesir çıkarılarak bulunur.", "satılan kesir", True),
+    ("Gezegenlerin 5/8 oranı gözlemlendi.", None, False),
+    ("Tepsinin kalan kesri bütünden satılan kesir çıkarılarak bulunur. Gezegenlerin 5/8 oranı gözlemlendi.",
+     "Gezegenlerin 5/8 oranı gözlemlendi.", False),
+    ("Tepsinin kalan kesri bütünden satılan kesir çıkarılarak bulunur.", "Satılan kesir", False),
+])
+def test_h3_stored_each_reference_requires_relevant_exact_evidence(tmp_path, source_text, excerpt, valid):
+    app = create_app(data_dir=tmp_path, run_jobs_in_thread=False)
+    item = _existing_item("q1")
+    item.source_refs.append(SourceRef(source_id="source-1", block_id="block-1", excerpt=excerpt))
+    project = _seed_project(app, [item], first_text=source_text)
+    client = TestClient(app)
+    checks = client.post("/api/v1/projects/p/checks", json={"base_rev": project.rev}).json()
+    assert (checks["checks"]["failed_count"] == 0) is valid
+    approval = client.post("/api/v1/projects/p/approve", json={"base_rev": checks["rev"]})
+    assert approval.status_code == (200 if valid else 422)
+    if not valid:
+        finding = next(f for f in checks["findings"] if f["code"] == "INVALID_SOURCE_REF")
+        reviewed = client.post(f"/api/v1/projects/p/findings/{finding['id']}/review", json={
+            "base_rev": checks["rev"], "status": "ACKNOWLEDGED", "rationale": "Kaynak kontrol edildi.",
+        })
+        assert reviewed.status_code == 200
+        current = client.get("/api/v1/projects/p").json()
+        assert client.post("/api/v1/projects/p/approve", json={"base_rev": current["rev"]}).status_code == 422
+
+
 def _old_key(item_id, points):
-    return AnswerKeyEntry(item_id=item_id, answer="Önceki yanıt", explanation="Önceki açıklama",
+    return AnswerKeyEntry(item_id=item_id, answer="5/8 satıldı.", explanation="Önceki açıklama: 3/8 + 2/8 = 5/8.",
                           total_points=points, rubric=[{"criterion": "Önceki ölçüt", "points": points,
                                                        "expected_evidence": "Önceki kanıt"}])
 
@@ -184,8 +212,8 @@ def test_h4_partial_regeneration_preserves_untouched_key_by_id(tmp_path, old_key
     project = _seed_project(app, [_existing_item("q1", locked=False), _existing_item("q2", 2, False)], old_keys)
     updated = _generate(TestClient(app), project, variant_kind="standard", regenerate_item_id="q2")
     items = updated["current_revision"]["variants"][0]["items"]
-    assert items[0]["prompt"] == "Önceki soru"
-    assert items[1]["id"] == "q2" and items[1]["prompt"] != "Önceki soru"
+    assert items[0]["prompt"] == project.current_revision.variants[0].items[0].prompt
+    assert items[1]["id"] == "q2" and items[1]["prompt"] != project.current_revision.variants[0].items[1].prompt
     keys = {key["item_id"]: key for key in app.state.store.get_answer_keys("p")["standard"]}
     if old_key_present:
         assert keys["q1"] == retained.model_dump()
@@ -262,5 +290,5 @@ def test_stored_revision_still_checks_count_and_weak_references(tmp_path):
     project = _seed_project(app, [item]).model_copy(update={"question_count": 2})
     _, findings = run_deterministic_checks(project)
     issues = {(f.code, f.severity) for f in findings}
-    assert ("WEAK_SOURCE_REF", "warning") in issues
+    assert ("INVALID_SOURCE_REF", "blocking") in issues
     assert ("QUESTION_COUNT_MISMATCH", "blocking") in issues

@@ -6,13 +6,15 @@ from time import time as solo_clock
 from collections import Counter
 from hashlib import sha256
 from typing import Literal
+from uuid import UUID
 
 
-from fastapi import APIRouter, HTTPException, Header, Response
+from fastapi import APIRouter, HTTPException, Header, Request, Response
 from pydantic import Field
 from sqlalchemy import Table, Column, String, JSON, Integer, select, insert, update, delete
 
-from .database import Base, now
+from .database import Base, Projects, now
+from .quality.workshop import STEPS, source_error
 from .schemas import Input
 from . import tutor
 
@@ -44,6 +46,8 @@ class Publish(Input):
     name: str = Field(min_length=1, max_length=64)
     lesson: tutor.Lesson
     approved: bool = Field(strict=True)
+    project_id: UUID | None = None
+    project_rev: int | None = Field(default=None, ge=0, strict=True)
     reviewed: list[Literal["initial", "plain", "probe", "transfer"]] = Field(default_factory=list)
 
 
@@ -206,6 +210,27 @@ def advance(state, body):
     return feedback
 
 
+def _check_sources(conn, body: Publish):
+    has_refs = any(getattr(body.lesson, step) and getattr(body.lesson, step).source_refs for step in STEPS)
+    if not has_refs and body.project_id is None and body.project_rev is None:
+        return  # Existing text-only and manually created activities.
+    if body.project_id is None or body.project_rev is None:
+        raise HTTPException(422, "Kaynak alıntılarını doğrulamak için proje ve sürüm gerekli.")
+    project = conn.execute(
+        select(Projects.rev, Projects.sources).where(Projects.id == str(body.project_id))
+    ).first()
+    if not project or project.rev != body.project_rev:
+        raise HTTPException(409, "Kaynak projesi değişti veya artık kullanılamıyor.")
+    blocks = {
+        block["id"]: block["text"]
+        for source in project.sources for block in source["blocks"]
+        if block["included"] and block["teacher_confirmed"]
+    }
+    error = source_error(body.lesson, blocks)
+    if error:
+        raise HTTPException(422, error)
+
+
 def routes(engine):
     api = APIRouter(prefix="/learn", tags=["Öğrenme atölyesi"])
 
@@ -220,18 +245,26 @@ def routes(engine):
         return lesson
 
     @api.post("/publish", status_code=201)
-    def publish(body: Publish):
+    def publish(body: Publish, request: Request):
         if not body.approved:
             raise HTTPException(409, "Önce tüm soruları ve cevapları inceleyin.")
         labels = dict(initial="İlk soru", plain="Sade soru", probe="Takip sorusu", transfer="Yeni uygulama")
-        for step in tutor.check_lesson(body.lesson):
+        reasons = {}
+        for step in tutor.check_lesson(
+            body.lesson, review_reasons=reasons,
+            similarity=getattr(request.app.state, "question_similarity", None),
+            similarity_threshold=getattr(request.app.state, "question_similarity_threshold", .94),
+        ):
             if step not in body.reviewed:
+                if step in reasons:
+                    raise HTTPException(422, f"{labels[step]} — {' '.join(reasons[step])} [{step}]")
                 raise HTTPException(422, f"{labels[step]} hesapla doğrulanamadı. İşlemi ve seçenekleri kontrol edin. [{step}]")
         tutor.check_alignment(body.lesson)
         tutor.screen([body.name])
         key = secrets.token_urlsafe(32)
         with engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
+            _check_sources(conn, body)
             while True:
                 code = secrets.token_hex(4).upper()
                 if not conn.scalar(select(rooms.c.code).where(rooms.c.code == code)):

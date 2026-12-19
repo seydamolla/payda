@@ -15,6 +15,8 @@ from .schemas import Input
 from .ai import OllamaClient, OllamaRuntimeOptions, OllamaError, OllamaResponseError
 from .ai.model_manager import ModelUnavailable, select_local_model
 from .quality import readability
+from .quality.workshop import lesson_issues
+from .quality.workshop_math import strip_question_number
 from .quality.numeric_checker import arithmetic_issues, successive_amount
 from .quality.models import Activity, Context
 from .quality.safety_checker import safety_issues
@@ -37,6 +39,13 @@ def _option(text):
 class Misconception(Input):
     ad: Short
     note: Text
+    hint: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    follow_up: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class WorkshopRef(Input):
+    block_id: Short
+    excerpt: Annotated[str, Field(min_length=1, max_length=4500)]
 
 
 # Keep the original draft schema for three-question lessons.
@@ -58,6 +67,10 @@ class _DraftQuestion(Input):
 
 class Question(_DraftQuestion):
     wrong_tags: list[Short] | None = None
+    concept_id: Short | None = Field(default=None, exclude_if=lambda v: v is None)
+    source_refs: list[WorkshopRef] | None = Field(
+        default=None, min_length=1, max_length=20, exclude_if=lambda v: v is None,
+    )
 
     @model_validator(mode="after")
     def validate_tags(self):
@@ -412,7 +425,7 @@ def _clean_question(question):
 
 def _check_twin(initial, plain):
     def quantities(text):
-        return re.findall(r"%?\d+(?:[.,]\d+)?", text.replace("% ", "%"))
+        return re.findall(r"%?\d+(?:[.,]\d+)?", strip_question_number(text).replace("% ", "%"))
 
     def operations(text):
         text = _normalize(text).replace("₺", " tl ").replace("$", " usd ").replace("€", " eur ")
@@ -744,7 +757,7 @@ def _reading_ease(text):
     return round(198.825 - 40.175 * word - 2.610 * sentence, 2)
 
 
-def check_lesson(lesson):
+def check_lesson(lesson, *, review_reasons=None, similarity=None, similarity_threshold=.94):
     review = []
     values = [lesson.skill, lesson.foundation, lesson.strategy]
     questions = [lesson.initial, lesson.probe, lesson.transfer]
@@ -753,6 +766,7 @@ def check_lesson(lesson):
         values.append(lesson.reading)
     for tag, item in (lesson.misconceptions or {}).items():
         values.extend([tag, item.ad, item.note])
+        values.extend(text for text in (item.hint, item.follow_up) if text)
     for q in questions:
         values.extend([q.prompt, q.explanation, q.correct, *q.wrong])
     screen(values)
@@ -805,6 +819,7 @@ def check_lesson(lesson):
                 422, "Destek metni başka bir yanıtı açıklıyor. Metni düzeltin."
             )
     for step, question in zip(("initial", "probe", "transfer", "plain"), questions):
+        question = question.model_copy(update={"prompt": strip_question_number(question.prompt)})
         direct = _percentage(question)
         _successive(question)
         if len({_answer_identity(o) for o in (question.correct, *question.wrong)}) != 3:
@@ -842,4 +857,13 @@ def check_lesson(lesson):
             raise HTTPException(422, str(exc)) from exc
         if _reading_ease(lesson.plain.prompt) - _reading_ease(lesson.initial.prompt) < MIN_READING_GAIN:
             raise HTTPException(422, "Sade soru yeterince sade değil.")
+    for step, severity, message in lesson_issues(
+        lesson, similarity=similarity, similarity_threshold=similarity_threshold,
+    ):
+        if severity == "blocking":
+            raise HTTPException(422, f"{step} — {message}")
+        if step not in review:
+            review.append(step)
+        if review_reasons is not None:
+            review_reasons.setdefault(step, []).append(message)
     return review

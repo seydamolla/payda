@@ -1,0 +1,607 @@
+{
+  "schema_version": 1,
+  "provenance": "synthetic",
+  "description": "Bu çalışma için özgün yazılmış Türkçe soru çiftleri. Etiketler sentetik tasarım etiketleridir. Öğretmen etiketi veya gerçek model skoru içermez. Her kaynak için bir eşdeğer soru çifti ve aynı konudan farklı ölçme hedefli bir soru çifti bulunur. Değerlendirme bölümleri kaynak düzeyinde ayrılmıştır.",
+  "cases": [
+    {
+      "id": "mat-01-1",
+      "source_id": "mat-01",
+      "subject": "Matematik",
+      "split": "dev",
+      "source_text": "Bir serada sabah 18, öğleden sonra 27 saksı sulandı. Her saksı için eşit miktarda su kullanıldı.",
+      "left": "Gün boyunca toplam kaç saksı sulandı?",
+      "right": "İki sulama turunda sulanan saksıların sayıları toplamı kaçtır?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "mat-01-2",
+      "source_id": "mat-01",
+      "subject": "Matematik",
+      "split": "dev",
+      "source_text": "Bir serada sabah 18, öğleden sonra 27 saksı sulandı. Her saksı için eşit miktarda su kullanıldı.",
+      "left": "Gün boyunca toplam kaç saksı sulandı?",
+      "right": "Öğleden sonra sabaha göre kaç fazla saksı sulandı?",
+      "expected": "distinct"
+    },
+    {
+      "id": "mat-02-1",
+      "source_id": "mat-02",
+      "subject": "Matematik",
+      "split": "dev",
+      "source_text": "Bir kutuda sekizer boncuk bulunan 6 paket var. Bu paketlerden 2 tanesi masaya çıkarılıyor.",
+      "left": "Kutuda başlangıçta kaç boncuk vardı?",
+      "right": "Masaya çıkarılan paketlerde toplam kaç boncuk var?",
+      "expected": "distinct"
+    },
+    {
+      "id": "mat-02-2",
+      "source_id": "mat-02",
+      "subject": "Matematik",
+      "split": "dev",
+      "source_text": "Bir kutuda sekizer boncuk bulunan 6 paket var. Bu paketlerden 2 tanesi masaya çıkarılıyor.",
+      "left": "Kutuda başlangıçta kaç boncuk vardı?",
+      "right": "Ayırma işleminden önce altı paketin tamamı kaç boncuk içeriyordu?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "mat-03-1",
+      "source_id": "mat-03",
+      "subject": "Matematik",
+      "split": "dev",
+      "source_text": "Bir parkur 750 metre uzunluğundadır. Ayşe doğru yönde 300 metre yürümüştür.",
+      "left": "Ayşe'nin parkurun sonuna ulaşması için kaç metre daha yürümesi gerekir?",
+      "right": "Bitiş çizgisine kalan mesafe kaç metredir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "mat-03-2",
+      "source_id": "mat-03",
+      "subject": "Matematik",
+      "split": "dev",
+      "source_text": "Bir parkur 750 metre uzunluğundadır. Ayşe doğru yönde 300 metre yürümüştür.",
+      "left": "Ayşe'nin parkurun sonuna ulaşması için kaç metre daha yürümesi gerekir?",
+      "right": "Ayşe parkurun kaç metre uzunluğundaki bölümünü geçti?",
+      "expected": "distinct"
+    },
+    {
+      "id": "mat-04-1",
+      "source_id": "mat-04",
+      "subject": "Matematik",
+      "split": "test",
+      "source_text": "Bir dikdörtgen oyun alanının kenarları 9 ve 4 metredir. Alanın çevresine ip çekilecektir.",
+      "left": "Oyun alanının çevresi kaç metredir?",
+      "right": "Oyun alanının yüz ölçümü kaç metrekaredir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "mat-04-2",
+      "source_id": "mat-04",
+      "subject": "Matematik",
+      "split": "test",
+      "source_text": "Bir dikdörtgen oyun alanının kenarları 9 ve 4 metredir. Alanın çevresine ip çekilecektir.",
+      "left": "Oyun alanının çevresi kaç metredir?",
+      "right": "Tüm kenarları dolaşacak ip en az kaç metre olmalıdır?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "mat-05-1",
+      "source_id": "mat-05",
+      "subject": "Matematik",
+      "split": "test",
+      "source_text": "Atölyede 48 kart üç eşit gruba ayrılıyor. Her grup 4 kartı bir panoya asıyor.",
+      "left": "Her gruba başlangıçta kaç kart düşer?",
+      "right": "Paylaştırma tamamlandığında bir grubun kart sayısı kaçtır?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "mat-05-2",
+      "source_id": "mat-05",
+      "subject": "Matematik",
+      "split": "test",
+      "source_text": "Atölyede 48 kart üç eşit gruba ayrılıyor. Her grup 4 kartı bir panoya asıyor.",
+      "left": "Her gruba başlangıçta kaç kart düşer?",
+      "right": "Her grubun panoya asmadığı kaç kart kalır?",
+      "expected": "distinct"
+    },
+    {
+      "id": "fen-01-1",
+      "source_id": "fen-01",
+      "subject": "Fen Bilimleri",
+      "split": "dev",
+      "source_text": "Kapalı bir kapta bulunan buz, oda sıcaklığında sıvı suya dönüşüyor. Kap deney boyunca açılmıyor.",
+      "left": "Buzun sıvıya dönüşmesine ne ad verilir?",
+      "right": "Bu deneyde gerçekleşen katıdan sıvıya hâl değişiminin adı nedir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "fen-01-2",
+      "source_id": "fen-01",
+      "subject": "Fen Bilimleri",
+      "split": "dev",
+      "source_text": "Kapalı bir kapta bulunan buz, oda sıcaklığında sıvı suya dönüşüyor. Kap deney boyunca açılmıyor.",
+      "left": "Buzun sıvıya dönüşmesine ne ad verilir?",
+      "right": "Kap açılmadığı için suyun toplam kütlesi nasıl değişir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "fen-02-1",
+      "source_id": "fen-02",
+      "subject": "Fen Bilimleri",
+      "split": "dev",
+      "source_text": "Bir bitki güneş alan pencerenin önüne bırakıldı. Bitkinin kökü topraktan su alırken yaprakları ışık enerjisinden yararlandı.",
+      "left": "Bitki ışık enerjisini hangi organıyla alır?",
+      "right": "Topraktaki suyu alan bitki bölümü hangisidir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "fen-02-2",
+      "source_id": "fen-02",
+      "subject": "Fen Bilimleri",
+      "split": "dev",
+      "source_text": "Bir bitki güneş alan pencerenin önüne bırakıldı. Bitkinin kökü topraktan su alırken yaprakları ışık enerjisinden yararlandı.",
+      "left": "Bitki ışık enerjisini hangi organıyla alır?",
+      "right": "Güneş ışığından yararlanan bitki bölümü hangisidir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "fen-03-1",
+      "source_id": "fen-03",
+      "subject": "Fen Bilimleri",
+      "split": "dev",
+      "source_text": "Yayla yapılan deneyde küçük bir kuvvet yayı hafifçe uzatıyor. Kuvvet kaldırılınca yay eski biçimine dönüyor.",
+      "left": "Kuvvet uygulanınca yayın biçimi nasıl değişir?",
+      "right": "Çekme işlemi sırasında yayın uzunluğu ne olur?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "fen-03-2",
+      "source_id": "fen-03",
+      "subject": "Fen Bilimleri",
+      "split": "dev",
+      "source_text": "Yayla yapılan deneyde küçük bir kuvvet yayı hafifçe uzatıyor. Kuvvet kaldırılınca yay eski biçimine dönüyor.",
+      "left": "Kuvvet uygulanınca yayın biçimi nasıl değişir?",
+      "right": "Kuvvet kaldırıldığında yayın biçimi nasıl değişir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "fen-04-1",
+      "source_id": "fen-04",
+      "subject": "Fen Bilimleri",
+      "split": "test",
+      "source_text": "Bir öğrenci demir ve tahta parçalarını mıknatısa yaklaştırdı. Demir parçaları mıknatısa yapışırken tahta parçaları yapışmadı.",
+      "left": "Mıknatıs hangi malzemeyi çekti?",
+      "right": "Mıknatısın çekmediği malzeme hangisiydi?",
+      "expected": "distinct"
+    },
+    {
+      "id": "fen-04-2",
+      "source_id": "fen-04",
+      "subject": "Fen Bilimleri",
+      "split": "test",
+      "source_text": "Bir öğrenci demir ve tahta parçalarını mıknatısa yaklaştırdı. Demir parçaları mıknatısa yapışırken tahta parçaları yapışmadı.",
+      "left": "Mıknatıs hangi malzemeyi çekti?",
+      "right": "Deneyde mıknatısa yapışan parçalar hangi maddeden yapılmıştı?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "fen-05-1",
+      "source_id": "fen-05",
+      "subject": "Fen Bilimleri",
+      "split": "test",
+      "source_text": "Bir cam bardakta suya tuz eklenip karıştırıldı. Tuz görünmez hâle geldi, daha sonra su buharlaştırıldığında beyaz kristaller kaldı.",
+      "left": "Karıştırma sırasında tuza hangi olay oldu?",
+      "right": "Tuzun suyun içinde görünmez hâle gelmesini sağlayan olayın adı nedir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "fen-05-2",
+      "source_id": "fen-05",
+      "subject": "Fen Bilimleri",
+      "split": "test",
+      "source_text": "Bir cam bardakta suya tuz eklenip karıştırıldı. Tuz görünmez hâle geldi, daha sonra su buharlaştırıldığında beyaz kristaller kaldı.",
+      "left": "Karıştırma sırasında tuza hangi olay oldu?",
+      "right": "Tuzu geri kazanmak için suya hangi işlem uygulandı?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tur-01-1",
+      "source_id": "tur-01",
+      "subject": "Türkçe",
+      "split": "dev",
+      "source_text": "Nil sabah erkenden sergiye gitmek istedi. Yağmur başlayınca şemsiyesini alıp otobüs durağına yürüdü.",
+      "left": "Nil şemsiyesini neden aldı?",
+      "right": "Nil'in yanına şemsiye almasına hangi olay sebep oldu?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tur-01-2",
+      "source_id": "tur-01",
+      "subject": "Türkçe",
+      "split": "dev",
+      "source_text": "Nil sabah erkenden sergiye gitmek istedi. Yağmur başlayınca şemsiyesini alıp otobüs durağına yürüdü.",
+      "left": "Nil şemsiyesini neden aldı?",
+      "right": "Nil şemsiyesini aldıktan sonra nereye yürüdü?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tur-02-1",
+      "source_id": "tur-02",
+      "subject": "Türkçe",
+      "split": "dev",
+      "source_text": "Mert çiçeklerin solduğunu görünce onları suladı. Ertesi sabah çiçeklerin daha canlı görünmesi onu sevindirdi.",
+      "left": "Mert'in çiçekleri sulama nedeni nedir?",
+      "right": "Ertesi sabah Mert'i hangi durum sevindirdi?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tur-02-2",
+      "source_id": "tur-02",
+      "subject": "Türkçe",
+      "split": "dev",
+      "source_text": "Mert çiçeklerin solduğunu görünce onları suladı. Ertesi sabah çiçeklerin daha canlı görünmesi onu sevindirdi.",
+      "left": "Mert'in çiçekleri sulama nedeni nedir?",
+      "right": "Mert hangi durumu görünce su vermeye karar verdi?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tur-03-1",
+      "source_id": "tur-03",
+      "subject": "Türkçe",
+      "split": "dev",
+      "source_text": "Elif yeni bir resim çizmek için masaya oturdu. Önce kalemlerini sıraladı, ardından kâğıda bir ağaç çizdi.",
+      "left": "Elif resme başlamadan önce ne yaptı?",
+      "right": "Kâğıda çizim yapmadan önce Elif hangi hazırlığı yaptı?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tur-03-2",
+      "source_id": "tur-03",
+      "subject": "Türkçe",
+      "split": "dev",
+      "source_text": "Elif yeni bir resim çizmek için masaya oturdu. Önce kalemlerini sıraladı, ardından kâğıda bir ağaç çizdi.",
+      "left": "Elif resme başlamadan önce ne yaptı?",
+      "right": "Kâğıda çizilen resim neydi?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tur-04-1",
+      "source_id": "tur-04",
+      "subject": "Türkçe",
+      "split": "test",
+      "source_text": "Gökhan, 'Kardeşim uyuduğu için müziğin sesini kıstım.' dedi. Sonra kulaklığını takıp çalışmasına devam etti.",
+      "left": "Gökhan müziğin sesini niçin kıstı?",
+      "right": "Sesini kıstıktan sonra Gökhan ne taktı?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tur-04-2",
+      "source_id": "tur-04",
+      "subject": "Türkçe",
+      "split": "test",
+      "source_text": "Gökhan, 'Kardeşim uyuduğu için müziğin sesini kıstım.' dedi. Sonra kulaklığını takıp çalışmasına devam etti.",
+      "left": "Gökhan müziğin sesini niçin kıstı?",
+      "right": "Müziği daha kısık dinleme gerekçesi neydi?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tur-05-1",
+      "source_id": "tur-05",
+      "subject": "Türkçe",
+      "split": "test",
+      "source_text": "Deniz, trenin kalkmasına on dakika kala istasyona ulaştı. Biletini kontrol edip üçüncü perona geçti.",
+      "left": "Deniz'in istasyona ulaşması ile trenin kalkışı arasında ne kadar süre vardı?",
+      "right": "Trenin hareket etmesine kaç dakika kala Deniz gara geldi?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tur-05-2",
+      "source_id": "tur-05",
+      "subject": "Türkçe",
+      "split": "test",
+      "source_text": "Deniz, trenin kalkmasına on dakika kala istasyona ulaştı. Biletini kontrol edip üçüncü perona geçti.",
+      "left": "Deniz'in istasyona ulaşması ile trenin kalkışı arasında ne kadar süre vardı?",
+      "right": "Deniz biletini kontrol ettikten sonra hangi perona geçti?",
+      "expected": "distinct"
+    },
+    {
+      "id": "sos-01-1",
+      "source_id": "sos-01",
+      "subject": "Sosyal Bilgiler",
+      "split": "dev",
+      "source_text": "Okul meclisi bahçedeki sorunlar için öneri topladı. Her sınıf bir temsilci seçti ve temsilciler toplantıda oy kullandı.",
+      "left": "Okul meclisinde öğrenciler görüşlerini hangi kişiler aracılığıyla iletti?",
+      "right": "Toplantıda sınıflar adına kimler söz hakkına sahipti?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "sos-01-2",
+      "source_id": "sos-01",
+      "subject": "Sosyal Bilgiler",
+      "split": "dev",
+      "source_text": "Okul meclisi bahçedeki sorunlar için öneri topladı. Her sınıf bir temsilci seçti ve temsilciler toplantıda oy kullandı.",
+      "left": "Okul meclisinde öğrenciler görüşlerini hangi kişiler aracılığıyla iletti?",
+      "right": "Temsilciler toplantıda ortak karar için hangi işlemi yaptı?",
+      "expected": "distinct"
+    },
+    {
+      "id": "sos-02-1",
+      "source_id": "sos-02",
+      "subject": "Sosyal Bilgiler",
+      "split": "dev",
+      "source_text": "Mahallede yürüyüş yolu kapanınca belediye alternatif geçiş yerini tabelayla duyurdu. Görevliler ertesi gün yolu onarmaya başladı.",
+      "left": "Yeni geçiş noktası halka nasıl duyuruldu?",
+      "right": "Yürüyüş yolunun onarımına ne zaman başlandı?",
+      "expected": "distinct"
+    },
+    {
+      "id": "sos-02-2",
+      "source_id": "sos-02",
+      "subject": "Sosyal Bilgiler",
+      "split": "dev",
+      "source_text": "Mahallede yürüyüş yolu kapanınca belediye alternatif geçiş yerini tabelayla duyurdu. Görevliler ertesi gün yolu onarmaya başladı.",
+      "left": "Yeni geçiş noktası halka nasıl duyuruldu?",
+      "right": "Belediye alternatif güzergâhı hangi araçla bildirdi?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "sos-03-1",
+      "source_id": "sos-03",
+      "subject": "Sosyal Bilgiler",
+      "split": "dev",
+      "source_text": "Bir köy kooperatifi ürünlerini ortak pazarda sattı. Kazanılan paranın bir kısmı sulama kanallarının bakımına ayrıldı.",
+      "left": "Kooperatif gelirinin bir bölümü nerede kullanıldı?",
+      "right": "Ürün satışından elde edilen paranın bir kısmı hangi iş için ayrıldı?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "sos-03-2",
+      "source_id": "sos-03",
+      "subject": "Sosyal Bilgiler",
+      "split": "dev",
+      "source_text": "Bir köy kooperatifi ürünlerini ortak pazarda sattı. Kazanılan paranın bir kısmı sulama kanallarının bakımına ayrıldı.",
+      "left": "Kooperatif gelirinin bir bölümü nerede kullanıldı?",
+      "right": "Kooperatif ürünlerini nerede sattı?",
+      "expected": "distinct"
+    },
+    {
+      "id": "sos-04-1",
+      "source_id": "sos-04",
+      "subject": "Sosyal Bilgiler",
+      "split": "test",
+      "source_text": "Afet çantası hazırlayan öğrenciler çantaya içme suyu ve el feneri koydu. Çantanın kolay ulaşılabilecek bir yerde saklanmasını kararlaştırdı.",
+      "left": "Afet çantasının saklanacağı yer nasıl olmalıdır?",
+      "right": "Öğrenciler afet çantasına hangi iki malzemeyi koydu?",
+      "expected": "distinct"
+    },
+    {
+      "id": "sos-04-2",
+      "source_id": "sos-04",
+      "subject": "Sosyal Bilgiler",
+      "split": "test",
+      "source_text": "Afet çantası hazırlayan öğrenciler çantaya içme suyu ve el feneri koydu. Çantanın kolay ulaşılabilecek bir yerde saklanmasını kararlaştırdı.",
+      "left": "Afet çantasının saklanacağı yer nasıl olmalıdır?",
+      "right": "Öğrenciler hazırladıkları çantayı hangi özelliğe sahip bir yere koymaya karar verdi?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "sos-05-1",
+      "source_id": "sos-05",
+      "subject": "Sosyal Bilgiler",
+      "split": "test",
+      "source_text": "Bir okulda atık kâğıtlar salı günleri ayrı kutularda biriktiriliyor. Cuma günleri bu kutular geri dönüşüm görevlisine teslim ediliyor.",
+      "left": "Atık kâğıt kutuları hangi gün teslim ediliyor?",
+      "right": "Geri dönüşüm görevlisi kutuları haftanın hangi günü alıyor?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "sos-05-2",
+      "source_id": "sos-05",
+      "subject": "Sosyal Bilgiler",
+      "split": "test",
+      "source_text": "Bir okulda atık kâğıtlar salı günleri ayrı kutularda biriktiriliyor. Cuma günleri bu kutular geri dönüşüm görevlisine teslim ediliyor.",
+      "left": "Atık kâğıt kutuları hangi gün teslim ediliyor?",
+      "right": "Atık kâğıtlar hangi gün ayrı kutulara konuyor?",
+      "expected": "distinct"
+    },
+    {
+      "id": "cog-01-1",
+      "source_id": "cog-01",
+      "subject": "Coğrafya",
+      "split": "dev",
+      "source_text": "Bir kasaba vadinin tabanına kurulmuştur. Çevresindeki yüksek yamaçlar kışın karla kaplanır.",
+      "left": "Kasaba vadinin hangi bölümünde yer alır?",
+      "right": "Yerleşim yeri vadinin neresinde kurulmuştur?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "cog-01-2",
+      "source_id": "cog-01",
+      "subject": "Coğrafya",
+      "split": "dev",
+      "source_text": "Bir kasaba vadinin tabanına kurulmuştur. Çevresindeki yüksek yamaçlar kışın karla kaplanır.",
+      "left": "Kasaba vadinin hangi bölümünde yer alır?",
+      "right": "Vadinin çevresindeki yamaçlarda kışın hangi yağış birikir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "cog-02-1",
+      "source_id": "cog-02",
+      "subject": "Coğrafya",
+      "split": "dev",
+      "source_text": "Bir akarsu kuzeydeki yamaçtan doğar ve güneydeki göle ulaşır. Gölün doğusunda tarım alanları vardır.",
+      "left": "Akarsu hangi yönden hangi yöne akar?",
+      "right": "Tarım alanları göle göre hangi yöndedir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "cog-02-2",
+      "source_id": "cog-02",
+      "subject": "Coğrafya",
+      "split": "dev",
+      "source_text": "Bir akarsu kuzeydeki yamaçtan doğar ve güneydeki göle ulaşır. Gölün doğusunda tarım alanları vardır.",
+      "left": "Akarsu hangi yönden hangi yöne akar?",
+      "right": "Akarsuyun başlangıcı ile göle ulaştığı yönler nelerdir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "cog-03-1",
+      "source_id": "cog-03",
+      "subject": "Coğrafya",
+      "split": "dev",
+      "source_text": "Kıyıya yakın bir yerleşmede yazlar çok sıcak ve kurak geçer. Kışın yağışlar artar ve zeytin yetiştirilir.",
+      "left": "Yerleşimde yaz mevsiminin yağış özelliği nedir?",
+      "right": "Yaz aylarında bu yerin yağış durumu nasıldır?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "cog-03-2",
+      "source_id": "cog-03",
+      "subject": "Coğrafya",
+      "split": "dev",
+      "source_text": "Kıyıya yakın bir yerleşmede yazlar çok sıcak ve kurak geçer. Kışın yağışlar artar ve zeytin yetiştirilir.",
+      "left": "Yerleşimde yaz mevsiminin yağış özelliği nedir?",
+      "right": "Yerleşimde yağışların arttığı mevsim hangisidir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "cog-04-1",
+      "source_id": "cog-04",
+      "subject": "Coğrafya",
+      "split": "test",
+      "source_text": "Bir haritada 1 santimetre gerçek hayatta 5 kilometreyi gösterir. İki istasyon haritada birbirinden 6 santimetre uzaktadır.",
+      "left": "İstasyonlar arasındaki gerçek uzaklık kaç kilometredir?",
+      "right": "İstasyonlar arasında harita üzerinde kaç santimetre vardır?",
+      "expected": "distinct"
+    },
+    {
+      "id": "cog-04-2",
+      "source_id": "cog-04",
+      "subject": "Coğrafya",
+      "split": "test",
+      "source_text": "Bir haritada 1 santimetre gerçek hayatta 5 kilometreyi gösterir. İki istasyon haritada birbirinden 6 santimetre uzaktadır.",
+      "left": "İstasyonlar arasındaki gerçek uzaklık kaç kilometredir?",
+      "right": "Haritanın ölçeğine göre iki istasyon arası kaç kilometre eder?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "cog-05-1",
+      "source_id": "cog-05",
+      "subject": "Coğrafya",
+      "split": "test",
+      "source_text": "Bir bölgede yamaçların eğimi çok fazladır. Bu nedenle evler dereye uzak düz bir alanda toplanmıştır.",
+      "left": "Evler arazinin hangi bölümünde yoğunlaşmıştır?",
+      "right": "Yerleşim için eğimli yamaçların yerine nasıl bir alan seçilmiştir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "cog-05-2",
+      "source_id": "cog-05",
+      "subject": "Coğrafya",
+      "split": "test",
+      "source_text": "Bir bölgede yamaçların eğimi çok fazladır. Bu nedenle evler dereye uzak düz bir alanda toplanmıştır.",
+      "left": "Evler arazinin hangi bölümünde yoğunlaşmıştır?",
+      "right": "Yamaçların düz alandan farklı olan fiziksel özelliği nedir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tar-01-1",
+      "source_id": "tar-01",
+      "subject": "Tarih",
+      "split": "dev",
+      "source_text": "Bir sergide 1920 ve 1923 yıllarına ait belgeler kronolojik sırayla yerleştirildi. Ziyaretçiler girişte eski tarihli belgeyi gördü.",
+      "left": "Girişte sergilenen belge hangi yıla aittir?",
+      "right": "Zaman sıralamasında önce gelen belge hangi tarihlidir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tar-01-2",
+      "source_id": "tar-01",
+      "subject": "Tarih",
+      "split": "dev",
+      "source_text": "Bir sergide 1920 ve 1923 yıllarına ait belgeler kronolojik sırayla yerleştirildi. Ziyaretçiler girişte eski tarihli belgeyi gördü.",
+      "left": "Girişte sergilenen belge hangi yıla aittir?",
+      "right": "Zaman sıralamasında ikinci sıradaki belge hangi yıla aittir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tar-02-1",
+      "source_id": "tar-02",
+      "subject": "Tarih",
+      "split": "dev",
+      "source_text": "Kurgusal bir kazı alanında bir kil çömlek ve taş alet bulundu. İki eşya da arşivde aynı kazı numarasıyla kaydedildi.",
+      "left": "Kazı alanında bulunan taş nesne nedir?",
+      "right": "Kazı alanında bulunan kilden yapılmış eşya nedir?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tar-02-2",
+      "source_id": "tar-02",
+      "subject": "Tarih",
+      "split": "dev",
+      "source_text": "Kurgusal bir kazı alanında bir kil çömlek ve taş alet bulundu. İki eşya da arşivde aynı kazı numarasıyla kaydedildi.",
+      "left": "Kazı alanında bulunan taş nesne nedir?",
+      "right": "Bu kazıda çıkarılan ve taştan yapılmış eşya hangisidir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tar-03-1",
+      "source_id": "tar-03",
+      "subject": "Tarih",
+      "split": "dev",
+      "source_text": "Bir arşivde 1935 tarihli bir mektup ile bu mektubun 2020 yılında basılan incelemesi vardır. Araştırmacı olayın yaşandığı dönemde yazılan metni kullanır.",
+      "left": "Araştırmacı olayın yaşandığı dönemi incelemek için hangi belgeyi seçti?",
+      "right": "Araştırmacının başvurduğu birincil yazılı kaynak hangisidir?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tar-03-2",
+      "source_id": "tar-03",
+      "subject": "Tarih",
+      "split": "dev",
+      "source_text": "Bir arşivde 1935 tarihli bir mektup ile bu mektubun 2020 yılında basılan incelemesi vardır. Araştırmacı olayın yaşandığı dönemde yazılan metni kullanır.",
+      "left": "Araştırmacı olayın yaşandığı dönemi incelemek için hangi belgeyi seçti?",
+      "right": "Mektup hakkında sonradan yapılan inceleme hangi yılda basıldı?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tar-04-1",
+      "source_id": "tar-04",
+      "subject": "Tarih",
+      "split": "test",
+      "source_text": "Bir yerel tarih müzesinde eski bir saat, sahibinin not defteriyle birlikte sergileniyor. Defterde saatin hangi yıl satın alındığı yazıyor.",
+      "left": "Saatin satın alınma tarihi hangi kaynaktan öğrenilebilir?",
+      "right": "Not defteriyle beraber hangi eşya sergileniyor?",
+      "expected": "distinct"
+    },
+    {
+      "id": "tar-04-2",
+      "source_id": "tar-04",
+      "subject": "Tarih",
+      "split": "test",
+      "source_text": "Bir yerel tarih müzesinde eski bir saat, sahibinin not defteriyle birlikte sergileniyor. Defterde saatin hangi yıl satın alındığı yazıyor.",
+      "left": "Saatin satın alınma tarihi hangi kaynaktan öğrenilebilir?",
+      "right": "Saatin ne zaman alındığına ilişkin bilgi hangi sergilenen eşyada bulunur?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tar-05-1",
+      "source_id": "tar-05",
+      "subject": "Tarih",
+      "split": "test",
+      "source_text": "Bir kentin tarih çizelgesinde pazarın 1880'de, köprünün 1905'te açıldığı belirtiliyor. Her iki olay da çizelge üzerinde işaretlenmiş.",
+      "left": "Pazarın açılmasıyla köprünün açılması arasında kaç yıl geçmiştir?",
+      "right": "Çizelgedeki iki açılış arasındaki zaman farkı kaç yıldır?",
+      "expected": "duplicate"
+    },
+    {
+      "id": "tar-05-2",
+      "source_id": "tar-05",
+      "subject": "Tarih",
+      "split": "test",
+      "source_text": "Bir kentin tarih çizelgesinde pazarın 1880'de, köprünün 1905'te açıldığı belirtiliyor. Her iki olay da çizelge üzerinde işaretlenmiş.",
+      "left": "Pazarın açılmasıyla köprünün açılması arasında kaç yıl geçmiştir?",
+      "right": "Çizelgeye göre köprü hangi yılda açılmıştır?",
+      "expected": "distinct"
+    }
+  ]
+}

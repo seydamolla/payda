@@ -1,3 +1,4 @@
+import { validatedGoal } from '../../core/validation/learningGoal';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -103,9 +104,9 @@ export function GoalsAndSupportsScreen({ navigation }: Props) {
   };
 
   const handleGenerate = async () => {
-    const trimmedGoal = learningGoal.trim();
+    const trimmedGoal = validatedGoal(learningGoal);
     if (!trimmedGoal) {
-      setLocalError('Lütfen "Öğrenci sonunda ne yapabilmeli?" alanını doldurun.');
+      setLocalError('Öğrenme hedefi 5 ile 800 karakter arasında olmalı.');
       return;
     }
 

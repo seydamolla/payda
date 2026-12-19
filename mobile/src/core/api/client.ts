@@ -1,4 +1,4 @@
-import { ENV } from '../config/env';
+import { connectionHint, ENV } from '../config/env';
 import { safeLogger } from '../logging/safeLogger';
 import { mapHttpError, PaydaApiError } from './errors';
 
@@ -143,9 +143,9 @@ export class PaydaApiClient {
         code: 'NETWORK_UNAVAILABLE',
         isRetryable: true,
         causeMessage: err instanceof Error ? err.message : 'Network error',
-        userMessage: isAbort
+        userMessage: connectionHint(this.baseUrl) + " " + (isAbort
           ? 'Sunucu yanıt vermedi (zaman aşımı). Değişiklikleriniz yerel taslak olarak korunur; bağlantı sağlandığında güncel sürümle karşılaştırabilirsiniz.'
-          : 'Sunucuya erişilemiyor. Çevrimdışı taslak olarak çalışmaya devam edebilirsiniz; ancak onaylama işlemi yalnızca çevrimiçi ve sunucu sürümüyle eşitken yapılabilir.',
+          : 'Sunucuya erişilemiyor. Çevrimdışı taslak olarak çalışmaya devam edebilirsiniz; ancak onaylama işlemi yalnızca çevrimiçi ve sunucu sürümüyle eşitken yapılabilir.'),
       });
     } finally {
       clearTimeout(timer);

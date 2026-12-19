@@ -24,6 +24,20 @@ export type Item = {
   source_refs: { source_id: string; block_id: string; excerpt?: string }[];
 };
 
+export function choiceError(item: Item) {
+  if (!item.choices.length) return "";
+  const normalize = (raw: string) => raw.normalize("NFKC")
+    .toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim().replace(/[.!?…]+$/, "").trim();
+  const choices = item.choices.map(normalize);
+  if (choices.length < 2 || choices.some((v) => !v))
+    return "En az iki dolu seçenek girin veya tüm seçenekleri kaldırın.";
+  if (new Set(choices).size !== choices.length)
+    return "Seçenekler birbirinden farklı olmalı.";
+  if (!choices.includes(normalize(item.teacher_answer)))
+    return "Öğretmen yanıtı tek bir seçeneğin metniyle eşleşmeli.";
+  return "";
+}
+
 export type Variant = {
   id: string;
   kind: Kind;
@@ -184,6 +198,8 @@ function readItem(
       };
     }),
   };
+  const issue = choiceError(item);
+  if (issue) throw new Error(issue);
   return { order, item };
 }
 

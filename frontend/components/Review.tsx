@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  choiceError,
   generationRequest,
   parseGeneration,
   sourceBlocks,
@@ -189,10 +190,8 @@ export function Review({
       const items = active.items.slice();
       if (panel === "add" || panel === "edit") {
         if (!item.prompt.trim()) return setError("Soru metni boş olamaz.");
-        if (item.choices.length === 1 || item.choices.some((c) => !c.trim()))
-          return setError(
-            "En az iki seçenek girin veya tüm seçenekleri kaldırın.",
-          );
+        const issue = choiceError(item);
+        if (issue) return setError(issue);
         if (panel === "add") {
           index = items.length;
           items.push(item);

@@ -150,8 +150,8 @@ class AnswerArea(Flowable):
 
     def draw(self):
         self.canv.saveState()
-        self.canv.setStrokeColor(colors.HexColor("#B0B0B0"))
-        self.canv.setLineWidth(0.45)
+        self.canv.setStrokeColor(colors.HexColor("#7A7A7A"))
+        self.canv.setLineWidth(0.6)
         if self.response_type == "calculation":
             for y in range(0, self.height + 1, 12):
                 self.canv.line(0, y, self.width, y)

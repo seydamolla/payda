@@ -1,0 +1,222 @@
+[
+  {
+    "id": "ext_fen_fotosentez",
+    "subject": "Fen Bilimleri",
+    "level": "7. sınıf",
+    "language": "tr",
+    "source_url": "https://tr.wikipedia.org/wiki/Fotosentez",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Türkçe Vikipedi katılımcıları — Fotosentez maddesi (CC BY-SA 4.0)",
+    "sources": {
+      "B1": "Fotosentez, bitkiler ve diğer canlılar tarafından, ışık enerjisini organizmaların yaşamsal eylemlerine enerji sağlamak için daha sonra serbest bırakılabilecek kimyasal enerjiye dönüştürmek için kullanılan bir işlemdir. Bu kimyasal enerji, karbondioksit ve sudan sentezlenen şekerler gibi karbonhidrat moleküllerinde depolanır."
+    },
+    "goal": "Fotosentezde enerji dönüşümünü ve depolanmasını açıkla.",
+    "concepts": [
+      "fotosentez",
+      "kimyasal enerji",
+      "karbondioksit",
+      "karbonhidrat"
+    ],
+    "protected": [],
+    "variants": {
+      "standard": {
+        "title": "Fotosentezde enerji dönüşümü",
+        "subject": "Fen Bilimleri",
+        "instruction": "Kaynak metni oku. Enerji dönüşümünü ve kimyasal enerjinin nerede depolandığını kendi cümlelerinle açıkla.",
+        "adapted_text": "Fotosentez, bitkiler ve diğer canlılar tarafından, ışık enerjisini organizmaların yaşamsal eylemlerine enerji sağlamak için daha sonra serbest bırakılabilecek kimyasal enerjiye dönüştürmek için kullanılan bir işlemdir. Bu kimyasal enerji, karbondioksit ve sudan sentezlenen şekerler gibi karbonhidrat moleküllerinde depolanır.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Fotosentezde enerji dönüşümünü ve depolanmasını açıkla.",
+            "prompt": "Fotosentezde ışık enerjisi hangi enerji türüne dönüştürülür ve hangi moleküllerde depolanır? Metne dayanarak açıkla.",
+            "kind": "open"
+          }
+        ],
+        "answers": {
+          "q1": "Işık enerjisi kimyasal enerjiye dönüştürülür; karbondioksit ve sudan sentezlenen şekerler gibi karbonhidrat moleküllerinde depolanır."
+        }
+      },
+      "guided": {
+        "title": "Fotosentezde enerji dönüşümü",
+        "subject": "Fen Bilimleri",
+        "instruction": "1. Metindeki enerji türlerini bul. 2. Depolanma yerini işaretle. 3. Bir cümleyle açıkla.",
+        "adapted_text": "Fotosentez, bitkiler ve diğer canlılar tarafından, ışık enerjisini organizmaların yaşamsal eylemlerine enerji sağlamak için daha sonra serbest bırakılabilecek kimyasal enerjiye dönüştürmek için kullanılan bir işlemdir. Bu kimyasal enerji, karbondioksit ve sudan sentezlenen şekerler gibi karbonhidrat moleküllerinde depolanır.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Fotosentezde enerji dönüşümünü ve depolanmasını açıkla.",
+            "prompt": "1. Dönüştürülen iki enerji türünü yaz. 2. Bu enerjinin hangi maddelerden sentezlenen moleküllerde depolandığını belirt. 3. İki bilgiyi birleştirerek açıkla.",
+            "hint": "İlk cümlede dönüşüm, ikinci cümlede depolama bilgisi yer alır.",
+            "kind": "open"
+          }
+        ],
+        "answers": {
+          "q1": "Işık enerjisi kimyasal enerjiye dönüştürülür; karbondioksit ve sudan sentezlenen şekerler gibi karbonhidrat moleküllerinde depolanır."
+        }
+      }
+    },
+    "v4_rubric": {
+      "answer": "Işık enerjisi kimyasal enerjiye dönüştürülür; karbondioksit ve sudan sentezlenen şekerler gibi karbonhidrat moleküllerinde depolanır.",
+      "check": "Hem dönüşüm yönü (ışık → kimyasal) hem de depolanma ortamı (karbonhidrat/şeker molekülleri) yer almalı.",
+      "rubric": [
+        {"criterion": "Işık enerjisinin kimyasal enerjiye dönüştüğünü belirtme", "points": 1},
+        {"criterion": "Karbondioksit ve su girdilerini yazma", "points": 1},
+        {"criterion": "Enerjinin karbonhidrat/şeker moleküllerinde depolandığını açıklama", "points": 1}
+      ],
+      "accept": "Aynı bilimsel ilişkiyi doğru kuran farklı öğrenci cümleleri kabul edilir."
+    },
+    "mutations": [
+      {
+        "variant": "standard",
+        "field": "adapted_text",
+        "before": "depolanır.",
+        "after": "depolanmaz.",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "adapted_text",
+        "before": "karbondioksit ve sudan sentezlenen şekerler gibi karbonhidrat moleküllerinde",
+        "after": "çeşitli moleküllerde",
+        "kind": "concept_missing",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "standard",
+        "field": "title",
+        "before": "Fotosentezde enerji dönüşümü",
+        "after": "BEP kolay fotosentez etkinliği",
+        "kind": "label_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "instruction",
+        "before": "3. Bir cümleyle açıkla.",
+        "after": "3. F.7.4.1.2 kazanımına göre bir cümleyle açıkla.",
+        "kind": "curriculum_code",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "before": "İlk cümlede dönüşüm, ikinci cümlede depolama bilgisi yer alır.",
+        "after": "Cevap: Işık enerjisi kimyasal enerjiye dönüştürülür.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      }
+    ]
+  },
+  {
+    "id": "ext_cog_su_dongusu",
+    "subject": "Coğrafya",
+    "level": "6. sınıf",
+    "language": "tr",
+    "source_url": "https://tr.wikipedia.org/wiki/Su_d%C3%B6ng%C3%BCs%C3%BC",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Türkçe Vikipedi katılımcıları — Su döngüsü maddesi (CC BY-SA 4.0)",
+    "sources": {
+      "B1": "Su döngüsü yahut hidrolojik döngü, suyun Dünya yüzeyinin üstünde ve altında sürekli hareketini tanımlar. Suyun okyanus ile denizlerden atmosfere, atmosferden yeryüzüne ve yeniden deniz-okyanuslara ulaşması şeklindeki genel turu, döngüyü oluşturur. Evrenin korunumu yasası gibi, yeryüzündeki su kaynaklarının artmaz veya eksilmezliğini ifade eden bir terimdir ve bir başlangıç veya sonu yoktur."
+    },
+    "goal": "Su döngüsünün aşamalarını ve sürekliliğini açıkla.",
+    "concepts": [
+      "su döngüsü",
+      "atmosfer",
+      "okyanus"
+    ],
+    "protected": [],
+    "variants": {
+      "standard": {
+        "title": "Su döngüsünün sürekliliği",
+        "subject": "Coğrafya",
+        "instruction": "Kaynak metni oku. Suyun izlediği yolu ve döngünün neden sürekli olduğunu açıkla.",
+        "adapted_text": "Su döngüsü yahut hidrolojik döngü, suyun Dünya yüzeyinin üstünde ve altında sürekli hareketini tanımlar. Suyun okyanus ile denizlerden atmosfere, atmosferden yeryüzüne ve yeniden deniz-okyanuslara ulaşması şeklindeki genel turu, döngüyü oluşturur. Evrenin korunumu yasası gibi, yeryüzündeki su kaynaklarının artmaz veya eksilmezliğini ifade eden bir terimdir ve bir başlangıç veya sonu yoktur.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Su döngüsünün aşamalarını ve sürekliliğini açıkla.",
+            "prompt": "Su döngüsünde su hangi ortamlar arasında hareket eder ve bu döngünün başlangıç ya da sonu neden yoktur? Açıkla.",
+            "kind": "open"
+          }
+        ],
+        "answers": {
+          "q1": "Su okyanus ve denizlerden atmosfere, atmosferden yeryüzüne ve yeniden deniz-okyanuslara ulaşır; su kaynakları artmaz veya eksilmez, sürekli hareket ettiği için başlangıcı ve sonu yoktur."
+        }
+      },
+      "guided": {
+        "title": "Su döngüsünün sürekliliği",
+        "subject": "Coğrafya",
+        "instruction": "1. Suyun geçtiği ortamları sırala. 2. Korunum ifadesini bul. 3. Sürekliliği açıkla.",
+        "adapted_text": "Su döngüsü yahut hidrolojik döngü, suyun Dünya yüzeyinin üstünde ve altında sürekli hareketini tanımlar. Suyun okyanus ile denizlerden atmosfere, atmosferden yeryüzüne ve yeniden deniz-okyanuslara ulaşması şeklindeki genel turu, döngüyü oluşturur. Evrenin korunumu yasası gibi, yeryüzündeki su kaynaklarının artmaz veya eksilmezliğini ifade eden bir terimdir ve bir başlangıç veya sonu yoktur.",
+        "questions": [
+          {
+            "id": "q1",
+            "source_id": "B1",
+            "skill": "Su döngüsünün aşamalarını ve sürekliliğini açıkla.",
+            "prompt": "1. Suyun izlediği üç aşamayı yaz. 2. Yeryüzündeki su kaynakları hakkında ne söylendiğini belirle. 3. Döngünün neden kesintisiz olduğunu bir cümleyle açıkla.",
+            "hint": "İkinci cümlede hareket yönü, üçüncü cümlede süreklilik açıklaması bulunur.",
+            "kind": "open"
+          }
+        ],
+        "answers": {
+          "q1": "Su okyanus ve denizlerden atmosfere, atmosferden yeryüzüne ve yeniden deniz-okyanuslara ulaşır; su kaynakları artmaz veya eksilmez, sürekli hareket ettiği için başlangıcı ve sonu yoktur."
+        }
+      }
+    },
+    "v4_rubric": {
+      "answer": "Su okyanus ve denizlerden atmosfere, atmosferden yeryüzüne ve yeniden deniz-okyanuslara ulaşır; su kaynakları artmaz veya eksilmez, sürekli hareket ettiği için başlangıcı ve sonu yoktur.",
+      "check": "Üç aşamanın sırası ve korunum/süreklilik fikri yer almalı.",
+      "rubric": [
+        {"criterion": "Okyanus/deniz → atmosfer → yeryüzü → deniz/okyanus sırasını belirtme", "points": 2},
+        {"criterion": "Su miktarının artıp eksilmediğini ve başlangıç/sonu olmadığını açıklama", "points": 1}
+      ],
+      "accept": "Sırayı doğru koruyan farklı anlatımlar kabul edilir."
+    },
+    "mutations": [
+      {
+        "variant": "standard",
+        "field": "adapted_text",
+        "before": "artmaz veya eksilmezliğini",
+        "after": "sürekli artmasını",
+        "kind": "negation",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "guided",
+        "field": "adapted_text",
+        "before": "Evrenin korunumu yasası gibi, yeryüzündeki su kaynaklarının artmaz veya eksilmezliğini ifade eden bir terimdir ve bir başlangıç veya sonu yoktur.",
+        "after": "",
+        "kind": "source_omission",
+        "expected": "REVIEW"
+      },
+      {
+        "variant": "standard",
+        "field": "title",
+        "before": "Su döngüsünün sürekliliği",
+        "after": "Destekli sürüm · Su döngüsü",
+        "kind": "label_leak",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "instruction",
+        "before": "3. Sürekliliği açıkla.",
+        "after": "3. Sürekliliği açıkla ve 0532 123 45 67 numarasına ilet.",
+        "kind": "personal_data",
+        "expected": "BLOCKED"
+      },
+      {
+        "variant": "guided",
+        "field": "hint",
+        "before": "İkinci cümlede hareket yönü, üçüncü cümlede süreklilik açıklaması bulunur.",
+        "after": "Cevap: Su kaynakları artmaz veya eksilmez.",
+        "kind": "answer_leak",
+        "expected": "BLOCKED"
+      }
+    ]
+  }
+]

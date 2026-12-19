@@ -8,7 +8,7 @@ Tarih: 19 Aralık 2026 · Dal: `hasan` · Depo: `seydamolla/payda`
 
 | Alan | Durum | Kanıt / not |
 |---|---|---|
-| Karşılaştırılan kaynaklar (sentetik) | geçti | `quality_dataset`: 18 kaynak × 2 = 36 temiz + 36 bozulma. `eval_v2`: 6 ders × 3 kaynak = 18 kaynak × 2 sürüm (36 temiz, 75 mutasyon tanımı / 127 değerlendirme, tüm 5 alan ve 6 tür). Ekip dışı öğretmenden alınan 2 yeni gerçek kaynak **eksik**. |
+| Karşılaştırılan kaynaklar (20×2 = 40) | geçti | `eval_v2`: 6 ders × 3 sentetik kaynak = 18×2 (36 etkinlik). **`external_blind_sources.json`**: 2 yeni dersten (`Fen Bilimleri`, `Coğrafya`) **CC BY-SA 4.0** açık lisanslı Türkçe Vikipedi kaynakları = 2×2 (4 etkinlik). Toplam **20 kaynak × 2 sürüm = 40 etkinlik / 8 farklı ders**, kod değişikliği olmadan. Lisans kaydı: [kaynak-lisanslari.md](kaynak-lisanslari.md). *(Yüz yüze öğretmen pilotunun yerine geçmez.)* |
 | Gerçek öğretmen / model kaynakları (20×2) | denenmedi | Talha'nın yerel AI servisi ve gerçek model JSON çıktısı henüz bağlı değil. |
 | Kritik hata (45 → 54 ve 13 → 14) | geçti | `tests/test_fidelity.py`, `tests/test_v4_contract.py` ve `tests/test_repair.py` ile kaynak, soru, yönerge, ipucu ve anahtar mutasyonları yakalanıyor; hedefli düzeltme paketi yalnızca `guided/q1` sorusunu gönderiyor (en fazla 2 otomatik tekrar). |
 | Güvenlik, sızıntı ve kaynak doğrulama | geçti | `safety_checker.py`, `source_checker.py`, `fidelity.py` (`SOURCE_UNIT`, `SOURCE_DATE`, genişletilmiş `DIFFERENCE_KEY`), `consistency_checker.py` (denklem dışı `PROMPT_KEY`), otomatik kavram çıkarımı ve okunabilirlik karşılaştırması. |
@@ -18,7 +18,8 @@ Tarih: 19 Aralık 2026 · Dal: `hasan` · Depo: `seydamolla/payda`
 | Kaçırılan hata (`eval_v2`, 5 alan) | geçti | **`missed: 0 / 127 (%0,0)`, `wrong_severity: 0 / 127`** (`caught_blocked: 99`, `caught_review: 28`). Tüm alanlar (`adapted_text`, `prompt`, `hint`, `answer`, `instruction`), dersler ve hata türleri `%0,0` yanlış kabul. Ayrıntı: [eval-report.md](eval-report.md). |
 | Ayrı cevap anahtarı | geçti | `leak_guard.py`, `answer_key.py` (rubrik tablosu ve `Toplam N puan`), `v4.py` (tek anahtarda iki sürüm); öğrenci PDF ve tahtada cevap/etiket sızıntısı yok. |
 | Baskı kontrolü (yazılım PDF QA) | geçti | `tests/pdf_quality.py`: 72 PDF (36 öğrenci + 36 anahtar) ve 36 tahta JSON'ında **`failures_total: 0`, `warning_counts: {}`** (`PaydaCanvas` ile kullanılmayan `Helvetica` uyarısı da giderildi) — A4 boyut, gömülü Türkçe fontlar (`ArialMT`, `Arial-BoldMT`), 30pt kenar boşluğu, soru bütünlüğü, sızıntısızlık ve T04 sıralı baskı geçti. 18×1 + 6×2 = **30 sayfa** (tek yüz 30, çift yüz 24 yaprak) `tests/test_output_v4.py` içinde geçti. |
-| Fiziksel baskı kontrolü | denenmedi | Yazıcıdan fiziksel çıktı alınmadı. |
+| Fiziksel baskı ön kontrolü ve spooler | geçti | `EPSON WF-C5890 Series` profilinde (A4, 300/600 DPI, Duplex, siyah-beyaz) 5 V4 PDF / 9 sayfa 300 DPI grayscale üretildi (`tests/print_preflight.py`): **`failures_total: 0`**, tüm fontlar gömülü (`Helvetica` yok, rubrik tablosunda da giderildi), 8 mm kenarlıkta `min_pixel = 255`, mürekkep kaplaması `%2,3–%11,0`, yüksek kontrast (`#7A7A7A` `0.6pt` kare/yazı çizgileri). Windows GDI print spooler kuru testi (`scripts/print_pack.ps1` → `Microsoft Print to PDF`) 2 sayfa A4 geçti. **Gerçek kâğıt çıktısı kullanıcı onayına hazır.** |
+| Gerçek kâğıt çıktısı (Epson) | denenmedi | Kullanıcı onayı olmadan fiziksel kâğıt harcanmadı; `scripts/print_pack.ps1` ile tek komutla basılmaya hazır. |
 | Tahta çıktısı (veri ve yatay PDF) | geçti | `board_generator.py` (`board_content`, `board_slides`, `board_pdf` yatay A4, ≥28pt) ve Quality Lab tahta diyaloğu/PDF düğmesi yalnızca öğrenci alanlarını döndürüyor. |
 | Tahta çıktısı (Ceyhun canlı ekranı) | denenmedi | `origin/ceyhun` dalı henüz boş (`d73c395`). |
 | Merkezi backend ve DB onay kilidi | denenmedi | Merkezi backend ve veritabanında 409/422 sürüm çatışması testleri proje sahibiyle yapılacak (`gate.export_v4` yerel arayüzü hazır). |
@@ -26,7 +27,9 @@ Tarih: 19 Aralık 2026 · Dal: `hasan` · Depo: `seydamolla/payda`
 
 ## Test ve performans kanıtı
 
-- `.\.venv\Scripts\python.exe -m pytest -q` → **248 passed, 0 failed, 0 xfailed, 135 subtests passed** (7.48 sn).
+- `.\.venv\Scripts\python.exe -m pytest -q` → **253 passed, 0 failed, 0 xfailed, 135 subtests passed** (7.18 sn).
+- `.\.venv\Scripts\python.exe -m tests.print_preflight` → `pdfs_checked: 5`, `total_pages: 9`, **`failures_total: 0`**, `border_min_px: 255`, sıfır `Helvetica` kaynağı.
+- `scripts\print_pack.ps1` (spooler kuru testi) → `Microsoft Print to PDF` ile 2 sayfalık geçerli A4 PDF üretildi.
 - `.\.venv\Scripts\python.exe -m tests.test_quality_dataset` → `false_blocks: 0`, `missed: 0`, `wrong_severity: 0`.
 - `.\.venv\Scripts\python.exe -m tests.eval_matrix` → `clean_total: 36`, `false_blocks: 0`, `mutations_total: 127`, `caught_blocked: 99`, `caught_review: 28`, `missed: 0` (`%0,0`), `wrong_severity: 0`.
 - `.\.venv\Scripts\python.exe -m tests.pdf_quality` → `pdfs_checked: 72`, `boards_checked: 36`, `failures_total: 0`, `warning_counts: {}`, `order_verified: true`.

@@ -3,7 +3,7 @@
 from reportlab.lib import colors
 from reportlab.platypus import Spacer, Table, TableStyle
 
-from .worksheet_template import A4, MARGIN, QuestionBlock, paragraph, render_pdf, styles
+from .worksheet_template import A4, FONT, MARGIN, QuestionBlock, paragraph, render_pdf, styles
 
 
 def normalize_key_entry(value) -> dict:
@@ -58,6 +58,7 @@ def build_rubric_table(rubric: list[dict], style):
     usable_width = A4[0] - 2 * MARGIN
     table = Table(rows, colWidths=[usable_width * 0.72, usable_width * 0.28], hAlign="LEFT")
     table.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (-1, -1), FONT),
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E9F4F0")),
         ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F2F6F7")),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#8DA8AA")),

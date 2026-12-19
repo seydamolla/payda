@@ -17,10 +17,23 @@ Web adresi http://127.0.0.1:8231/ ve [API belgesi](http://127.0.0.1:8231/docs). 
 [Atölyeyi aç](http://127.0.0.1:8231/atolye/) · [Ekip görevleri ve prova planı](docs/ekip.md)
 
 1. Öğretmen olarak hazır örneği seçin veya çalışan Ollama modeliyle kendi kaynağınızdan taslak üretin. Soruları, doğru yanıtları ve destek metinlerini kontrol edip yayımlayın. Öğretmen sekmesini açık tutun.
-2. Aynı bilgisayarda iki ayrı gizli pencerede öğrenci olarak sınıf kodunu girin. Hazır örnekte ikisinde de 100 TL seçin. Takip sorusunda birinde 30 TL, diğerinde 15 TL seçin. Destekleri karşılaştırın ve yeni soruyu yanıtlayın.
+2. Üç ayrı oturumda öğrenci olarak kodla katılın. Her yanıtta **Eminim** seçin. Hazır yüzde örneğinde seçeneklerin sırası değişebilir.
+
+Güncel örnekte sade soru ilk soruyla aynı tutarı ve oranları kullanır. Sade soru 60 TL ile başlıyorsa eski örnek açıktır. O sürümde ilk iki oturumda 60 TL, üçüncüde 45 TL seçin.
+
+| Oturum | İlk soru | Sade soru | Ön bilgi kontrolü | Destek | Yeni örnek |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 100 TL | 80 TL | 30 TL | Yöntem | 198 TL |
+| 2 | 100 TL | 80 TL | 15 TL | Temel bilgi | 198 TL |
+| 3 | 100 TL | 96 TL | Atlanır | Okuma | 198 TL |
+
 3. Öğretmen raporunu yenileyin. Sayılar çalışma oturumlarını gösterir. Deneme bitince sınıfı silin. Bireysel çalışma için sınıf kodu gerekmez.
 
 Bu bir yerel web demosudur. Roller kalıcı hesap oluşturmaz. Rapor erişimi için son sınıfın anahtarı öğretmen sekmesinde tutulur. Model soru ve destek metni üretir. Takip yolunu yanıt ve güven düzeyine dayalı kurallar belirler. Hazır örnek model çağırmaz. Gerçek öğrenci bilgisi girmeyin.
+
+## Materyal karşılaştırma
+
+**Suyun yolculuğu** iki sabit soruyla açılır. Metin değişirse hazır yanıtlar eklenmez. Bilgisayarda **AI ile üret** seçeneğiyle kaynağı doğrulayıp yerel kuyruğu başlatın. Kaynak ve üretim sunucuda bir proje olarak saklanır. Sonucu kontrol edip **Materyale uygula** ile taslağı değiştirin. JSON indirme ve yükleme model çalıştırmaz.
 
 ## Bileşenler
 

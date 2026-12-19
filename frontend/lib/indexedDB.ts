@@ -43,15 +43,21 @@ function openDatabase(): Promise<IDBDatabase> {
 // Report success only after the transaction commits.
 async function transaction<T>(
   mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => IDBRequest<T>,
+  run: (
+    store: IDBObjectStore,
+    abort: (reason: unknown) => void,
+  ) => IDBRequest<T>,
 ): Promise<T> {
   const db = await openDatabase();
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
-    const request = run(tx.objectStore(STORE));
-    let failure: DOMException | null = null;
+    let failure: unknown;
+    const request = run(tx.objectStore(STORE), (reason) => {
+      failure = reason;
+      tx.abort();
+    });
     tx.onerror = (event) => {
-      failure = (event.target as IDBRequest).error;
+      failure ??= (event.target as IDBRequest).error;
     };
     tx.oncomplete = () => resolve(request.result);
     tx.onabort = () =>
@@ -113,18 +119,20 @@ export async function putDraft(draft: Draft): Promise<void> {
 async function save(draft: RecordDraft) {
   // Compare and update in one transaction so an older queued save cannot
   // replace a newer draft that another window already committed.
-  await transaction("readwrite", (store) => {
+  await transaction("readwrite", (store, abort) => {
     const lookup = store.get(draft.id);
     lookup.onsuccess = () => {
       const previous: Draft | undefined = lookup.result;
       if (previous && previous.updatedAt > draft.updatedAt) {
-        store.transaction.abort();
+        abort(
+          new Error("Taslak başka bir sekmede değişti. Güncel kaydı açın."),
+        );
         return;
       }
       try {
         store.put(draft);
-      } catch {
-        store.transaction.abort();
+      } catch (error) {
+        abort(error);
       }
     };
     return lookup;

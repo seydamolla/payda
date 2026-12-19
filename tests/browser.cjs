@@ -15,7 +15,7 @@ const output = process.env.PAYDA_SHOTS;
     ],
   });
   const ctx = await browser.newContext({
-    viewport: { width: 1366, height: 820 },
+    viewport: { width: 1280, height: 820 },
     acceptDownloads: true,
   });
   const p = await ctx.newPage();
@@ -62,6 +62,48 @@ const output = process.env.PAYDA_SHOTS;
     assert.equal(JSON.parse(text).title, "Ders kaynağı");
     await p.getByLabel("Kaynak adı").fill("");
     await shot("review");
+    if (process.env.PAYDA_NO_OCR) {
+      console.log("PASS OCR disabled, manual text");
+      await button("Yeni kaynak").click();
+      const buffer = require("node:child_process").execFileSync(
+        process.env.PAYDA_PYTHON || "python",
+        [
+          "-c",
+          "from reportlab.pdfgen.canvas import Canvas; import sys,io; f=io.BytesIO(); c=Canvas(f); c.drawString(50,700,'Metin katmanli PDF 97531'); c.save(); sys.stdout.buffer.write(f.getvalue())",
+        ],
+      );
+      await p
+        .getByLabel("Kaynak dosyası")
+        .setInputFiles({
+          name: "katman.pdf",
+          mimeType: "application/pdf",
+          buffer,
+        });
+      await button("Metni çıkar").click();
+      await p.locator(".page").filter({ hasText: "97531" }).waitFor();
+      await shot("no-ocr-pdf");
+      console.log("PASS OCR disabled, text PDF");
+      await button("Yeni kaynak").click();
+      await p
+        .getByLabel("Kaynak dosyası")
+        .setInputFiles(path.join(process.env.PAYDA_FIXTURES, "payda-test.png"));
+      await p
+        .getByText(/Türkçe OCR kapalı/)
+        .first()
+        .waitFor();
+      if (await button("Metni çıkar").isEnabled()) {
+        await button("Metni çıkar").click();
+        await p
+          .getByRole("alert")
+          .filter({ hasText: /Tesseract|OCR/ })
+          .first()
+          .waitFor();
+      }
+      await shot("no-ocr-scan");
+      assert.deepEqual(errors, []);
+      console.log("PASS OCR disabled, scan warning");
+      return;
+    }
     console.log("PASS input, highlights, masking and JSON");
     await ctx.setOffline(true);
     await p.getByLabel("Ders metni").fill("Çevrimdışı taslak denemesi");
@@ -98,7 +140,7 @@ const output = process.env.PAYDA_SHOTS;
       .waitFor();
     await button("Yeni kaynak").click();
     console.log("PASS offline reload, local draft recovery, corrupt file");
-    await p.setViewportSize({ width: 390, height: 844 });
+    await p.setViewportSize({ width: 360, height: 844 });
     await shot("mobile");
     await button("Kamera").click();
     await button("Kamerayı aç").click();

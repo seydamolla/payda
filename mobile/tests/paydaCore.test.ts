@@ -473,3 +473,28 @@ test('a local-only draft may receive a permanent id after server acknowledgement
   assert.equal(await store.getActiveProjectId(), server.id);
   assert.equal(await store.getDraft(p.id), null);
 });
+
+
+test('retry after response loss reuses the operation and copying keeps the original', async () => {
+  const storage = createMemoryStorage();
+  const store = new OfflineDraftStore(storage);
+  const project = makeProject();
+  const draft = await store.saveDraft(project, 1);
+  const ops: (string | undefined)[] = [];
+  await assert.rejects(() => store.syncPending(project, draft, async (_, __, id) => {
+    ops.push(id);
+    throw new Error('response lost');
+  }));
+  const reopened = new OfflineDraftStore(storage);
+  const copy = await reopened.saveConflictCopy(project);
+  assert.equal(copy.base_rev, 0);
+  assert.ok(copy.operation_id !== draft.operation_id);
+  assert.ok(await reopened.getDraft(project.id));
+  await reopened.syncPending(project, null, async (p, rev, id) => {
+    ops.push(id);
+    return { ...p, rev: rev + 1 };
+  });
+  assert.ok(ops[0]);
+  assert.equal(ops[0], ops[1]);
+  assert.equal(await reopened.getActiveProjectId(), copy.project_id);
+});

@@ -93,6 +93,9 @@ interface ProjectWorkflowContextValue {
     preview_confirmed: boolean;
   }) => Promise<ExportArtifact | null>;
   syncLatestFromServer: () => Promise<void>;
+  compareDraft: () => Promise<void>;
+  saveDraftCopy: () => Promise<void>;
+  comparison: Project | null;
   resetWorkspace: () => void;
 }
 
@@ -100,6 +103,7 @@ const ProjectWorkflowContext = createContext<ProjectWorkflowContextValue | null>
 
 export function ProjectWorkflowProvider({ children }: { children: React.ReactNode }) {
   const [project, setProject] = useState<Project | null>(null);
+  const [comparison, setComparison] = useState<Project | null>(null);
   const [recentProjects, setRecentProjects] = useState<Project[]>([]);
   const [recentSubjects, setRecentSubjects] = useState<string[]>([]);
   const [offlineDraft, setOfflineDraft] = useState<OfflineDraft | null>(null);
@@ -194,6 +198,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         if (existingDraft) {
           const check = reconcileDraftWithServer(existingDraft, serverProject);
           if (check.status === 'CONFLICT') {
+            setComparison(serverProject);
             setLastError(check.message);
           }
           setOfflineDraft(existingDraft);
@@ -221,6 +226,31 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     },
     [handleApiFailure]
   );
+
+  const compareDraft = async () => {
+    if (!project) return;
+    setComparison(null);
+    try {
+      setComparison(await paydaApi.getProject(project.id));
+    } catch (error) {
+      await handleApiFailure(error);
+    }
+  };
+
+  const saveDraftCopy = async () => {
+    if (!project || offlineDraft?.project_id !== project.id) return;
+    try {
+      const copy = await offlineDraftStore.saveConflictCopy(project);
+      setProject(copy.project_snapshot);
+      setOfflineDraft(copy);
+      setComparison(null);
+      setLastError(null);
+    } catch (error) {
+      await handleApiFailure(error);
+    }
+  };
+
+  useEffect(() => { setComparison(null); }, [project?.id]);
 
   const flushDraft = useCallback(async (current: Project): Promise<Project> => {
     const synced = await offlineDraftStore.syncPending(current, offlineDraft, paydaApi.syncDraft);
@@ -886,6 +916,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         approveProject,
         createExport,
         syncLatestFromServer,
+        saveDraftCopy, compareDraft, comparison,
         resetWorkspace,
       }}
     >

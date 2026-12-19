@@ -438,3 +438,22 @@ def test_draft_sync_preserves_blocks_and_is_idempotent(tmp_path: Path) -> None:
     assert updated.status_code == 200
     assert updated.json()["sources"][0]["blocks"][0]["text"] == "Bir bütünün dörtte biri."
     assert client.post("/api/v1/projects/sync-draft", json={"base_rev": synced["rev"], "project_snapshot": synced}).status_code == 409
+
+
+def test_sync_replay_and_conflicting_payload(tmp_path):
+    client = TestClient(create_app(data_dir=tmp_path, run_jobs_in_thread=False))
+    project = client.post("/api/v1/projects", json={
+        "subject": "Matematik", "grade_level": 5, "question_count": 1, "estimated_minutes": 20,
+    }).json()
+    url = "/api/v1/projects/sync-draft"
+    for identifier in ("local-42", project["id"]):
+        draft = dict(project, id=identifier, learning_goal="Bir bütünün yarısını hesaplar.")
+        data = dict(project_snapshot=draft, base_rev=0, operation_id="op-" + identifier)
+        result = client.post(url, json=data)
+        assert result.status_code == 200
+        assert client.post(url, json=data).json() == result.json()
+        draft["learning_goal"] = "Bir bütünün çeyreğini hesaplar."
+        assert client.post(url, json=data).status_code == 409
+        data["operation_id"] += "-new"
+        assert client.post(url, json=data).status_code == 409
+    assert len(client.get("/api/v1/projects").json()) == 2

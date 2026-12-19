@@ -167,6 +167,7 @@ export interface Project {
 }
 
 export interface OfflineDraft {
+  operation_id?: string;
   project_id: string;
   base_rev: number;
   is_dirty: boolean;

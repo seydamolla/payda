@@ -151,10 +151,15 @@ export class OfflineDraftStore {
     if ((!isLocalOnlyProjectId(project.id) && synced.id !== project.id) ||
         synced.rev <= draft.base_rev ||
         synced.learning_goal !== snapshot.learning_goal ||
+        !(Object.keys(snapshot.support_preferences) as (keyof Project['support_preferences'])[]).every(kind => {
+          const prefs = snapshot.support_preferences[kind];
+          return Object.entries(prefs).every(([key, value]) =>
+            synced.support_preferences[kind]?.[key as keyof typeof prefs] === value);
+        }) ||
         !snapshot.sources.every(source => {
           const saved = synced.sources.find(s => s.id === source.id);
           return saved && source.blocks.every(block => saved.blocks.some(b =>
-            b.id === block.id && b.text === block.text &&
+            b.id === block.id && b.text === block.text && b.order === block.order &&
             b.included === block.included && b.teacher_confirmed === block.teacher_confirmed
           ));
         })) {

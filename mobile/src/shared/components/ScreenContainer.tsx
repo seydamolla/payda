@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../../core/theme/tokens';
 import { PRIVACY_NOTICE_TEXT } from '../../core/validation/terminologyGuard';
@@ -22,9 +22,11 @@ export function ScreenContainer({
     project,
     offlineDraft,
     isOfflineMode,
+    isLoading,
     lastError,
     clearError,
     syncLatestFromServer,
+    loadProjectById,
   } = useProjectWorkflow();
 
   return (
@@ -61,6 +63,14 @@ export function ScreenContainer({
           </View>
         ) : null}
 
+        {project && offlineDraft?.is_dirty && offlineDraft.project_id === project.id ? (
+          <Button
+            title="Yerel taslağı eşitle"
+            disabled={isLoading}
+            onPress={() => void syncLatestFromServer()}
+          />
+        ) : null}
+
         <View style={styles.privacyBanner}>
           <Text style={styles.privacyText}>{PRIVACY_NOTICE_TEXT}</Text>
         </View>
@@ -68,7 +78,7 @@ export function ScreenContainer({
         <ErrorBanner
           error={lastError}
           onDismiss={clearError}
-          onResolveConflict={project ? () => void syncLatestFromServer() : undefined}
+          onResolveConflict={project ? () => void loadProjectById(project.id) : undefined}
         />
 
         {children}

@@ -449,3 +449,27 @@ test('generation trims goals and validates boundaries before sending HTTP', asyn
   for (const length of [5, 800]) await send('a'.repeat(length));
   assert.deepEqual(sent, ['a'.repeat(5), 'a'.repeat(800)]);
 });
+
+test('sync rejects a response for another project and unconfirmed support choices', async () => {
+  const store = new OfflineDraftStore(createMemoryStorage());
+  const p = makeProject();
+  const draft = await store.saveDraft(p, p.rev);
+  await assert.rejects(() => store.syncPending(p, draft, async () => ({ ...makeProject(2), id: 'other' })));
+  const partial = makeProject(2);
+  partial.support_preferences.supported.hints = false;
+  await assert.rejects(() => store.syncPending(p, draft, async () => partial));
+  assert.deepEqual(await store.getDraft(p.id), draft);
+});
+
+test('a local-only draft may receive a permanent id after server acknowledgement', async () => {
+  const store = new OfflineDraftStore(createMemoryStorage());
+  const p = { ...makeProject(0), id: 'local-7' };
+  const draft = await store.saveDraft(p, p.rev);
+  const server = await store.syncPending(p, draft, async (snapshot, rev) => {
+    assert.equal(snapshot.id, p.id);
+    assert.equal(rev, 0);
+    return makeProject(1);
+  });
+  assert.equal(await store.getActiveProjectId(), server.id);
+  assert.equal(await store.getDraft(p.id), null);
+});

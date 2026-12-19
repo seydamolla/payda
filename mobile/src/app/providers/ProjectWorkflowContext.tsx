@@ -211,6 +211,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         if (fallbackDraft) {
           setProject(fallbackDraft.project_snapshot);
           setOfflineDraft(fallbackDraft);
+          await offlineDraftStore.setActiveProjectId(projectId);
         }
         await handleApiFailure(err);
         return fallbackDraft?.project_snapshot ?? null;
@@ -355,6 +356,10 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     setIsLoading(true);
     setLastError(null);
     try {
+      if (offlineDraft?.is_dirty || (await offlineDraftStore.getDraft(project.id))?.is_dirty) {
+        setLastError('Eşitlenmemiş çalışma silinmedi. Önce taslağı sunucuyla eşitleyin.');
+        return false;
+      }
       if (!project.id.startsWith('local-')) {
         await paydaApi.deleteProject(project.id);
       }
@@ -371,7 +376,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     } finally {
       setIsLoading(false);
     }
-  }, [handleApiFailure, project]);
+  }, [handleApiFailure, offlineDraft, project]);
 
   const addTextSource = useCallback(
     async (text: string): Promise<boolean> => {

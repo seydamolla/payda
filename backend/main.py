@@ -1,10 +1,11 @@
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, Query, Request, Response
+from fastapi import APIRouter, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import URL, create_engine, text
@@ -12,7 +13,8 @@ from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import database as db
+from . import database as db, generation, jobs
+from .schemas import Generate, Job, Accepted
 from .schemas import AddText, CreateProject, EditSource, Problem, Project, Source
 
 
@@ -24,7 +26,7 @@ def problem(request, status, detail, current_rev=None):
                         media_type="application/problem+json")
 
 
-def create_app(path=None):
+def create_app(path=None, *, generator=generation.generate, checker=generation.check):
     target = Path(path or os.getenv("PAYDA_DB", "data/payda.sqlite"))
     engine = create_engine(URL.create("sqlite", database=str(target)))
 
@@ -32,12 +34,18 @@ def create_app(path=None):
     async def lifespan(app):
         target.parent.mkdir(parents=True, exist_ok=True)
         db.Base.metadata.create_all(engine)
+        app.state.worker = jobs.Worker(engine, generator, checker)
+        app.state.worker.recover()
+        task = asyncio.create_task(app.state.worker.run())
+        app.state.worker_task = task
         try:
             yield
         finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
             engine.dispose()
 
-    app = FastAPI(title="PAYDA • Proje ve kaynak API", version="1.0.0",
+    app = FastAPI(title="PAYDA • Proje ve kaynak API", version="1.1.0",
                   description="Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.",
                   servers=[{"url": "http://127.0.0.1:8000"}], lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -67,7 +75,8 @@ def create_app(path=None):
     def health() -> dict[str, str]:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1 FROM projects LIMIT 1"))
-        return {"status": "ok", "database": "ok", "ai": "not_connected"}
+        return {"status": "ok", "database": "ok", "ai": "local_adapter",
+                "worker": "stopped" if app.state.worker_task.done() else "running"}
 
     @api.post("/projects", status_code=201)
     def create_project(body: CreateProject, response: Response) -> Project:
@@ -102,6 +111,26 @@ def create_app(path=None):
     def edit_source(pid: UUID, sid: UUID, body: EditSource) -> Source:
         with engine.begin() as conn:
             return db.write_source(conn, pid, body, sid)
+
+    @api.post("/projects/{pid}/generate", status_code=202)
+    def generate_project(pid: UUID, body: Generate,
+                         idempotency_key: str | None = Header(None, min_length=1, max_length=128)) -> Accepted:
+        if app.state.worker_task.done():
+            raise HTTPException(503, "Üretim kuyruğu çalışmıyor.")
+        with engine.begin() as conn:
+            accepted = jobs.enqueue(conn, pid, body, idempotency_key)
+        app.state.worker_task.get_loop().call_soon_threadsafe(app.state.worker.wake.set)
+        return accepted
+
+    @api.get("/jobs/{jid}", response_model_exclude_none=True)
+    def get_job(jid: UUID) -> Job:
+        with engine.connect() as conn:
+            return jobs.inspect_job(conn, jid)
+
+    @api.delete("/jobs/{jid}", response_model_exclude_none=True)
+    def cancel_job(jid: UUID) -> Job:
+        with engine.begin() as conn:
+            return jobs.inspect_job(conn, jid, cancel=True)
 
     app.include_router(api)
     return app

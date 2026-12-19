@@ -79,10 +79,83 @@ class Source(Input):
     created_at: datetime
 
 
+class Generate(Mutation):
+    learning_goal: str = Field(min_length=1, max_length=2000)
+    support_preferences: Preferences
+
+
+class Accepted(Input):
+    job_id: UUID
+    status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
+
+
+class Job(Input):
+    id: UUID
+    project_id: UUID
+    status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
+    progress_percent: int
+    attempts: int
+    stage_message: str
+    error_message: str | None = None
+    result_rev: int | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class SourceRef(Input):
+    source_id: UUID
+    block_id: UUID
+    excerpt: str
+
+
+class Item(Input):
+    id: UUID
+    order: int
+    prompt: str
+    teacher_answer: str
+    source_refs: list[SourceRef]
+    is_locked: bool
+
+
+class Variant(Input):
+    id: UUID
+    kind: Literal["standard", "supported"]
+    label: str
+    supports: Supports
+    items: list[Item]
+    estimated_pages: int
+
+
+class Finding(Input):
+    id: UUID
+    code: str
+    severity: str
+    message: str
+    status: str
+
+
+class Checks(Input):
+    passed_count: int
+    failed_count: int
+    pending_teacher_review_count: int
+    last_run_at: datetime
+
+
+class Revision(Input):
+    rev: int
+    learning_goal: str
+    updated_at: datetime
+    variants: list[Variant]
+    findings: list[Finding]
+    checks: Checks
+
+
+
 class Project(ProjectFields):
     id: UUID
     rev: int
-    status: Literal["DRAFT", "SOURCES_READY"]
+    status: Literal["DRAFT", "SOURCES_READY", "GENERATING", "IN_REVIEW"]
+    current_revision: Revision | None = None
     sources: list[Source]
     created_at: datetime
     updated_at: datetime

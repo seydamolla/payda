@@ -22,23 +22,42 @@ class Projects(Base):
     sources: Mapped[list] = mapped_column(JSON)
 
 
+class Jobs(Base):
+    __tablename__ = "jobs"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(String, index=True)
+    status: Mapped[str] = mapped_column(String, index=True)
+    payload: Mapped[dict] = mapped_column(JSON)
+    key: Mapped[str | None] = mapped_column(String)
+    attempts: Mapped[int] = mapped_column(Integer)
+    error_message: Mapped[str | None] = mapped_column(String)
+    result_rev: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[str] = mapped_column(String)
+    updated_at: Mapped[str] = mapped_column(String)
+
+
 def now():
     return datetime.now(UTC).isoformat()
 
 
-def present(row):
+def present(row, active=False):
     selected = [b for s in row.sources for b in s["blocks"] if b["included"]]
     ready = bool(selected) and all(b["teacher_confirmed"] for b in selected)
+    status = "SOURCES_READY" if ready else "DRAFT"
+    if row.metadata_fields.get("current_revision"):
+        status = "IN_REVIEW"
+    if active:
+        status = "GENERATING"
     return dict(**row.metadata_fields, id=row.id, rev=row.rev, sources=row.sources,
                 created_at=row.created_at, updated_at=row.updated_at,
-                status="SOURCES_READY" if ready else "DRAFT")
+                status=status)
 
 
 def get(conn, pid):
     row = conn.execute(select(Projects).where(Projects.id == str(pid))).first()
     if row is None:
         raise HTTPException(404, "Proje bulunamadı.")
-    return present(row)
+    return present(row, str(pid) in active_projects(conn))
 
 
 def create(conn, data):
@@ -49,12 +68,18 @@ def create(conn, data):
     return get(conn, pid)
 
 
+def active_projects(conn):
+    return set(conn.scalars(select(Jobs.project_id).where(Jobs.status.in_(["QUEUED","RUNNING"]))))
+
+
 def recent(conn, limit, offset):
+    active = active_projects(conn)
     query = select(Projects).order_by(Projects.updated_at.desc(), Projects.id)
-    return [present(r) for r in conn.execute(query.limit(limit).offset(offset))]
+    return [present(r, r.id in active) for r in conn.execute(query.limit(limit).offset(offset))]
 
 
 def remove(conn, pid):
+    conn.execute(delete(Jobs).where(Jobs.project_id == str(pid)))
     if not conn.execute(delete(Projects).where(Projects.id == str(pid))).rowcount:
         raise HTTPException(404, "Proje bulunamadı.")
 
@@ -88,5 +113,10 @@ def write_source(conn, pid: UUID, data, sid: UUID | None = None):
         saved["blocks"] = [dict(b.model_dump(mode="json"), source_id=str(sid))
                            for b in sorted(data.blocks, key=lambda b: b.order)]
         source = Source.model_validate(saved)
-    conn.execute(update(Projects).where(Projects.id == str(pid)).values(sources=sources))
+    conn.execute(update(Jobs).where(Jobs.project_id == str(pid),
+                 Jobs.status.in_(["QUEUED", "RUNNING"])).values(status="CANCELLED", updated_at=now()))
+    fields = conn.scalar(select(Projects.metadata_fields).where(Projects.id == str(pid)))
+    fields.pop("current_revision", None)
+    conn.execute(update(Projects).where(Projects.id == str(pid)).values(
+        sources=sources, metadata_fields=fields))
     return source

@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.env*
+.venv/
+data/
+*.sqlite*
+runtime/
+web/
+node_modules/
+.next/
+out/
+public/ocr/
+*.zip
+*.log

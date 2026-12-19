@@ -82,7 +82,7 @@ def format_source_blocks(
     lines: list[str] = []
     used_chars = 0
     for block in sorted(blocks, key=lambda b: b.order):
-        if not block.included:
+        if not block.included or not block.text.strip():
             continue
         cleaned = block.text.strip()
         if len(cleaned) > max_chars_per_block:

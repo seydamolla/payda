@@ -14,7 +14,7 @@ from .schemas import Input
 from . import planning
 
 from .ai.model_manager import ModelUnavailable, select_local_model
-from .ai.ollama_client import DEFAULT_OLLAMA_URL, OllamaClient
+from .ai.ollama_client import DEFAULT_OLLAMA_URL, OllamaClient, is_qwen3, response_truncated
 from .ai.schemas import SourceBlockInput
 from .ai.source_tools import select_blocks
 
@@ -244,7 +244,7 @@ async def generate(task, feedback):
         payload["model"] = select_local_model([
             m["name"] for m in tags.json().get("models", []) if isinstance(m, dict) and m.get("name")
         ])
-        if payload["model"].startswith("qwen3:"):
+        if is_qwen3(payload["model"]):
             payload["think"] = False
         response = await client.post("/api/generate", json=payload)
         response.raise_for_status()
@@ -252,7 +252,7 @@ async def generate(task, feedback):
     prompt_tokens = int(result.get("prompt_eval_count") or 0)
     context = payload["options"]["num_ctx"]
     logger.info("Ollama web model=%s prompt_eval_count=%d num_ctx=%d", payload["model"], prompt_tokens, context)
-    if result.get("done_reason") == "length" or prompt_tokens + int(result.get("eval_count") or 0) >= context:
+    if response_truncated(result, context):
         raise ValueError("Yanıt kesildi. Daha kısa sorular üret.")
     raw = json.loads(result.get("response", ""))
     if "fixed_pair" in task:

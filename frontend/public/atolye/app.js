@@ -432,7 +432,7 @@ function preview(lesson, ai, previous) {
   <p>Sınıf kodu bu etkinliğe özeldir. Yanıtları ve ipuçlarını yayımlamadan önce doğrula.</p>
   <button class="link" id="editSource">← Kaynağa dön</button>
   <form><label>Sınıf adı<input name="room" placeholder="Ör. 8-A" required maxlength="64"></label>
-  ${input("skill", "Beceri", lesson.skill, 180)}
+  ${input("skill", "Beceri", lesson.skill, 200)}
   ${lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
   <p class="helper">İlk soru, takip sorusu ve yeni uygulama aynı beceriyi ölçmeli. Özellikle sözel sorularda anlamı ve istenen bilgiyi hedefle karşılaştır.</p>
   ${ai && lesson.skill === "Bir tutarın belirtilen yüzdesini hesaplama" ? '<p class="helper">Yüzde soruları kaynak tutarlarından hesaplandı. Yerel model okuma ve yanılgı önerilerini seçti.</p>' : ""}

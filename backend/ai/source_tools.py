@@ -137,6 +137,9 @@ def source_context(client: OllamaClient, source: str, goal: str, installed=None)
 
 def select_blocks(client, blocks, goal):
     """Keep stable original block IDs even for long single-block uploads."""
+    blocks = [b for b in blocks if b.included and b.text.strip()]
+    if not blocks:
+        raise ValueError("En az bir dolu kaynak bloğu gerekli.")
     if sum(len(b.text) for b in blocks) > MAX_SOURCE:
         raise ValueError("Uzun belge sınırı aşıldı. İçeriği bölerek tekrar deneyin.")
     if sum(len(b.text) for b in blocks) <= 6000:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from .ollama_client import OllamaClient, OllamaGenerateResult
 from .prompt_engine import PromptEngine, find_forbidden_terms
 from .retry_manager import RetryManager
+from .source_tools import select_blocks
 from .schemas import (
     ConceptExtractionResult,
     GenerationTelemetry,
@@ -74,6 +75,8 @@ class ConceptExtractor:
         valid_block_ids = {b.id for b in included}
         if len(valid_block_ids) != len(included):
             raise ValueError("Kaynak blok kimlikleri benzersiz olmalı.")
+        included = select_blocks(self.client, included, subject)
+        valid_block_ids = {b.id for b in included}
         system_prompt = self.prompt_engine.build_system_prompt(output_language)
         base_prompt = self.prompt_engine.build_concept_extraction_prompt(
             subject=subject,

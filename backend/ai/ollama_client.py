@@ -13,7 +13,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any, Callable, TypeVar
 from urllib.parse import urlparse
 
 import httpx
@@ -28,6 +28,18 @@ ModelT = TypeVar("ModelT", bound=BaseModel)
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 _LOCAL_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
 _FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
+
+
+def is_qwen3(model: str) -> bool:
+    """Match family tags and local namespace aliases without matching qwen30."""
+    name = model.rsplit("/", 1)[-1].casefold()
+    return bool(re.match(r"^qwen3(?:$|[:._-])", name))
+
+
+def response_truncated(data: dict, context: int) -> bool:
+    tokens = int(data.get("prompt_eval_count") or 0) + int(data.get("eval_count") or 0)
+    return (data.get("done_reason") == "length" or data.get("truncated") is True
+            or tokens > context or (tokens == context and data.get("done_reason") != "stop"))
 
 
 class OllamaError(RuntimeError):
@@ -287,7 +299,7 @@ class OllamaClient:
             "keep_alive": opts.keep_alive,
             "options": opts.to_ollama_options(),
         }
-        if model.startswith("qwen3:"):
+        if is_qwen3(model):
             payload["think"] = False
         if system:
             payload["system"] = system
@@ -325,7 +337,7 @@ class OllamaClient:
             result.eval_tokens,
             result.tokens_per_second,
         )
-        if data.get("done_reason") == "length" or result.prompt_tokens + result.eval_tokens >= opts.num_ctx:
+        if response_truncated(data, opts.num_ctx):
             raise OllamaResponseError("Model bağlam veya yanıt sınırına ulaştı.")
         return result
 
@@ -338,6 +350,7 @@ class OllamaClient:
         system: str | None = None,
         options: OllamaRuntimeOptions | None = None,
         use_json_schema_format: bool = True,
+        repair_invalid: Callable[[dict], ModelT] | None = None,
     ) -> tuple[ModelT, OllamaGenerateResult]:
         """Generate and validate a Pydantic model directly from Ollama JSON output."""
         fmt: dict[str, Any] | LiteralJSON = (
@@ -353,20 +366,20 @@ class OllamaClient:
         extracted = extract_json_payload(raw_result.content)
         try:
             parsed_dict = json.loads(extracted)
-        except json.JSONDecodeError as exc:
-            raise OllamaResponseError(f"Invalid JSON from model {model}: {exc.msg}") from exc
+        except json.JSONDecodeError:
+            parsed_dict = None
+        if parsed_dict is None:
+            raise OllamaResponseError("Invalid JSON from local model")
 
         try:
-            validated = response_model.model_validate(parsed_dict)
-        except ValidationError as exc:
-            error = OllamaResponseError(
-                f"Schema validation failed for {response_model.__name__}: "
-                f"{exc.errors(include_input=False)[0]['loc']}"
-            )
-            error.invalid_object = parsed_dict
-            raise error from exc
-
-        return validated, raw_result
+            return response_model.model_validate(parsed_dict), raw_result
+        except ValidationError:
+            # Leave the handler before raising or repairing. Pydantic errors retain
+            # original inputs and may include arbitrary model text in locations.
+            pass
+        if repair_invalid is not None and isinstance(parsed_dict, dict):
+            return repair_invalid(parsed_dict), raw_result
+        raise OllamaResponseError(f"Schema validation failed for {response_model.__name__}")
 
 
 LiteralJSON = str

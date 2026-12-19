@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 import re
 import uuid
 
@@ -32,6 +33,40 @@ from .schemas import (
 )
 
 
+_NUMBER = r"\d{1,12}(?:[.,]\d{1,6})?"
+_EXPR = rf"({_NUMBER})\s*([+×*xX÷/−-])\s*({_NUMBER})"
+_SYMBOLS = str.maketrans({"×": "*", "x": "*", "X": "*", "÷": "/", "−": "-"})
+
+
+def _numeric_fact(item, text):
+    """Accept a bare equation only if the same ordered operation and result are supported."""
+    question = re.sub(r"^\s*(?:Soru\s*)?\d+[:.)]\s+", "", item.prompt, flags=re.I)
+    match = re.fullmatch(
+        rf"\s*(?:(?:hesaplayınız|hesapla|işlem)\s*:?\s*)?{_EXPR}\s*=?\s*\??\s*", question, re.I
+    )
+    if not match:
+        return None
+    answer = str(item.teacher_answer).strip()
+    if not re.fullmatch(_NUMBER, answer):
+        return None
+
+    def parts(m):
+        return Decimal(m[1].replace(",", ".")), m[2].translate(_SYMBOLS), Decimal(m[3].replace(",", "."))
+
+    a, op, b = parts(match)
+    key = Decimal(answer.replace(",", "."))
+    if not {"+": a+b == key, "-": a-b == key, "*": a*b == key,
+            "/": b != 0 and key*b == a}[op]:
+        return None
+    for line in text.splitlines():
+        if len(line.strip()) > 280:
+            continue
+        formula = re.fullmatch(rf"\s*{_EXPR}\s*=\s*({_NUMBER})\s*[.;]?\s*", line)
+        if formula and parts(formula) == (a, op, b) and Decimal(formula[4].replace(",", ".")) == key:
+            return line.strip()
+    return None
+
+
 def _unsupported_blocks(item: LLMItemDraft, blocks: dict[str, SourceBlockInput]) -> list[str]:
     """Require evidence independently. Lexical overlap is a filter, not proof of meaning."""
     evidence = re.sub(r"^\s*(?:Soru\s*)?\d+\s*[:.)]\s+", "", item.prompt, flags=re.I) + " " + item.teacher_answer
@@ -44,7 +79,7 @@ def _unsupported_blocks(item: LLMItemDraft, blocks: dict[str, SourceBlockInput])
         if block and block.included and block.teacher_confirmed:
             common = _overlap(words, _content_words(block.text))
             shared_values = values.intersection(numbers.findall(block.text))
-            if common >= 2 or (common and shared_values):
+            if common >= 2 or (common and shared_values) or _numeric_fact(item, block.text):
                 continue
         unsupported.append(bid)
     return unsupported
@@ -57,10 +92,25 @@ def _has_source_evidence(item, blocks):
 def _excerpt(item, text):
     """Select a contiguous quote near the strongest match, not the first paragraph."""
     tokens = _content_words(item.prompt + " " + item.teacher_answer)
-    spans = [line[max(0, m.start()-65):m.start()+200].strip()
-             for line in text.splitlines()
-             for m in re.finditer(r"\w+", line) if _overlap([m[0].casefold()], tokens)]
-    return max(spans, key=lambda s: _overlap(tokens, _content_words(s)), default="")
+    if formula := _numeric_fact(item, text):
+        return formula
+    best, score = "", 0
+    for line in text.splitlines():
+        words = list(re.finditer(r"\S+", line))
+        end = 0
+        for start, word in enumerate(words):
+            end = max(start, end)
+            while end < len(words) and words[end].end() - word.start() <= 280:
+                end += 1
+            if start == end:
+                continue
+            span = line[word.start():words[end-1].end()]
+            overlap = _overlap(tokens, _content_words(span))
+            if overlap > score:
+                best, score = span, overlap
+            if end == len(words):
+                break
+    return best
 
 
 class ContentGenerator:
@@ -297,7 +347,7 @@ class ContentGenerator:
         options: OllamaRuntimeOptions | None = None,
     ) -> GenerationOutput:
         """Generate adapted Standard/Supported variants, teacher keys, and findings."""
-        included_blocks = [b for b in request.source_blocks if b.included]
+        included_blocks = [b for b in request.source_blocks if b.included and b.text.strip()]
         if not included_blocks:
             raise ValueError("Üretim için en az bir dahil edilmiş (included=True) kaynak blok gereklidir.")
 

@@ -4716,7 +4716,7 @@ components:
       properties:
         skill:
           type: string
-          maxLength: 180
+          maxLength: 200
           minLength: 1
           title: Skill
         initial:

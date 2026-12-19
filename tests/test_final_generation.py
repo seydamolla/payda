@@ -136,20 +136,14 @@ def test_two_distinct_hints_and_private_teacher_notes():
 
 
 def test_only_invalid_sibling_is_generated_again():
-    from pydantic import ValidationError
+    import json
     raw = {name: dict(prompt="Bu araç neyi ölçer?", correct="Kütle", wrong=["Boy", "Zaman"],
                       explanation="Terazi kullanılır.", evidence="Kütle ölçülür.") for name in tutor._STEPS}
     raw["probe"]["wrong"] = []
-    client = Mock()
-    try:
-        tutor._Questions.model_validate(raw)
-    except ValidationError as exc:
-        err = tutor.OllamaResponseError("invalid")
-        err.__cause__ = exc
-        err.invalid_object = raw
-        client.generate_structured.side_effect = err
     repair = Mock(return_value=tutor._EvidenceQuestion(**raw["initial"]))
-    result = tutor._structured_stage(client, "test", tutor._Questions, "", {}, 1200, repair)
+    with tutor.OllamaClient() as client:
+        client._request = Mock(return_value={"response": json.dumps(raw)})
+        result = tutor._structured_stage(client, "test", tutor._Questions, "", {}, 1200, repair)
     assert result.initial.model_dump() == raw["initial"]
     assert repair.call_count == 1 and repair.call_args.args[1] == "probe"
 

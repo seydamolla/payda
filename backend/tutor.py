@@ -399,7 +399,10 @@ def _verify_answers(client, model, lesson, source, goal):
 
 def _clean_question(question):
     # Do not keep source numbering or a second, unshuffled list of choices.
-    question.prompt = re.sub(r"^(?:Soru\s+[1-3][.):]|[1-3]\))\s+", "", question.prompt)
+    question.prompt = re.sub(
+        r"^(?:Soru\s+\d{1,3}[.):]|\d{1,3}\)|[1-3]\.(?!\s*(?:sınıf|gün|kat|yıl|ay|sıra|adım|saat|hafta|soru|dönem|ürün|ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)\w*\b))\s+",
+        "", question.prompt, flags=re.I,
+    )
     stem, separator, suffix = question.prompt.partition("?")
     if separator and suffix.strip().startswith("("):
         listed = {_normalize(s) for s in suffix.strip().strip("()").split(",")}

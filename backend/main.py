@@ -1,0 +1,110 @@
+import os
+from contextlib import asynccontextmanager
+from http import HTTPStatus
+from pathlib import Path
+from uuid import UUID
+
+from fastapi import APIRouter, FastAPI, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy import URL, create_engine, text
+from sqlalchemy.exc import OperationalError
+from starlette.exceptions import HTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import database as db
+from .schemas import AddText, CreateProject, EditSource, Problem, Project, Source
+
+
+def problem(request, status, detail, current_rev=None):
+    body = Problem(type=f"urn:payda:http:{status}", title=HTTPStatus(status).phrase,
+                   status=status, detail=detail, instance=request.url.path,
+                   current_rev=current_rev)
+    return JSONResponse(body.model_dump(exclude_none=True), status_code=status,
+                        media_type="application/problem+json")
+
+
+def create_app(path=None):
+    target = Path(path or os.getenv("PAYDA_DB", "data/payda.sqlite"))
+    engine = create_engine(URL.create("sqlite", database=str(target)))
+
+    @asynccontextmanager
+    async def lifespan(app):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        db.Base.metadata.create_all(engine)
+        try:
+            yield
+        finally:
+            engine.dispose()
+
+    app = FastAPI(title="PAYDA • Proje ve kaynak API", version="1.0.0",
+                  description="Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.",
+                  servers=[{"url": "http://127.0.0.1:8000"}], lifespan=lifespan)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request, error):
+        if isinstance(error.detail, dict):
+            return problem(request, error.status_code, error.detail["message"],
+                           error.detail.get("current_rev"))
+        return problem(request, error.status_code, error.detail)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, error):
+        fields = ", ".join(".".join(map(str, e["loc"])) for e in error.errors()[:5])
+        return problem(request, 422, f"Geçersiz istek. Alanları kontrol edin: {fields}")
+
+    @app.exception_handler(OperationalError)
+    async def busy(request, error):
+        return problem(request, 503, "Veritabanı kullanılamıyor. Tekrar deneyin.")
+
+    errors = {code: {"description": HTTPStatus(code).phrase,
+                     "content": {"application/problem+json": {"schema": Problem.model_json_schema()}}}
+              for code in (404, 409, 422, 503)}
+    api = APIRouter(prefix="/api/v1", responses=errors)
+
+    @api.get("/health")
+    def health() -> dict[str, str]:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1 FROM projects LIMIT 1"))
+        return {"status": "ok", "database": "ok", "ai": "not_connected"}
+
+    @api.post("/projects", status_code=201)
+    def create_project(body: CreateProject, response: Response) -> Project:
+        with engine.begin() as conn:
+            project = db.create(conn, body)
+        response.headers["Location"] = "/api/v1/projects/" + project["id"]
+        return project
+
+    @api.get("/projects")
+    def list_projects(limit: int = Query(50, ge=1, le=100),
+                      offset: int = Query(0, ge=0, le=2**31-1)) -> list[Project]:
+        with engine.connect() as conn:
+            return db.recent(conn, limit, offset)
+
+    @api.get("/projects/{pid}")
+    def project(pid: UUID) -> Project:
+        with engine.connect() as conn:
+            return db.get(conn, pid)
+
+    @api.delete("/projects/{pid}")
+    def delete_project(pid: UUID) -> dict[str, bool]:
+        with engine.begin() as conn:
+            db.remove(conn, pid)
+        return {"deleted": True}
+
+    @api.post("/projects/{pid}/sources", status_code=201)
+    def add_source(pid: UUID, body: AddText) -> Source:
+        with engine.begin() as conn:
+            return db.write_source(conn, pid, body)
+
+    @api.put("/projects/{pid}/sources/{sid}")
+    def edit_source(pid: UUID, sid: UUID, body: EditSource) -> Source:
+        with engine.begin() as conn:
+            return db.write_source(conn, pid, body, sid)
+
+    app.include_router(api)
+    return app
+
+
+app = create_app()

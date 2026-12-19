@@ -1,4 +1,4 @@
-# PAYDA · Backend · 4. adım
+# PAYDA · Backend · 5. adım
 
 Tek bilgisayarda, örnek verilerle geliştirme. Veri akışı: Project → Source → Block → Job → Revision.
 Her ders adı serbesttir. Mobil istemcinin mevcut sınıf ve dil seçenekleri geçerlidir.
@@ -135,3 +135,42 @@ Onaylı projenin güncel rev değerini kullanın. Aşağıdaki yollar /api/v1 al
 aktarılmaz. Soru veya seçenek içine yazılan içeriği öğretmen kontrol etmelidir.
 Kimlik doğrulaması yoktur. Yerel öğretmen uygulamasını öğrencilere açmayın.
 Başlıklar Türkçedir. Arapça ve yazı tipinde bulunmayan karakterler için 422 döner.
+
+## Ortak plan ve soru eşleştirme
+
+POST /api/v1/projects/{id}/generate çağrısında isteğe bağlı plan nesnesi kullanılabilir.
+Öğretmenin onayladığı kaynakta aşağıdaki örnekteki iki ifade bulunmalıdır.
+
+```json
+{
+  "base_rev": 2,
+  "learning_goal": "Eşit paylaşma problemini çözmek",
+  "support_preferences": {"standard": {}, "supported": {"step_by_step": true}},
+  "plan": {
+    "skill": "Bölme",
+    "concepts": ["Eşit paylaşma"],
+    "protected_facts": ["32 kitap", "4 rafa"]
+  }
+}
+```
+
+Sunucu hedefi ve kaynakta rakamla yazılı sayıları plana ekler. plan verilmezse de çalışır.
+Korunacak her ifade onaylı metinde ve üretilen alıntıların en az birinde aynen bulunmalı.
+Bu kontrol bilginin soruda doğru kullanıldığını kanıtlamaz. Beceri ve kavramlar öğretmen
+girdisidir. Anlamsal doğruluk, işlem sonucu ve ipucunun faydası öğretmence değerlendirilir.
+
+GET ile current_revision.pedagogical_plan okunur. İki sürümün items kayıtlarını
+family_id ile eşleştirin. Her öğenin kendi id değeri düzenleme ve kilit için korunur.
+Eski kayıtlarda alanlar ilk düzenlemeye kadar boş olabilir.
+Yerel model ana soru ve yardımcı adım üretir. Sunucu destekli metne aynı soruyu ekler.
+Sadece kelime sırasını değiştiren çiftler, farklı rakam kümeleri veya kaynaksız
+sayılar engellenir. Sayı kontrolü birim, işaret, tekrar sayısı veya aritmetik kontrolü değildir.
+
+Tek yenilemede plan göndermeyin. Soru metni dışında aile, seçenekler, alıntı ve yanıt
+korunur. Öğretmen yanıtı değiştirirse iki sürüm de güncellenir. Eş soru kilitliyse
+değişiklik 409 ile reddedilir. Hedef değişince önceki beceri temizlenir ve inceleme
+yeniden açılır. Arayüz bu ortak yanıt davranışını öğretmene bildirmelidir.
+
+Kronoloji hedeflerinde yalnız bir yıldan oluşan cevap reddedilir. Son denemede
+iki olay doğru sırayla cevaplandı ancak sorudaki “ve sonra” ifadesi sıralamayı
+ele verdi. Bu tür anlamsal ipuçlarını öğretmen incelemesinde düzeltin.

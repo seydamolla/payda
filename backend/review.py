@@ -3,7 +3,7 @@
 from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import update, select
-from . import database as db, generation
+from . import database as db, generation, planning
 
 
 def items(rev):
@@ -27,6 +27,10 @@ def validate_target(project, data):
             422, "Yenilemek için mevcut soruyu ve sürüm türünü birlikte seçin."
         )
     if ident:
+        if data.get("plan") is not None:
+            raise HTTPException(
+                422, "Tek soruyu yenilerken plan göndermeyin. Mevcut plan korunur."
+            )
         if target(rev, kind, ident)["is_locked"]:
             raise HTTPException(409, "Önce soru kilidini açın.")
         if any(project[k] != data[k] for k in ("learning_goal", "support_preferences")):
@@ -44,9 +48,7 @@ def merge(project, data, fresh):
     new = next(i for k, i in items(fresh) if k == kind)
     if any(new["prompt"].casefold() == i["prompt"].casefold() for _, i in items(rev)):
         return None
-    new.update(id=old["id"], order=old["order"])
-    old.clear()
-    old.update(new)
+    old["prompt"] = new["prompt"]
     rev.update({k: fresh[k] for k in ("rev", "updated_at", "findings")})
     return rev
 
@@ -70,7 +72,7 @@ def inspect(project, rev, reset=False):
     findings = [warning] + [
         f
         for f in rev["findings"]
-        if f["code"] not in {"CONTENT_REVIEW", "SOURCE", "PROMPT"}
+        if f["code"] not in {"CONTENT_REVIEW", "SOURCE", "PROMPT", "PAIR"}
     ]
     passed = 0
     for kind, item in items(rev):
@@ -97,6 +99,18 @@ def inspect(project, rev, reset=False):
                 )
             else:
                 passed += 1
+    for (kind, item), error in planning.pair_errors(rev):
+        findings.append(
+            dict(
+                id=str(uuid4()),
+                code="PAIR",
+                message=error,
+                severity="blocking",
+                status="OPEN",
+                item_id=item["id"],
+                variant_kind=kind,
+            )
+        )
     rev["findings"] = findings
     rev["checks"] = dict(
         passed_count=passed,
@@ -128,11 +142,25 @@ def edit(rev, body):
             or any(not x or len(x) > 500 for x in opts)
         ):
             raise HTTPException(422, "En az iki farklı, boş olmayan seçenek girin.")
+        if (
+            "teacher_answer" in changes
+            and changes["teacher_answer"] != item["teacher_answer"]
+        ):
+            for _, peer in items(rev):
+                if peer["family_id"] == item["family_id"] and peer is not item:
+                    if peer["is_locked"]:
+                        raise HTTPException(
+                            409,
+                            "Ortak yanıtı değiştirmek için eş sorunun kilidini açın.",
+                        )
+                    peer["teacher_answer"] = changes["teacher_answer"]
         item.update(changes)
     elif not body.learning_goal:
         raise HTTPException(422, "Değişiklik belirtilmedi.")
     if body.learning_goal:
         rev["learning_goal"] = body.learning_goal
+        rev["pedagogical_plan"]["learning_goal"] = body.learning_goal
+        rev["pedagogical_plan"]["skill"] = None
     return bool(body.learning_goal or changes.keys() - {"is_locked"})
 
 
@@ -151,6 +179,7 @@ def apply(conn, pid, body, action, fid=None):
     rev = fields["current_revision"]
     if project["status"] == "APPROVED" and action == "approve":
         return project
+    planning.ensure(rev)
     reset = action == "edit" and edit(rev, body)
     if action == "decide":
         finding = next((f for f in rev["findings"] if f["id"] == str(fid)), None)

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -79,7 +79,22 @@ class Source(Input):
     created_at: datetime
 
 
+PlanText = Annotated[str, Field(min_length=1, max_length=180)]
+
+
+class PlanOptions(Input):
+    skill: str | None = Field(None, min_length=1, max_length=240)
+    concepts: list[PlanText] = Field(default_factory=list, max_length=12)
+    protected_facts: list[PlanText] = Field(default_factory=list, max_length=12)
+
+
+class PedagogicalPlan(PlanOptions):
+    learning_goal: str
+    source_numbers: list[str]
+
+
 class Generate(Mutation):
+    plan: PlanOptions | None = None
     learning_goal: str = Field(min_length=1, max_length=2000)
     support_preferences: Preferences
     regenerate_item_id: UUID | None = None
@@ -111,6 +126,7 @@ class SourceRef(Input):
 
 
 class Item(Input):
+    family_id: UUID | None = None
     id: UUID
     order: int
     prompt: str
@@ -149,6 +165,7 @@ class Checks(Input):
 
 
 class Revision(Input):
+    pedagogical_plan: PedagogicalPlan | None = None
     rev: int
     learning_goal: str
     updated_at: datetime

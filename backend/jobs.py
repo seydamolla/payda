@@ -8,7 +8,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import insert, select, update
 
-from . import database as db, generation, review
+from . import database as db, generation, review, planning
 from .database import Jobs, Projects, now
 from .schemas import Revision
 
@@ -54,6 +54,7 @@ def enqueue(conn, pid, body, key):
     review.validate_target(project, payload)
     if sum(len(b["text"]) for b in selected(project)) > 10000:
         raise HTTPException(422, "Yerel üretim için daha kısa bir bölüm seçin.")
+    planning.create(payload, selected(project))
     jid, stamp = str(uuid4()), now()
     conn.execute(
         insert(Jobs).values(
@@ -193,12 +194,17 @@ class Worker:
             job.payload,
             blocks=[{"block": i, "text": b["text"]} for i, b in enumerate(blocks, 1)],
         )
+        task["pedagogical_plan"] = planning.create(job.payload, blocks)
         if job.payload.get("regenerate_item_id"):
+            rev = project["current_revision"]
+            planning.ensure(rev)
+            task["pedagogical_plan"] = rev["pedagogical_plan"]
             target = review.target(
                 project["current_revision"],
                 job.payload["variant_kind"],
                 job.payload["regenerate_item_id"],
             )
+            task["fixed_pair"] = planning.family_context(rev, target, blocks)
             task.update(question_count=1, previous_prompt=target["prompt"])
         feedback = ""
         for attempt in range(1, LIMIT + 1):
@@ -207,7 +213,11 @@ class Worker:
             try:
                 raw = await self.generate(task, feedback)
                 draft = generation.Draft.model_validate(raw)
-                feedback = self.check(draft, blocks, task["question_count"])
+                feedback = planning.check_draft(task, draft) or self.check(
+                    draft, blocks, task["question_count"]
+                )
+            except generation.GuidanceError as error:
+                feedback = str(error)
             except ValueError:
                 feedback = "Şemaya uygun eksiksiz JSON döndür."
             if not feedback:
@@ -240,7 +250,13 @@ class Worker:
                 continue
             try:
                 await asyncio.wait_for(self.process(job), timeout=85)
-            except (httpx.HTTPError, TimeoutError):
+            except (TimeoutError, httpx.TimeoutException):
+                self.change(
+                    job.id,
+                    status="FAILED",
+                    error_message="Üretim süresi doldu. Daha kısa kaynak veya daha az soru deneyin.",
+                )
+            except httpx.HTTPError:
                 self.change(
                     job.id, status="FAILED", error_message="Yerel model yanıt vermedi."
                 )

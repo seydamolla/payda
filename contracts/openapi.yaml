@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: PAYDA • Proje ve kaynak API
   description: Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.
-  version: 1.3.0
+  version: 1.4.0
 servers:
 - url: http://127.0.0.1:8000
 paths:
@@ -3184,6 +3184,10 @@ components:
           maximum: 9.223372036854776e+18
           minimum: 0.0
           title: Base Rev
+        plan:
+          anyOf:
+          - $ref: '#/components/schemas/PlanOptions'
+          - type: 'null'
         learning_goal:
           type: string
           maxLength: 2000
@@ -3214,6 +3218,12 @@ components:
       title: Generate
     Item:
       properties:
+        family_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Family Id
         id:
           type: string
           format: uuid
@@ -3322,6 +3332,73 @@ components:
       required:
       - base_rev
       title: Mutation
+    PedagogicalPlan:
+      properties:
+        skill:
+          anyOf:
+          - type: string
+            maxLength: 240
+            minLength: 1
+          - type: 'null'
+          title: Skill
+        concepts:
+          items:
+            type: string
+            maxLength: 180
+            minLength: 1
+          type: array
+          maxItems: 12
+          title: Concepts
+        protected_facts:
+          items:
+            type: string
+            maxLength: 180
+            minLength: 1
+          type: array
+          maxItems: 12
+          title: Protected Facts
+        learning_goal:
+          type: string
+          title: Learning Goal
+        source_numbers:
+          items:
+            type: string
+          type: array
+          title: Source Numbers
+      additionalProperties: false
+      type: object
+      required:
+      - learning_goal
+      - source_numbers
+      title: PedagogicalPlan
+    PlanOptions:
+      properties:
+        skill:
+          anyOf:
+          - type: string
+            maxLength: 240
+            minLength: 1
+          - type: 'null'
+          title: Skill
+        concepts:
+          items:
+            type: string
+            maxLength: 180
+            minLength: 1
+          type: array
+          maxItems: 12
+          title: Concepts
+        protected_facts:
+          items:
+            type: string
+            maxLength: 180
+            minLength: 1
+          type: array
+          maxItems: 12
+          title: Protected Facts
+      additionalProperties: false
+      type: object
+      title: PlanOptions
     Preferences:
       properties:
         standard:
@@ -3485,6 +3562,10 @@ components:
       title: Report
     Revision:
       properties:
+        pedagogical_plan:
+          anyOf:
+          - $ref: '#/components/schemas/PedagogicalPlan'
+          - type: 'null'
         rev:
           type: integer
           title: Rev

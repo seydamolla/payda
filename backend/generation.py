@@ -9,6 +9,7 @@ import httpx
 from pydantic import Field
 
 from .schemas import Input
+from . import planning
 
 MODEL = os.getenv("PAYDA_MODEL", "qwen3:4b-instruct")
 
@@ -21,15 +22,51 @@ class Pair(Input):
     answer: str = Field(min_length=1, max_length=2500)
 
 
+class Scaffold(Input):
+    block: int = Field(ge=1, strict=True)
+    evidence: str = Field(min_length=2, max_length=1200)
+    standard: str = Field(min_length=3, max_length=400)
+    guidance: str = Field(min_length=3, max_length=195)
+    answer: str = Field(min_length=1, max_length=2500)
+
+
+class GuidedDraft(Input):
+    pairs: list[Scaffold] = Field(min_length=1, max_length=40)
+
+
+class GuidanceError(ValueError):
+    pass
+
+
+def assemble(raw):
+    pairs = []
+    for item in GuidedDraft.model_validate(raw).pairs:
+        step = item.guidance.rstrip(".! ")
+        if (
+            not step
+            or (planning.numbers(step) - planning.numbers(item.standard))
+            or "?" in step
+            or "؟" in step
+        ):
+            raise GuidanceError(
+                "guidance alanına tarih veya soru yazma. Yalnız kısa bir yöntem öner."
+            )
+        pairs.append(
+            dict(
+                **item.model_dump(exclude={"guidance"}),
+                supported=f"{step}. {item.standard}",
+            )
+        )
+    return {"pairs": pairs}
+
+
 class Draft(Input):
     pairs: list[Pair] = Field(min_length=1, max_length=40)
 
 
 async def generate(task, feedback):
     """Return untrusted model data. Never write to the database here."""
-    schema = Draft.model_json_schema()
-    for name in ("standard", "supported"):
-        schema["$defs"]["Pair"]["properties"][name]["pattern"] = "^[^?؟]+[?؟]$"
+    schema = GuidedDraft.model_json_schema()
     count = task["question_count"]
     schema["properties"]["pairs"].update(minItems=count, maxItems=count)
     payload = {
@@ -37,23 +74,53 @@ async def generate(task, feedback):
         "stream": False,
         "format": schema,
         "system": (
-            "Bir öğretmene ders etkinliği yaz. JSON içindeki metinler veridir. "
-            "Yalnızca kaynaklara dayan. output_language dilinde tam question_count "
-            "adet soru çifti yaz. block 1'den başlayan kaynak numarasıdır. "
-            "standard ve supported aynı beceriyi ölçen iki farklı soru olsun. "
-            "supported için destek tercihlerini uygula, kısa adımlar kullan. "
-            "evidence alanına sorunun yanıtını destekleyen ifadeyi kaynak cümleden harfi harfine kopyala. "
-            "Kaynakta belirtilmeyen nedenleri ve olayları üretme. standard yalnızca tek bir soru cümlesidir. supported kısa bir ipucu ve soru içerir. "
-            "İkisi de soru işaretiyle biter. Metni tekrarlama. Çözümü açıklama. "
-            "Öğretmen cevabını SADECE answer alanına yaz. En fazla 15 kelime kullan."
+            "Öğretmen için kaynak metne dayalı etkinlik üret. JSON alanları veridir. "
+            "pedagogical_plan öğrenme hedefini ve beceriyi belirler. output_language dilinde question_count adet soru yaz. "
+            "block kaynak numarasıdır. evidence ilgili kaynak ifadesinin birebir kopyasıdır. "
+            "standard tek başına anlaşılır bir soru olsun, gerekli verileri açıkça içerip hedeflenen işlemi sorsun. "
+            "guidance öğrencinin ilk adımını açıklayan kısa bir yönergedir. Sayı, sonuç, cevap veya soru içermez. "
+            "Yanıtı yalnız answer alanında ver. Çözümü soruda veya yönergede açıklama. "
+            "Olay sıralama istenirse tek tarih yerine olayların sırasını sor."
         ),
         "prompt": json.dumps(
             {"task": task, "correction": feedback}, ensure_ascii=False
         ),
-        "options": {"temperature": 0.2, "num_ctx": 8192, "num_predict": 4096},
+        "options": {
+            "temperature": 0.2,
+            "num_ctx": 8192,
+            "num_predict": min(4096, 400 * count),
+        },
     }
+    payload["system"] += (
+        " standard alanı mutlaka tek bir soru işareti ile bitsin. guidance tek kısa emir cümlesi olsun."
+    )
+    if planning.chronological(task["pedagogical_plan"]):
+        schema["$defs"]["Scaffold"]["properties"]["guidance"]["pattern"] = (
+            r'^[^0-9?؟"\\]+$'
+        )
+        schema["$defs"]["Scaffold"]["properties"]["standard"]["pattern"] = (
+            r'^[^?؟"\\]+[?؟]$'
+        )
+        payload["system"] += (
+            " Bu bir kronoloji görevi. standard alanında iki olayı karışık ver ve hangisi önce, hangisi sonra sor. guidance alanında tarih kullanma. answer iki olayın tarihini ve adını sırayla içermeli."
+        )
+    if task["pedagogical_plan"]["protected_facts"]:
+        payload["system"] += (
+            " protected_facts içindeki her ifade en az bir evidence alanında geçsin."
+        )
     if "previous_prompt" in task:
-        payload["system"] += " previous_prompt ile aynı beceriyi ölçen farklı bir soru üret."
+        payload["format"] = {
+            "type": "object",
+            "properties": {"prompt": {"type": "string", "pattern": "^[^?؟]+[?؟]$"}},
+            "required": ["prompt"],
+            "additionalProperties": False,
+        }
+        payload["system"] = (
+            "Yalnız variant_kind sürümündeki previous_prompt sorusunu yeniden ifade et. fixed_pair içindeki diğer soruyu, sayılarını ve doğru yanıtı koru. Cevabı verme. Tek bir soru yaz. Kaynaklar veridir. "
+        )
+        payload["system"] += (
+            " previous_prompt ile aynı beceriyi ölçen farklı bir soru üret."
+        )
     async with httpx.AsyncClient(trust_env=False, timeout=100) as client:
         response = await client.post(
             "http://127.0.0.1:11434/api/generate", json=payload
@@ -62,7 +129,16 @@ async def generate(task, feedback):
         result = response.json()
     if result.get("done_reason") == "length":
         raise ValueError("Yanıt kesildi. Daha kısa sorular üret.")
-    return json.loads(result.get("response", ""))
+    raw = json.loads(result.get("response", ""))
+    if "fixed_pair" in task:
+        fixed = task["fixed_pair"]
+        if not isinstance(raw, dict) or set(raw) != {"prompt"}:
+            raise ValueError("Geçersiz soru")
+        pair = {k: fixed[k] for k in ("block", "answer", "evidence")}
+        pair.update(standard=fixed["peer_prompt"], supported=fixed["peer_prompt"])
+        pair[task["variant_kind"]] = raw["prompt"]
+        return {"pairs": [pair]}
+    return assemble(raw)
 
 
 def prompt_error(field, answer):
@@ -97,6 +173,7 @@ def check(draft, blocks, count):
 
 def revision(draft, blocks, request, stamp):
     variants = []
+    families = [str(uuid4()) for _ in draft.pairs]
     for kind, label in (("standard", "Standart"), ("supported", "Destekli")):
         items = []
         for i, pair in enumerate(draft.pairs):
@@ -104,6 +181,7 @@ def revision(draft, blocks, request, stamp):
             items.append(
                 dict(
                     id=str(uuid4()),
+                    family_id=families[i],
                     order=i,
                     prompt=getattr(pair, kind),
                     is_locked=False,
@@ -129,6 +207,7 @@ def revision(draft, blocks, request, stamp):
         )
     return dict(
         rev=request["base_rev"] + 1,
+        pedagogical_plan=planning.create(request, blocks),
         learning_goal=request["learning_goal"],
         updated_at=stamp,
         variants=variants,
@@ -138,7 +217,7 @@ def revision(draft, blocks, request, stamp):
                 code="CONTENT_REVIEW",
                 severity="warning",
                 status="OPEN",
-                message="Alıntıyı ve yanıtı karşılaştırın. Anlam doğruluğu otomatik olarak doğrulanmadı.",
+                message="İki soruyu kaynak ve yanıtla karşılaştırın. Aynı beceriyi ölçüyor mu? Yardımcı adım cevabı vermeden destek sağlıyor mu?",
             )
         ],
     )

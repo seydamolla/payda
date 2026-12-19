@@ -4,10 +4,12 @@ import { ArrowLeft, ArrowRight, Maximize2, Minimize2, X } from "lucide-react";
 import type { Variant } from "../lib/generation";
 
 export function Board({
+  example = false,
   variant,
   wide,
   onClose,
 }: {
+  example?: boolean;
   variant: Variant;
   wide: boolean;
   onClose: () => void;
@@ -48,7 +50,7 @@ export function Board({
       onCancel={onClose}
     >
       <div className="mlBar">
-        <strong>Payda · Tahta</strong>
+        <strong>{example ? "Örnek tahta" : "Payda · Tahta"}</strong>
         <div className="mlTools">
           {typeof document !== "undefined" && document.fullscreenEnabled && (
             <button

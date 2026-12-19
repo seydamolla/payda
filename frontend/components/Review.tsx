@@ -243,6 +243,9 @@ export function Review({
     <>
       <div className="mlTitle">
         <div>
+          <small className="reviewMode">
+            {m.revision ? "Karşılaştırma" : "Karşılaştırma · Örnek ders"}
+          </small>
           <h1>{m.title}</h1>
           <p>
             {m.lesson.subject} · {m.lesson.grade_level}. sınıf ·{" "}
@@ -262,7 +265,9 @@ export function Review({
             {m.approvedAt
               ? "Bu cihazda onaylandı · " +
                 new Date(m.approvedAt).toLocaleString("tr-TR")
-              : "Bu cihazda taslak olarak kayıtlı"}
+              : m.revision
+                ? "Bu cihazda taslak olarak kayıtlı"
+                : "Örnek ders henüz kaydedilmedi."}
           </small>
         </div>
         <div className="mlTools">
@@ -478,13 +483,23 @@ export function Review({
         <div>
           <strong>Öğretmen onayı</strong>
           <small>
-            {m.approvedAt
-              ? "Düzenleme yaparsanız yeniden onay gerekir."
-              : problem ||
-                "Tüm sürümleri, kaynakları ve cevapları kontrol edin."}
+            {!m.revision
+              ? "Onay vermek için önce örneği materyallerinize kaydedin."
+              : m.approvedAt
+                ? "Düzenleme yaparsanız yeniden onay gerekir."
+                : problem ||
+                  "Tüm sürümleri, kaynakları ve cevapları kontrol edin."}
           </small>
         </div>
-        {m.approvedAt ? (
+        {!m.revision ? (
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => void save(m)}
+          >
+            Örneği kaydet
+          </button>
+        ) : m.approvedAt ? (
           <div className="mlTools">
             <button onClick={() => open("withdraw")}>Onayı kaldır</button>
             <button

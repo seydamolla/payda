@@ -44,9 +44,10 @@ class Publish(Input):
 
 
 class Reply(Input):
-    step: Literal["initial", "probe", "transfer"]
+    step: Literal["initial", "plain", "probe", "transfer"]
     choice: int = Field(strict=True, ge=0, le=2)
     confidence: Literal["sure", "unsure", "guess"]
+    listened: bool = False
 
 
 def digest(key):
@@ -78,23 +79,31 @@ def present(identifier, state, feedback=None):
 def begin(conn, lesson, room=None):
     identifier = secrets.token_urlsafe(24)
     questions = {}
-    for step in ("initial", "probe", "transfer"):
-        q = getattr(lesson, step)
-        options = [q.correct, *q.wrong]
+    for step in ("initial", "plain", "probe", "transfer"):
+        q = getattr(lesson, step, None)
+        if q is None:
+            continue
+        wrong_tags = getattr(q, "wrong_tags", None) or [None, None]
+        correct_option = (q.correct, None)
+        options = [correct_option, *zip(q.wrong, wrong_tags, strict=True)]
         secrets.SystemRandom().shuffle(options)
         questions[step] = dict(
-            public=dict(prompt=q.prompt, options=options),
-            correct=options.index(q.correct),
+            public=dict(prompt=q.prompt, options=[text for text, _ in options]),
+            correct=options.index(correct_option),
             explanation=q.explanation,
+            tags=[tag for _, tag in options],
         )
     state = dict(
         skill=lesson.skill,
         step="initial",
         scores={},
         confidence={},
+        tags={},
+        listened={},
         questions=questions,
         foundation=lesson.foundation,
         strategy=lesson.strategy,
+        reading=getattr(lesson, "reading", None),
         route=None,
     )
     conn.execute(insert(attempts).values(id=digest(identifier), room=room, state=state))
@@ -109,8 +118,24 @@ def advance(state, body):
     correct = body.choice == q["correct"]
     state["scores"][step] = correct
     state["confidence"][step] = body.confidence
+    tags = state.setdefault("tags", {})
+    question_tags = q.get("tags")
+    if not correct and question_tags is not None:
+        tag = question_tags[body.choice]
+        if tag is not None:
+            tags[step] = tag
+    listened = state.setdefault("listened", {})
+    if body.listened:
+        listened[step] = True
     feedback = {"correct": correct}
-    if step == "initial" and (not correct or body.confidence != "sure"):
+    if step == "initial" and not correct and "plain" in state["questions"]:
+        state["step"] = "plain"
+        feedback["note"] = "Aynı soruyu daha kısa soralım."
+    elif step == "plain" and correct:
+        state["route"] = "reading"
+        state["step"] = "transfer"
+        feedback.update(support=state["reading"], route="reading")
+    elif step == "plain" or (step == "initial" and (not correct or body.confidence != "sure")):
         state["step"] = "probe"
         feedback["note"] = "Ön bilgiyi kısa bir soruyla kontrol edelim."
     elif step == "transfer":
@@ -208,7 +233,7 @@ def routes(engine):
                         .values(
                             state={
                                 k: state[k]
-                                for k in ("step", "scores", "route", "confidence")
+                                for k in ("step", "scores", "route", "confidence", "tags", "listened")
                             }
                         )
                     )
@@ -228,7 +253,7 @@ def routes(engine):
                 select(attempts.c.state).where(attempts.c.room == code)
             ).all()
         done = [s for s in states if s["step"] == "done"]
-        return dict(
+        stats = dict(
             name=room.name,
             skill=room.lesson["skill"],
             started=len(states),
@@ -241,6 +266,25 @@ def routes(engine):
             ),
             routes=dict(Counter(s["route"] for s in done)),
         )
+        misconceptions = room.lesson.get("misconceptions") or {}
+        wrong_counts = Counter(
+            tag for state in states if (tag := state.get("tags", {}).get("initial")) is not None
+        )
+        listened = sum(any(state.get("listened", {}).values()) for state in done)
+        # Legacy reports keep their original shape unless this activity uses the new fields.
+        if (
+            wrong_counts
+            or listened
+            or misconceptions
+            or room.lesson.get("plain")
+            or any(room.lesson[step].get("wrong_tags") for step in ("initial", "probe", "transfer"))
+        ):
+            stats["wrong_choices"] = [
+                {"id": tag, "ad": misconceptions.get(tag, {}).get("ad", tag), "count": count}
+                for tag, count in sorted(wrong_counts.items(), key=lambda item: (-item[1], item[0]))
+            ]
+            stats["listened"] = listened
+        return stats
 
     @api.delete("/rooms/{code}")
     def close(code: str, x_owner: str = Header(max_length=100)):

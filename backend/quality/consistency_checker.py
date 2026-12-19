@@ -2,7 +2,7 @@ import re
 import unicodedata
 
 from .issue_manager import Issue
-from .numeric_checker import arithmetic_issues
+from .numeric_checker import _tokens, arithmetic_issues
 from .semantic_checker import semantic_issues
 
 
@@ -33,11 +33,22 @@ def consistency_issues(activity, ctx):
         else:
             yield from arithmetic_issues(q.prompt, answer, path)
             yield from semantic_issues(ctx.sources[q.source_id], answer, f"answers.{q.id}")
+            prompt_key_emitted = False
             if re.search(r"\d\s*[+*/×÷−-]\s*\d+(?:[.,]\d+)?\s*=\s*[−-]?\d", q.prompt):
                 yield from arithmetic_issues("", q.prompt, path)
                 if re.search(r"=\s*" + re.escape(normalized(answer)) + r"(?!\w)", normalized(q.prompt)):
+                    prompt_key_emitted = True
                     yield Issue("BLOCKED", "PROMPT_KEY", path, "İşlem sonucu soruda verilmiş.",
                                 "Sonucu yalnızca cevap anahtarında gösterin.", actual=q.prompt)
+            if not prompt_key_emitted:
+                norm_ans = normalized(answer)
+                ans_tokens = _tokens(answer)
+                specific = (len(norm_ans.split()) >= 2) or any(t.key[0] != "number" for t in ans_tokens)
+                if specific and re.search(r"(?<!\w)" + re.escape(norm_ans) + r"(?!\w)", normalized(q.prompt)):
+                    yield Issue("BLOCKED", "PROMPT_KEY", path + ".prompt",
+                                "Beklenen yanıt soru metninde doğrudan verilmiş.",
+                                "Yanıtı soru metninden çıkarıp yalnızca öğretmen anahtarında tutun.",
+                                actual=q.prompt)
         yield from semantic_issues(ctx.sources[q.source_id], q.prompt, path + ".prompt")
         if q.hint and re.search(r"(?<!\w)" + re.escape(normalized(answer)) + r"(?!\w)", normalized(q.hint)):
             yield Issue("BLOCKED", "HINT_KEY", path + ".hint", "İpucu cevapla eşleşiyor.",

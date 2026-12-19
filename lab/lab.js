@@ -1,6 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const previews = [...document.querySelectorAll("[data-kind]")];
+const repairBtn = $("repairBtn");
 let data, original, raw = false, revision = 0, checked = -1;
 const make = (tag, value) => {
   const el = document.createElement(tag);
@@ -15,8 +16,18 @@ function invalidate() {
   revision++;
   checked = -1;
   previews.forEach(btn => btn.disabled = true);
-  for (const id of ["summary-groups", "findings", "stats", "duration"]) $(id).replaceChildren();
+  if (repairBtn) repairBtn.disabled = true;
+  for (const id of ["summary-groups", "findings", "stats", "duration", "plan-out"]) $(id).replaceChildren();
   status("", "Kontrol bekliyor", "Güncel metni kontrol etmek için Kontrol et’e basın.");
+}
+function readOptions() {
+  return {
+    font_size: parseFloat($("opt-font").value) || 13,
+    line_spacing: parseFloat($("opt-line").value) || 1.8,
+    answer_lines: parseInt($("opt-lines").value, 10) || 5,
+    copies: parseInt($("opt-copies").value, 10) || 1,
+    duplex: $("opt-duplex").checked,
+  };
 }
 function field(name, value, save, rows = 1) {
   const label = make("label", name);
@@ -114,9 +125,11 @@ function show(r) {
     $("findings").append(el);
   }
   metrics(r.readability);
+  checked = revision;
   if (!blocked) {
-    checked = revision;
     previews.forEach(btn=>btn.disabled=false);
+  } else if (repairBtn) {
+    repairBtn.disabled = false;
   }
 }
 function fail(err) {
@@ -159,8 +172,13 @@ for (const btn of previews) btn.onclick = async () => {
   if (checked !== id) return;
   const kind = btn.dataset.kind;
   try {
-    const res = await post(kind,payload());
-    if (kind==="board") {
+    const res = await post(kind, {...payload(), options: readOptions()});
+    if (kind === "plan") {
+      const p = await res.json();
+      if (revision !== id) return;
+      const modeLabel = p.duplex ? "çift yön" : "tek yön";
+      $("plan-out").replaceChildren(make("small", p.total_pages + " sayfa · " + p.sheets + " yaprak (" + modeLabel + ")"));
+    } else if (kind==="board") {
       const b=await res.json();
       if (revision!==id) return;
       const el=$("board");
@@ -179,6 +197,20 @@ for (const btn of previews) btn.onclick = async () => {
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),60000);
     }
+  } catch(err) {if (revision===id) fail(err)}
+};
+repairBtn.onclick = async () => {
+  const id = revision;
+  if (checked !== id) return;
+  try {
+    const res = await post("repair", {...payload(), options: readOptions()});
+    const req = await res.json();
+    if (revision !== id) return;
+    const pre = document.createElement("pre");
+    pre.className = "repair-pre";
+    pre.textContent = JSON.stringify(req, null, 2);
+    $("board").replaceChildren(make("small", "Hedefli AI düzeltme paketi (Talha sözleşmesi)"), make("h2", "repair_request"), pre);
+    document.querySelector("dialog").showModal();
   } catch(err) {if (revision===id) fail(err)}
 };
 invalidate();

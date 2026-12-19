@@ -39,6 +39,8 @@ _CODE_TO_GROUP: dict[str, str] = {
     "protected_number_changed": "kaynak",
     "numeric_difference": "kaynak",
     "SOURCE_ROLE": "kaynak",
+    "SOURCE_UNIT": "kaynak",
+    "SOURCE_DATE": "kaynak",
     "COMPARE_VALUES": "kaynak",
     "QUOTE_MISMATCH": "kaynak",
     "SOURCE_OMISSION": "kaynak",

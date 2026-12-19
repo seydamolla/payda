@@ -8,7 +8,20 @@
 <div class="actions"><button id="reset">Örneğe dön</button><button class="primary" id="check">Kontrol et <span>→</span></button></div></section>
 <aside><section class="report"><div class="cap">Kontrol sonucu<small id="duration"></small></div>
 <div id="result" role="status" aria-live="polite"></div><div id="summary-groups" class="summary-groups"></div><div id="findings"></div><div id="stats"></div></section>
-<section class="preview"><h2>Önizleme</h2><p>Deneme çıktıları onaysız olarak işaretlenir.</p>
-<button data-kind="student_pdf">Öğrenci çalışma kâğıdı <span>PDF ↗</span></button><button data-kind="teacher_key">Öğretmen anahtarı <span>PDF ↗</span></button><button data-kind="board">Tahta görünümü <span>↗</span></button></section>
+<section class="preview"><h2>Önizleme ve baskı</h2><p>Deneme çıktıları onaysız olarak işaretlenir.</p>
+<div class="layout-opts">
+<label>Yazı boyutu<input id="opt-font" type="number" min="10" max="18" step="0.5" value="13"></label>
+<label>Satır aralığı<input id="opt-line" type="number" min="1.2" max="2.0" step="0.1" value="1.8"></label>
+<label>Yanıt satırı<input id="opt-lines" type="number" min="1" max="12" step="1" value="5"></label>
+<label>Kopya<input id="opt-copies" type="number" min="1" max="30" step="1" value="1"></label>
+<label class="inline-check"><input id="opt-duplex" type="checkbox">Çift yön</label>
+</div>
+<div id="plan-out" class="plan-out" aria-live="polite"></div>
+<button data-kind="plan">Baskı planı hesapla <span>↗</span></button>
+<button data-kind="student_pdf">Öğrenci çalışma kâğıdı <span>PDF ↗</span></button>
+<button data-kind="teacher_key">Öğretmen anahtarı <span>PDF ↗</span></button>
+<button data-kind="board">Tahta görünümü <span>↗</span></button>
+<button data-kind="board_pdf">Tahta PDF (yatay) <span>PDF ↗</span></button>
+<button id="repairBtn" class="repair-btn" disabled>AI düzeltme paketi <span>JSON ↗</span></button></section>
 </aside></div><footer>PAYDA &nbsp; / &nbsp; Geliştirme ortamı · İçerikler bu cihazda işlenir. Sayfa yenilenince düzenlemeler silinir.</footer></main>
 <dialog><button id="close">Kapat ×</button><div id="board"></div></dialog></body></html>

@@ -10,7 +10,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import PageBreak, SimpleDocTemplate
 from reportlab.platypus.doctemplate import LayoutError
 
-from .worksheet_template import BOLD, FONT, paragraph, register_fonts
+from .worksheet_template import BOLD, FONT, PaydaCanvas, paragraph, register_fonts
 
 
 def board_content(activity):
@@ -217,7 +217,7 @@ def board_pdf(slides, *, preview=False) -> bytes:
         if preview:
             canvas.setFillColor(colors.HexColor("#9B3616"))
             canvas.setFont(BOLD, 11)
-            canvas.drawString(left, 30, "ONAYSIZ  /  Quality Lab önizlemesi")
+            canvas.drawString(left, 33, "ONAYSIZ  /  Quality Lab önizlemesi")
         canvas.restoreState()
 
     output = BytesIO()
@@ -232,7 +232,7 @@ def board_pdf(slides, *, preview=False) -> bytes:
         bottomMargin=margin_bottom,
     )
     try:
-        doc.build(story, onFirstPage=draw_page, onLaterPages=draw_page)
+        doc.build(story, onFirstPage=draw_page, onLaterPages=draw_page, canvasmaker=PaydaCanvas)
     except LayoutError as exc:
         raise ValueError("Tahta slaytı sayfaya sığdırılamadı. max_chars değerini küçültün.") from exc
     return output.getvalue()

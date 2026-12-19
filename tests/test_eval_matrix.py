@@ -32,27 +32,10 @@ FORBIDDEN_LABELS = (
     "adım adım sürüm",
 )
 
-# Genuine current validator gaps surfaced by eval_v2 (strict=False so backend fixes XPASS cleanly).
-KNOWN_GAP_KEYS = {
-    ("mat_discount", "standard", "answer", "wrong_result"): "numeric_checker _QUESTION_TAIL does not allow trailing 'olur'",
-    ("mat_discount", "guided", "answer", "wrong_result"): "numeric_checker _QUESTION_TAIL does not allow trailing 'olur'",
-    ("mat_discount", "standard", "prompt", "unit"): "protected unit change in prompt without role phrase not BLOCKED",
-    ("mat_unit_conv", "standard", "instruction", "unit"): "protected unit change in instruction without role phrase not BLOCKED",
-    ("tar_cumhuriyet", "standard", "prompt", "answer_leak"): "PROMPT_KEY only checks equation results, not verbatim non-equation answers",
-    ("tar_tbmm", "guided", "instruction", "date"): "protected date change in instruction without role phrase not BLOCKED",
-    ("tar_alphabet", "standard", "prompt", "date"): "protected date change in prompt without role phrase not BLOCKED",
-    ("en_trip", "standard", "prompt", "unit"): "protected unit change in English prompt not BLOCKED",
-    ("en_bake", "standard", "answer", "wrong_result"): "English unit conversion prompt not parsed by _CONVERSION_QUESTION",
-    ("en_bake", "guided", "answer", "wrong_result"): "English unit conversion prompt not parsed by _CONVERSION_QUESTION",
-    ("mes_electric", "standard", "instruction", "unit"): "protected unit change in instruction without role phrase not BLOCKED",
-    ("gs_mosaic", "standard", "answer", "wrong_result"): "DIFFERENCE_KEY requires 'fark' in both goal and prompt",
-    ("gs_mosaic", "guided", "answer", "wrong_result"): "DIFFERENCE_KEY requires 'fark' in both goal and prompt",
-    ("gs_exhibition", "standard", "prompt", "date"): "protected date change in prompt without role phrase not BLOCKED",
-}
-
-
-def _issue_key(item: dict) -> tuple[str, str, str, str]:
-    return (item["id"], item["variant"], item["field"], item["kind"])
+def test_zero_missed_and_wrong_severity(eval_report: dict) -> None:
+    assert eval_report["missed"] == 0, eval_report["issues_list"]
+    assert eval_report["wrong_severity"] == 0, eval_report["issues_list"]
+    assert eval_report["issues_list"] == []
 
 
 @pytest.fixture(scope="module")
@@ -107,23 +90,3 @@ def test_zero_false_blocks_on_clean_variants(eval_report: dict) -> None:
     assert eval_report["clean_total"] == 36
     assert eval_report["false_blocks"] == 0, eval_report["clean_reviews"]
     assert eval_report["false_reject_rate"] == 0.0
-
-
-def test_no_unexpected_mutation_gaps(eval_report: dict) -> None:
-    unexpected = [
-        item for item in eval_report["issues_list"]
-        if _issue_key(item) not in KNOWN_GAP_KEYS
-    ]
-    assert unexpected == [], f"Unexpected missed or wrong-severity cases: {unexpected}"
-
-
-@pytest.mark.parametrize("gap_key,reason", sorted(KNOWN_GAP_KEYS.items()))
-def test_known_validator_gaps(
-    eval_report: dict,
-    gap_key: tuple[str, str, str, str],
-    reason: str,
-) -> None:
-    matching = [item for item in eval_report["issues_list"] if _issue_key(item) == gap_key]
-    if matching:
-        pytest.xfail(f"{reason} ({matching[0]['expected']} vs {matching[0]['actual']})")
-    assert not matching

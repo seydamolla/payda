@@ -38,6 +38,8 @@ def test_group_of_mappings():
         "protected_number_changed": ("kaynak", "Kaynak sadakati"),
         "numeric_difference": ("kaynak", "Kaynak sadakati"),
         "SOURCE_ROLE": ("kaynak", "Kaynak sadakati"),
+        "SOURCE_UNIT": ("kaynak", "Kaynak sadakati"),
+        "SOURCE_DATE": ("kaynak", "Kaynak sadakati"),
         "COMPARE_VALUES": ("kaynak", "Kaynak sadakati"),
         "QUOTE_MISMATCH": ("kaynak", "Kaynak sadakati"),
         "SOURCE_OMISSION": ("kaynak", "Kaynak sadakati"),

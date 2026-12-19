@@ -21,21 +21,5 @@ def test_all_artifacts_rendered_and_t04_batch_valid(pdf_report: dict) -> None:
 
 
 def test_pdf_core_checks_zero_failures(pdf_report: dict) -> None:
-    non_margin_failures = [
-        item for item in pdf_report["failures"]
-        if item["check"] != "margin_30pt"
-    ]
-    assert non_margin_failures == [], f"Unexpected PDF/board failures: {non_margin_failures}"
-
-
-def test_pdf_margins_at_least_30pt(pdf_report: dict) -> None:
-    margin_failures = [
-        item for item in pdf_report["failures"]
-        if item["check"] == "margin_30pt"
-    ]
-    if margin_failures:
-        pytest.xfail(
-            "Known layout finding in backend/output/worksheet_template.py:144: "
-            f"footer 'Sayfa  N' bottom margin < 30pt ({len(margin_failures)} docs affected)"
-        )
-    assert margin_failures == []
+    assert pdf_report["failures_total"] == 0, f"Unexpected PDF/board failures: {pdf_report['failures']}"
+    assert pdf_report["failures"] == []

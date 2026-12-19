@@ -48,3 +48,62 @@ def test_swapped_values_and_ambiguous_change():
                     CTX).status == "REVIEW"
     for answer in ["45 − 32 = 14", "İkinci hafta 14 kitap fazla. Çünkü 45 daha büyük."]:
         assert validate(DATA | dict(answers={"q1":answer}), CTX).status != "READY"
+
+
+def test_source_unit_date_prompt_key_and_compare_diff():
+    # SOURCE_UNIT positive & negative
+    u_ctx = dict(sources={"B1": "Çanta 120 TL fiyatla satılıyor."}, protected=["120 TL"],
+                 goal="Yüzde hesapla.")
+    u_ok = dict(subject="Matematik", title="Fiyat", instruction="Soruyu çöz.",
+                adapted_text=u_ctx["sources"]["B1"],
+                questions=[dict(id="q1", source_id="B1", skill="Fiyat",
+                                prompt="120 TL fiyat üzerinden %25 indirimli fiyat kaç TL olur?")],
+                answers={"q1": "90 TL"})
+    assert validate(u_ok, u_ctx).status == "READY"
+    u_bad = u_ok | {"questions": [u_ok["questions"][0] | {
+        "prompt": "120 USD fiyat üzerinden %25 indirimli fiyat kaç TL olur?"}]}
+    res_u = validate(u_bad, u_ctx)
+    assert res_u.status == "BLOCKED"
+    assert any(i.code == "SOURCE_UNIT" and i.expected == "120 TL" for i in res_u.issues)
+
+    # Conversion question must NOT trigger SOURCE_UNIT
+    c_ctx = dict(sources={"B1": "Parkur 3 km uzunluğundadır."}, protected=["3 km"],
+                 goal="Birim dönüştür.")
+    c_ok = dict(subject="Matematik", title="Parkur", instruction="Parkuru incele.",
+                adapted_text=c_ctx["sources"]["B1"],
+                questions=[dict(id="q1", source_id="B1", skill="Dönüşüm", prompt="3 km kaç m eder?")],
+                answers={"q1": "3000 m"})
+    assert not any(i.code == "SOURCE_UNIT" for i in validate(c_ok, c_ctx).issues)
+
+    # SOURCE_DATE positive & negative
+    d_ctx = dict(sources={"B1": "Cumhuriyet 29 Ekim 1923 tarihinde ilan edildi."},
+                 protected=["29 Ekim 1923"], goal="Tarihi belirle.")
+    d_ok = dict(subject="Tarih", title="Cumhuriyet", instruction="Tarihi incele.",
+                adapted_text=d_ctx["sources"]["B1"],
+                questions=[dict(id="q1", source_id="B1", skill="Tarih",
+                                prompt="Cumhuriyet hangi tarihte ilan edildi?")],
+                answers={"q1": "29 Ekim 1923"})
+    assert validate(d_ok, d_ctx).status == "READY"
+    d_bad_date = d_ok | {"instruction": "29 Ekim 1924 tarihini temel al."}
+    res_d = validate(d_bad_date, d_ctx)
+    assert res_d.status == "BLOCKED"
+    assert any(i.code == "SOURCE_DATE" and i.expected == "29 Ekim 1923" for i in res_d.issues)
+
+    # PROMPT_KEY non-equation verbatim answer leak
+    d_leak = d_ok | {"questions": [d_ok["questions"][0] | {
+        "prompt": "Cumhuriyet 29 Ekim 1923 tarihinde mi ilan edilmedi?"}]}
+    res_l = validate(d_leak, d_ctx)
+    assert res_l.status == "BLOCKED"
+    assert any(i.code == "PROMPT_KEY" for i in res_l.issues)
+
+    # DIFFERENCE_KEY with 'karşılaştır' goal
+    m_ctx = dict(sources={"B1": "İlk grup 12 mavi kare, ikinci grup 18 sarı üçgen yerleştirdi."},
+                 protected=["12", "18"], goal="Parça sayılarını karşılaştır.")
+    m_bad = dict(subject="Görsel Sanatlar", title="Mozaik", instruction="Sayıları incele.",
+                 adapted_text=m_ctx["sources"]["B1"],
+                 questions=[dict(id="q1", source_id="B1", skill="Karşılaştırma",
+                                 prompt="İlk grup 12, ikinci grup 18 parça yerleştirdi. İki grup arasındaki fark kaçtır?")],
+                 answers={"q1": "8"})
+    res_m = validate(m_bad, m_ctx)
+    assert res_m.status == "BLOCKED"
+    assert any(i.code == "DIFFERENCE_KEY" and i.expected == "6" for i in res_m.issues)

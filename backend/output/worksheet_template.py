@@ -11,6 +11,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageTemplate, Paragraph, SimpleDocTemplate
 from reportlab.platypus.doctemplate import LayoutError
 
@@ -241,6 +242,17 @@ def _draw_chrome(canvas, document, *, teacher=False, preview=False, header=True)
     canvas.restoreState()
 
 
+class PaydaCanvas(Canvas):
+    """Canvas initialized with the embedded Turkish font to avoid unused Helvetica."""
+
+    def __init__(self, *args, **kwargs):
+        if not kwargs.get("initialFontName"):
+            kwargs["initialFontName"] = FONT
+        if not kwargs.get("initialFontSize"):
+            kwargs["initialFontSize"] = 11
+        super().__init__(*args, **kwargs)
+
+
 def render_pdf_with_pages(story, title, *, teacher=False, preview=False, header=True,
                           mixed_headers=False) -> tuple[bytes, int]:
     register_fonts()
@@ -271,7 +283,7 @@ def render_pdf_with_pages(story, title, *, teacher=False, preview=False, header=
             ),
         ])
         try:
-            doc.build(story)
+            doc.build(story, canvasmaker=PaydaCanvas)
         except LayoutError as exc:
             raise ValueError("PDF içeriği sayfaya sığdırılamadı.") from exc
         return output.getvalue(), doc.page
@@ -290,7 +302,7 @@ def render_pdf_with_pages(story, title, *, teacher=False, preview=False, header=
         bottomMargin=MARGIN,
     )
     try:
-        doc.build(story, onFirstPage=page, onLaterPages=page)
+        doc.build(story, onFirstPage=page, onLaterPages=page, canvasmaker=PaydaCanvas)
     except LayoutError as exc:
         raise ValueError("PDF içeriği sayfaya sığdırılamadı.") from exc
     return output.getvalue(), doc.page

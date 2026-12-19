@@ -56,3 +56,41 @@ def test_local_http_boundary():
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_lab_v4_tools_plan_board_pdf_and_repair():
+    data = sample()
+    opts = {"font_size": 16, "line_spacing": 1.8, "answer_lines": 5, "copies": 6, "duplex": True}
+    plan = action("plan", data | {"options": opts})
+    assert plan["duplex"] is True
+    assert plan["total_pages"] >= 6
+    assert plan["sheets"] <= plan["total_pages"]
+
+    board_bytes = action("board_pdf", data)
+    assert board_bytes.startswith(b"%PDF")
+    board_reader = PdfReader(BytesIO(board_bytes))
+    assert float(board_reader.pages[0].mediabox.width) > float(board_reader.pages[0].mediabox.height)
+    assert "ONAYSIZ" in board_reader.pages[0].extract_text()
+    assert "13 kitap" not in board_reader.pages[0].extract_text()
+
+    student_bytes = action("student_pdf", data | {"options": {"font_size": 16, "copies": 2}})
+    assert len(PdfReader(BytesIO(student_bytes)).pages) >= 2
+
+    assert action("repair", data)["action"] == "none"
+
+    bad = deepcopy(data)
+    bad["activity"]["questions"][0]["prompt"] = bad["activity"]["questions"][0]["prompt"].replace("45", "54")
+    with pytest.raises(PermissionError):
+        action("plan", bad)
+    with pytest.raises(PermissionError):
+        action("board_pdf", bad)
+    rep = action("repair", bad)
+    assert rep["action"] == "regenerate"
+    assert rep["targets"] and rep["targets"][0]["family_id"] == "q1"
+
+    with pytest.raises(ValueError):
+        action("student_pdf", data | {"options": {"approved": True}})
+    with pytest.raises(ValueError):
+        action("student_pdf", data | {"options": {"font_size": 30}})
+    with pytest.raises(ValueError):
+        action("student_pdf", data | {"extra": 1})

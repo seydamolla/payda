@@ -140,19 +140,26 @@ function readItem(
   value: unknown,
   answers: Map<string, string>,
   ids: Set<string>,
+  firstOrder: number,
 ) {
   const row = record(value, "Soru");
   const id = uniqueId(row.id, "Soru kimliği", ids);
   const order = row.order;
-  if (typeof order !== "number" || !Number.isSafeInteger(order) || order < 1) {
-    throw new Error("Soru sırası 1 veya daha büyük bir tam sayı olmalı.");
+  if (
+    typeof order !== "number" ||
+    !Number.isSafeInteger(order) ||
+    order < firstOrder
+  ) {
+    throw new Error(
+      `Soru sırası ${firstOrder} veya daha büyük bir tam sayı olmalı.`,
+    );
   }
   const item: Item = {
     id,
     prompt: text(row.prompt, "Soru metni", 1500),
     choices: strings(row.choices, "Seçenekler"),
     teacher_answer:
-      text(row.teacher_answer ?? "", "Öğretmen yanıtı", 1200, true) ||
+      text(row.teacher_answer ?? "", "Öğretmen yanıtı", 2500, true) ||
       answers.get(id) ||
       "",
     hints: strings(row.hints, "İpuçları"),
@@ -173,7 +180,7 @@ function readItem(
         block_id: text(ref.block_id, "Paragraf kimliği", 256),
         ...(ref.excerpt == null
           ? {}
-          : { excerpt: text(ref.excerpt, "Alıntı", 280, true) }),
+          : { excerpt: text(ref.excerpt, "Alıntı", 1200, true) }),
       };
     }),
   };
@@ -206,7 +213,10 @@ function readFinding(value: unknown): Finding {
   };
 }
 
-export function parseGeneration(input: string): Generation {
+export function parseGeneration(
+  input: string,
+  firstOrder: 0 | 1 = 1,
+): Generation {
   if (typeof input !== "string" || input.length > 2_000_000) {
     throw new Error(
       "Üretim dosyası en fazla 2 milyon karakterlik JSON metni olmalı.",
@@ -254,7 +264,7 @@ export function parseGeneration(input: string): Generation {
       intro: text(intros[kind] ?? "", "Giriş metni", 1200, true),
       secondNote: text(notes[kind] ?? "", "İkinci dil notu", 800, true),
       items: list(row.items, "Sorular", 40, 1)
-        .map((value) => readItem(value, answers, items))
+        .map((value) => readItem(value, answers, items, firstOrder))
         .sort((a, b) => a.order - b.order)
         .map(({ item }) => item),
     };

@@ -78,7 +78,14 @@ async function run(action, message = "İşleniyor…") {
 }
 async function request(url, options, fallback) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 125000);
+  // Extended drafts require separate generation, simplification and verification calls.
+  const generating =
+    url.endsWith("/draft") ||
+    (url.endsWith("/solo") && options.body && options.body !== "null");
+  const timeout = setTimeout(
+    () => controller.abort(),
+    generating ? 420000 : 125000,
+  );
   try {
     const headers = new Headers(options.headers);
     if (paired) {
@@ -144,6 +151,16 @@ async function request(url, options, fallback) {
       if (url.endsWith("/answer") && [404, 409].includes(response.status))
         throw Error(
           "Bu oturum kapandı veya yanıt daha önce alındı. Öğretmenine danışıp başlangıçtan güncel kodla tekrar katıl.",
+        );
+      if (
+        url.endsWith("/publish") &&
+        response.status === 422 &&
+        data?.detail ===
+          "Yüzde hesabını ve seçenekleri kontrol edip yeniden deneyin."
+      )
+        throw Error(
+          data.detail +
+            " Doğrudan yüzde sorularında doğru yanıtı ve iki yanlış seçeneği 40 TL gibi tutarlar halinde yaz. Sade soruyu da kontrol et.",
         );
       throw Error(typeof data?.detail === "string" ? data.detail : fallback);
     }
@@ -251,7 +268,7 @@ function source(teacher, previous = {}) {
   view(
     teacher ? "Öğretmen" : "Bireysel çalışma",
     `<small>01 / KAYNAK</small><h2>Bugün ne çalışıyoruz?</h2>
-    <p>Yapay zekâ üç soru hazırlar. Kişisel bilgi içermeyen ders notları kullan.</p>
+    <p>Yapay zekâ ders notlarından yeni sorular üretir. Hazır yüzde örneği sabittir ve model çalıştırmaz. Kişisel bilgi içermeyen ders notları kullan.</p>
     <form>
     <label>Öğrenme hedefi<input required minlength="3" maxlength="200" id="goal" placeholder="Ör. Ardışık yüzde değişimlerini hesaplama"></label>
     <label class="upload">Dosyadan aktar<input type="file" accept=".pdf,.jpg,.jpeg,.png,.txt,.webp" id="file"><span>PDF, görsel veya TXT · En fazla 10 MB ve 5 sayfa</span></label>
@@ -349,7 +366,7 @@ function source(teacher, previous = {}) {
     }
     run(
       () => go(body),
-      "Model soruları hazırlıyor. Bu işlem yaklaşık bir dakika sürebilir.",
+      "Model soruları hazırlıyor ve yanıtları kontrol ediyor. Bu işlem birkaç dakika sürebilir.",
     );
   };
 }
@@ -357,20 +374,40 @@ function preview(lesson, ai, previous) {
   const questionKeys = ["initial", "probe", "transfer"];
   if (lesson.plain) questionKeys.splice(1, 0, "plain");
   const tags = Object.entries(lesson.misconceptions ?? {});
+  const input = (name, label, value, max = 520) =>
+    `<label>${label}<textarea required maxlength="${max}" name="${name}">${escapeText(value)}</textarea></label>`;
   const summary = tags.length
     ? `<section class="tagSummary" aria-labelledby="tagTitle">
          <h3 id="tagTitle">Yanlış seçenek etiketleri</h3>
-         <dl>${tags
-           .map(
-             ([id, item]) =>
-               `<div><dt>${escapeText(id)}</dt><dd>${escapeText(item.ad)}</dd></div>`,
-           )
-           .join("")}</dl>
+         <p>Bu etiketler olası yanılgılar için öğretmene öneridir. Öğrenci hakkında kesin bir tanı vermez.</p>
+         ${
+           ai
+             ? tags
+                 .map(
+                   ([id, item], i) =>
+                     input(
+                       "tagName" + i,
+                       escapeText(id) + " · Ad",
+                       item.ad,
+                       180,
+                     ) +
+                     input(
+                       "tagNote" + i,
+                       escapeText(id) + " · Öğretmen notu",
+                       item.note,
+                     ),
+                 )
+                 .join("")
+             : `<dl>${tags
+                 .map(
+                   ([id, item]) =>
+                     `<div><dt>${escapeText(id)}</dt><dd>${escapeText(item.ad)}</dd></div>`,
+                 )
+                 .join("")}</dl>`
+         }
          <p>Her soruda iki farklı etiket seç. Etiketsiz bir soru için iki alanı da boş bırak.</p>
        </section>`
     : "";
-  const input = (name, label, value, max = 520) =>
-    `<label>${label}<textarea required maxlength="${max}" name="${name}">${escapeText(value)}</textarea></label>`;
   function wrongOption(key, text, index) {
     const field = input(key + index, "Diğer seçenek " + (index + 1), text, 180);
     if (!tags.length) return field;
@@ -396,11 +433,14 @@ function preview(lesson, ai, previous) {
   <button class="link" id="editSource">← Kaynağa dön</button>
   <form><label>Sınıf adı<input name="room" placeholder="Ör. 8-A" required maxlength="64"></label>
   ${input("skill", "Beceri", lesson.skill, 180)}
+  ${ai && lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
   ${summary}
   ${questionKeys
     .map(
       (key) => `<fieldset><legend>${steps[key]}</legend>
-  ${input(key, "Soru", lesson[key].prompt)}${input(key + "correct", "Doğru cevap", lesson[key].correct, 180)}
+  ${input(key, "Soru", lesson[key].prompt)}
+  ${ai ? '<p class="reportWarning" role="status" hidden></p>' : ""}
+  ${input(key + "correct", "Doğru cevap", lesson[key].correct, 180)}
   ${lesson[key].wrong.map((w, i) => wrongOption(key, w, i)).join("")}
   ${input(key + "exp", "Açıklama", lesson[key].explanation)}</fieldset>`,
     )
@@ -416,6 +456,34 @@ function preview(lesson, ai, previous) {
       source(true, previous);
   };
   const form = page.querySelector("form");
+  // Keep the model text intact so the teacher can review and edit it.
+  if (ai) {
+    for (const key of questionKeys) {
+      const prompt = form.elements.namedItem(key);
+      const warning = prompt
+        .closest("fieldset")
+        .querySelector(".reportWarning");
+      const review = () => {
+        const extraQuestion = /[?؟][\s\S]*[?؟]/.test(prompt.value);
+        const inlineChoices = /[?؟]\s*(?:\([^)]*[,;]|seçenekler\s*:)/iu.test(
+          prompt.value,
+        );
+        warning.hidden = !extraQuestion && !inlineChoices;
+        warning.textContent = [
+          extraQuestion
+            ? "Metinde birden fazla soru var. Ders hedefiyle ilgili olanı bırak."
+            : "",
+          inlineChoices
+            ? "Seçenekler soru metninde de görünüyor olabilir. Şıkları aşağıdaki alanlardan kontrol et."
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+      };
+      prompt.addEventListener("input", review);
+      review();
+    }
+  }
   // Each pair is optional. Once one tag is set both must be different.
   for (const fieldset of form.querySelectorAll("fieldset")) {
     const [first, second] = fieldset.querySelectorAll("select");
@@ -436,6 +504,11 @@ function preview(lesson, ai, previous) {
   if (reading) reading.minLength = 4;
   const approval = form.elements.namedItem("approved");
   form.oninput = ({ target }) => {
+    if (target.name?.startsWith("tagName")) {
+      const i = Number(target.name.slice(7));
+      for (const select of form.querySelectorAll("select"))
+        select.options[i + 1].textContent = tags[i][0] + " · " + target.value;
+    }
     if (target === approval) {
       $("approvalHint").textContent = "";
     } else if (approval.checked) {
@@ -453,7 +526,17 @@ function preview(lesson, ai, previous) {
       foundation: f.get("foundation"),
     };
     if (lesson.misconceptions != null)
-      edited.misconceptions = lesson.misconceptions;
+      edited.misconceptions = ai
+        ? Object.fromEntries(
+            tags.map(([id], i) => [
+              id,
+              {
+                ad: f.get("tagName" + i),
+                note: f.get("tagNote" + i),
+              },
+            ]),
+          )
+        : lesson.misconceptions;
     if (f.has("reading")) edited.reading = f.get("reading");
     for (const k of questionKeys) {
       edited[k] = {
@@ -474,29 +557,52 @@ function preview(lesson, ai, previous) {
         name: f.get("room"),
         approved: f.has("approved"),
       });
-      published(r);
+      published(r, ai);
     }, "Sınıf kodu oluşturuluyor…");
   };
 }
+const reportSteps = {
+  initial: "İlk soru",
+  plain: "Sadeleştirilmiş soru",
+  probe: "Tanılayıcı soru",
+  transfer: "Pekiştirme sorusu",
+};
 function reportExtras(d) {
   const listened = Number.isInteger(d.listened)
-    ? `<p class="listenCount"><strong>${d.listened}</strong> öğrenci soruyu dinledi.</p>`
+    ? `<p class="listenCount"><strong>${d.listened}</strong> tamamlanan oturumda en az bir sorunun sesli okuması başladı.</p>`
     : "";
-  if (!Array.isArray(d.wrong_choices)) return listened;
-  const choices = [...d.wrong_choices].sort((a, b) => b.count - a.count);
-  return `${listened}<section class="wrongReport">
-    <h3>En çok seçilen yanlış şıklar</h3>
+  const byStep = d.wrong_choices_by_step;
+  const groups = [];
+  // A new report omits empty steps. The legacy list repeats initial.
+  if (byStep && typeof byStep === "object" && !Array.isArray(byStep)) {
+    for (const [key, title] of Object.entries(reportSteps))
+      groups.push([title, Array.isArray(byStep[key]) ? byStep[key] : []]);
+  } else if (Array.isArray(d.wrong_choices)) {
+    groups.push(["İlk sorudaki etiketli yanlışlar", d.wrong_choices]);
+  }
+  if (!groups.length) return listened;
+  return (
+    listened +
+    `<p class="helper">Etiketli yanlışlar devam eden oturumları da kapsar. Etiketler öğretmene öneridir. Her katılım ayrı sayılır.</p>` +
+    groups
+      .map(
+        ([title, choices]) => `<section class="wrongReport">
+    <h3>${title}</h3>
     ${
       choices.length
-        ? `<ol>${choices
+        ? `<ol>${[...choices]
+            .sort((a, b) => b.count - a.count)
             .map(
               (item) =>
-                `<li><span>${escapeText(item.id)}</span><div>${escapeText(item.ad)}</div><b>${escapeText(item.count)}</b></li>`,
+                `<li><span>${escapeText(item.id)}</span><div>${escapeText(item.ad || item.id)}</div><b>${escapeText(item.count)}</b></li>`,
             )
             .join("")}</ol>`
-        : "<p>Henüz yanlış seçenek kaydı yok.</p>"
+        : "<p>Bu aşamada etiketli yanlış yok.</p>"
     }
-  </section>`;
+  </section>`,
+      )
+      .join("")
+  );
 }
 async function report() {
   const { code, key } = room(),
@@ -525,6 +631,7 @@ async function report() {
           key !== "reading" ||
           d.routes.reading != null ||
           d.listened != null ||
+          d.wrong_choices_by_step != null ||
           Array.isArray(d.wrong_choices),
       )
       .map(
@@ -578,11 +685,11 @@ function reportWarning() {
       : "Tarayıcı rapor anahtarını saklayamadı. Raporu kaybetmemek için bu sekmeyi yenileme veya kapatma."
   }</p>`;
 }
-function published(result) {
+function published(result, ai) {
   remember(result);
   view(
     "Öğretmen",
-    `<small>03 / YAYIN</small><h2>Etkinlik sınıfa açıldı</h2>
+    `<small>03 / YAYIN · ${ai ? "YAPAY ZEKÂ TASLAĞI" : "HAZIR ÖRNEK"}</small><h2>Etkinlik sınıfa açıldı</h2>
     ${codeCard(result.code)}
     <p>Öğrenciler atölyede “Kodla katıl” seçeneğine bu kodu girer.</p>
     ${reportWarning()}
@@ -645,6 +752,9 @@ function practice(d) {
       );
       utterance.lang = "tr-TR";
       currentSpeech = utterance;
+      utterance.onstart = () => {
+        if (currentSpeech === utterance) listened = true;
+      };
       utterance.onend = () => {
         if (currentSpeech === utterance) currentSpeech = null;
       };
@@ -659,7 +769,6 @@ function practice(d) {
       try {
         window.speechSynthesis.cancel();
         window.speechSynthesis.speak(utterance);
-        listened = true;
       } catch {
         utterance.onerror();
       }

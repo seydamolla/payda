@@ -28,6 +28,7 @@ import {
   type Material,
 } from "../lib/materials";
 import type { Save } from "./Materials";
+import { GenerationPanel } from "./GenerationPanel";
 import { Board } from "./Board";
 
 function Dialog({
@@ -103,6 +104,7 @@ export function Review({
   const [variant, setVariant] = useState(0),
     [position, setPosition] = useState(0);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [generating, setGenerating] = useState(false);
   const [board, setBoard] = useState(false);
   const [boardError, setBoardError] = useState("");
   async function present() {
@@ -142,10 +144,12 @@ export function Review({
   const findings = m.content.findings.filter((f) => f.status === "OPEN");
   const origin =
     m.origin === "example"
-      ? "Örnek etkinlik"
+      ? "Hazır örnek · 2 sabit soruyla başlar"
       : m.origin === "manual"
         ? "Öğretmen içeriği"
-        : "Yapay zekâ çıktısı";
+        : m.origin === "queue"
+          ? `Yerel AI · Revizyon ${m.serverRevision}`
+          : "JSON dosyasından aktarıldı";
   useEffect(() => {
     const area = source.current;
     if (area) area.scrollTop = Math.max(0, (focus.current?.offsetTop ?? 0) - 8);
@@ -173,7 +177,13 @@ export function Review({
     let index = position;
     if (panel === "import") {
       if (!pending) return;
-      next = { ...m, origin: "import", content: pending, original: pending };
+      next = {
+        ...m,
+        origin: "import",
+        serverRevision: undefined,
+        content: pending,
+        original: pending,
+      };
       index = 0;
     } else if (panel !== "approve" && panel !== "withdraw") {
       const items = active.items.slice();
@@ -271,6 +281,13 @@ export function Review({
           </small>
         </div>
         <div className="mlTools">
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => setGenerating(true)}
+          >
+            AI ile üret
+          </button>
           <button
             title="Kaynak metni ve ders tercihlerini JSON olarak indir"
             onClick={() => downloadRequest(m)}
@@ -433,8 +450,8 @@ export function Review({
             </div>
           ) : (
             <p className="mlIntro">
-              Bu kaynak için henüz soru yok. Kendiniz ekleyin veya AI isteğini
-              indirip üretilen JSON dosyasını yükleyin.
+              Bu kaynak için henüz soru yok. Soruları kendiniz ekleyebilir,
+              yerel AI ile üretebilir veya JSON dosyasından yükleyebilirsiniz.
             </p>
           )}
           {!first && (
@@ -523,6 +540,36 @@ export function Review({
         )}
       </section>
       {boardError && <p role="alert">{boardError}</p>}
+      {generating && (
+        <Dialog
+          title="Yerel AI ile üret"
+          busy={busy}
+          close={() => setGenerating(false)}
+        >
+          <GenerationPanel
+            material={m}
+            busy={busy}
+            apply={async (content, rev) => {
+              if (
+                !(await save(
+                  {
+                    ...m,
+                    origin: "queue",
+                    serverRevision: rev,
+                    content,
+                    original: content,
+                  },
+                  "edit",
+                ))
+              )
+                return false;
+              selectVariant(0);
+              setGenerating(false);
+              return true;
+            }}
+          />
+        </Dialog>
+      )}
       {panel && (
         <Dialog
           title={

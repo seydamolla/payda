@@ -134,7 +134,7 @@ def advance(state, body):
     elif step == "plain" and correct:
         state["route"] = "reading"
         state["step"] = "transfer"
-        feedback.update(support=state["reading"], route="reading")
+        feedback.update(support=state["reading"], route="reading", note=q["explanation"])
     elif step == "plain" or (step == "initial" and (not correct or body.confidence != "sure")):
         state["step"] = "probe"
         feedback["note"] = "Ön bilgiyi kısa bir soruyla kontrol edelim."

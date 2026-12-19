@@ -388,8 +388,11 @@ def _reading_lesson(*, tagged=True, plain=True):
     }
     if tagged:
         lesson["initial"]["wrong_tags"] = ["Y1", "Y2"]
+        lesson["probe"]["wrong_tags"] = ["Y3", "Y2"]
         lesson["misconceptions"] = {
-            "Y1": {"ad": "Eksik toplama", "note": "Birlikleri yeniden say."}
+            "Y1": {"ad": "Eksik toplama", "note": "Birlikleri yeniden say."},
+            "Y2": {"ad": "Fazla toplama", "note": "Eklenen birlikleri yeniden say."},
+            "Y3": {"ad": "Bir fazlasını ekleme", "note": "Eklenen miktarı kontrol et."},
         }
     if plain:
         lesson["plain"] = {
@@ -453,7 +456,7 @@ def test_tagged_report_counts_shuffled_initial_options(reading_workshop, monkeyp
     assert report["completed"] == 2
     assert report["wrong_choices"] == [
         {"id": "Y1", "ad": "Eksik toplama", "count": 2},
-        {"id": "Y2", "ad": "Y2", "count": 1},
+        {"id": "Y2", "ad": "Fazla toplama", "count": 1},
     ]
     assert report["routes"] == {"reading": 2}
     assert report["listened"] == 2  # Count completed attempts, not listen events.
@@ -473,6 +476,7 @@ def test_plain_correct_selects_reading_and_prunes_attempt(reading_workshop):
     assert transfer["step"] == "transfer"
     assert transfer["feedback"]["route"] == "reading"
     assert transfer["feedback"]["support"] == "Sorunun verdiği iki sayıyı sırayla bul."
+    assert transfer["feedback"]["note"] == "10 + 4 = 14."
     finished = _reading_answer(client, transfer, "32")
     assert finished["scores"] == {"initial": False, "plain": True, "transfer": True}
     assert client.get(path, headers=owner).json()["listened"] == 1
@@ -538,3 +542,23 @@ def test_tagged_room_rejects_another_room_owner(reading_workshop):
     path, _ = _reading_room(client)
     _, other_owner = _reading_room(client)
     assert client.get(path, headers=other_owner).status_code == 403
+
+
+def test_report_counts_only_initial_tags(reading_workshop):
+    import json
+    import sqlite3
+
+    client, db = reading_workshop
+    path, owner = _reading_room(client)
+    plain = _reading_answer(client, client.post(path + "/join").json(), "21")
+    probe = _reading_answer(client, plain, "12")
+    transfer = _reading_answer(client, probe, "8")
+    assert transfer["feedback"]["route"] == "foundation"
+    assert _reading_answer(client, transfer, "32")["step"] == "done"
+
+    with sqlite3.connect(db) as conn:
+        state = json.loads(conn.execute("SELECT state FROM practice").fetchone()[0])
+    assert state["tags"] == {"initial": "Y1", "probe": "Y3"}
+    assert client.get(path, headers=owner).json()["wrong_choices"] == [
+        {"id": "Y1", "ad": "Eksik toplama", "count": 1}
+    ]

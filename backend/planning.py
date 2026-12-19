@@ -47,12 +47,58 @@ def chronological(plan):
     return bool(
         re.search(
             r"kronoloji|tarih sıras|zaman sıras",
-            plan.get("learning_goal", "").casefold(),
+            folded(plan.get("learning_goal", "")),
         )
     )
 
 
-def check_pair(standard, supported, plan, answer=""):
+def folded(text):
+    return text.translate(str.maketrans("İI", "iı")).casefold()
+
+
+YEAR = re.compile(r"\b([12]\d{3})\s+yılında\b", re.I)
+
+
+def dated_sentences(text):
+    if len(text) > 290 or re.search(
+        r"[?!؟]|\b(?:MÖ|M\.Ö\.|önce|sonra|ardından)\b", text, re.I
+    ):
+        return None
+    clauses = re.split(r"(?<=\.)\s+", text.strip())
+    if len(clauses) != 2:
+        return None
+    events = {}
+    for sentence in clauses:
+        dates = YEAR.findall(sentence)
+        if len(dates) != 1 or len(numbers(sentence)) != 1 or not sentence.endswith("."):
+            return None
+        events[dates[0]] = sentence
+    return events if len(events) == 2 else None
+
+
+def topic_stems(text):
+    skip = {"hangi", "hangisi", "neden", "nasıl", "nedir", "sonra", "önce"}
+    return {w[:4] for w in re.findall(r"\w{4,}", text) if w not in skip}
+
+
+def check_pair(standard, supported, plan, answer="", evidence=None):
+    if chronological(plan):
+        events = dated_sentences(evidence or "")
+        if events:
+            years = re.findall(r"\b[12]\d{3}\b", answer)
+            if years != sorted(events):
+                return (
+                    "İki olayın yılını da en eskiden en yeniye doğru cevapta belirtin."
+                )
+            if any(not set(events) <= numbers(s) for s in (standard, supported)):
+                return "İki olayın tarihlerini de soru metnine ekleyin."
+        for text in (standard, supported):
+            if re.search(
+                r"\b(?:ve sonra|ardından|daha sonra|sonrasında)\b(?!\s*[?؟])",
+                folded(text),
+            ):
+                return "Olayları sıralı anlatma. İki olayın adını ayrı verip sıralarını sor."
+
     if chronological(plan) and re.fullmatch(r"\s*\d{3,4}[. ]*", answer):
         return "Sıralama sorusuna tek yıl ile cevap verilemez. İki olayı sırayla yaz."
 
@@ -62,8 +108,11 @@ def check_pair(standard, supported, plan, answer=""):
     if words(standard) == words(supported):
         return "Sözcük sırasını değiştirmek yeterli değil. Destekli soruya bir ara adım ekle."
     a, b = numbers(standard), numbers(supported)
-    if a != b or a - set(plan["source_numbers"]):
-        return "Her iki soruda aynı kaynak sayılarını kullan. Adımları numaralandırma."
+    allowed = set(plan["source_numbers"])
+    if evidence is not None:
+        allowed &= numbers(evidence)
+    if a != b or a - allowed:
+        return "Her iki soruda aynı sayıları kullan ve alıntıda bu sayıların geçtiğini doğrula. Adımları numaralandırma."
     return None
 
 
@@ -82,7 +131,11 @@ def check_draft(task, draft):
             other = "standard" if task["variant_kind"] == "supported" else "supported"
             setattr(pair, other, fixed["peer_prompt"])
         error = check_pair(
-            pair.standard, pair.supported, task["pedagogical_plan"], pair.answer
+            pair.standard,
+            pair.supported,
+            task["pedagogical_plan"],
+            pair.answer,
+            pair.evidence,
         )
         if error:
             return error
@@ -100,6 +153,62 @@ def ensure(rev):
     rev["pedagogical_plan"] = create(rev, [{"text": s} for s in excerpts])
 
 
+def validate_structure(project, rev):
+    variants = rev["variants"]
+    entries = [i for v in variants for i in v["items"]]
+    count = project["question_count"]
+    if (
+        len(variants) != 2
+        or {v["kind"] for v in variants} != {"standard", "supported"}
+        or len(entries) != 2 * count
+        or len({i["id"] for i in entries}) != 2 * count
+        or any(
+            not i.get("family_id") or not i["teacher_answer"].strip() for i in entries
+        )
+        or any({i["order"] for i in v["items"]} != set(range(count)) for v in variants)
+        or rev["learning_goal"] != rev["pedagogical_plan"]["learning_goal"]
+    ):
+        raise HTTPException(
+            409,
+            "Sürümde eksik veya çakışan soru, hedef ya da kimlik var. Yeniden üretin.",
+        )
+
+
+def alignment_warnings(rev):
+    """Clues only, never a semantic score. A teacher may dismiss a false positive."""
+    standard = {
+        i["family_id"]: i
+        for v in rev["variants"]
+        if v["kind"] == "standard"
+        for i in v["items"]
+    }
+    warnings = {}
+    for v in rev["variants"]:
+        if v["kind"] != "supported":
+            continue
+        for i in v["items"]:
+            peer = standard.get(i["family_id"])
+            if not peer:
+                continue
+            a, b = folded(peer["prompt"]), folded(i["prompt"])
+            if a in b:
+                hint = b.replace(a, "").strip(" .!")
+                if re.fullmatch(
+                    r"(?:nedeni|nedenini|soruyu|cevabı|bunu|biraz)\s+(?:düşün|oku|bul)(?:ün|un|yün)?",
+                    hint,
+                ):
+                    warnings[i["id"]] = (
+                        "İpucu yalnız düşünmeyi veya okumayı öneriyor. Somut bir ara adım ekleyin."
+                    )
+                continue
+            left, right = topic_stems(a), topic_stems(b)
+            if left and right and left.isdisjoint(right):
+                warnings[i["id"]] = (
+                    "İki sürümün ortak konu sözcüğü bulunamadı. Soruların aynı beceriyi ölçtüğünü kontrol edin."
+                )
+    return warnings
+
+
 def pair_errors(rev):
     families = {}
     for v in rev["variants"]:
@@ -111,13 +220,18 @@ def pair_errors(rev):
             continue
         (_, a), (_, b) = family
         if (
-            a["source_refs"] != b["source_refs"]
+            a["order"] != b["order"]
+            or a["source_refs"] != b["source_refs"]
             or a["teacher_answer"] != b["teacher_answer"]
         ):
             yield family[-1], "Eş soruların kaynağı ve öğretmen yanıtı aynı olmalı."
         else:
             error = check_pair(
-                a["prompt"], b["prompt"], rev["pedagogical_plan"], a["teacher_answer"]
+                a["prompt"],
+                b["prompt"],
+                rev["pedagogical_plan"],
+                a["teacher_answer"],
+                " ".join(r["excerpt"] for r in a["source_refs"]),
             )
             if error:
                 yield family[-1], error

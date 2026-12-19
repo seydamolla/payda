@@ -57,7 +57,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
 
     app = FastAPI(
         title="PAYDA • Proje ve kaynak API",
-        version="1.4.0",
+        version="1.4.1",
         description="Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.",
         servers=[{"url": "http://127.0.0.1:8000"}],
         lifespan=lifespan,

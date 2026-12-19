@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import HTTPException, Response, Request, APIRouter
 from pydantic import Field, model_validator
 from sqlalchemy import select, insert
-from . import database as db, printing
+from . import database as db, printing, planning, review
 from .schemas import Input, Mutation
 
 Kind = Literal["student_pdf", "teacher_key", "board"]
@@ -54,6 +54,13 @@ def approved(conn, pid, rev):
                 current_rev=p["rev"],
             ),
         )
+    current = p["current_revision"]
+    planning.ensure(current)
+    review.inspect(p, current)
+    if any(f["status"] == "OPEN" for f in current["findings"]):
+        raise HTTPException(
+            409, "Yeni kontroller açık bulgu gösteriyor. Denetimi yeniden çalıştırın."
+        )
     return p
 
 
@@ -86,6 +93,8 @@ def routes(engine):
         with engine.connect() as conn:
             p = approved(conn, pid, body.base_rev)
         data, _ = printing.render(p, body.kind, body.variant_kind)
+        with engine.connect() as conn:
+            approved(conn, pid, body.base_rev)
         return pdf(data, "payda-preview-" + body.kind + ".pdf", "inline")
 
     @router.post(
@@ -135,6 +144,8 @@ def routes(engine):
                 raise HTTPException(404, "Çıktı bulunamadı.")
             p = approved(conn, row.project_id, row.rev)
         data, _ = printing.render(p, row.kind, row.variant)
+        with engine.connect() as conn:
+            approved(conn, row.project_id, row.rev)
         return pdf(
             data,
             f"payda-{row.variant or row.kind}-{row.project_id[:8]}-r{row.rev}.pdf",

@@ -171,6 +171,16 @@ korunur. Öğretmen yanıtı değiştirirse iki sürüm de güncellenir. Eş sor
 değişiklik 409 ile reddedilir. Hedef değişince önceki beceri temizlenir ve inceleme
 yeniden açılır. Arayüz bu ortak yanıt davranışını öğretmene bildirmelidir.
 
-Kronoloji hedeflerinde yalnız bir yıldan oluşan cevap reddedilir. Son denemede
-iki olay doğru sırayla cevaplandı ancak sorudaki “ve sonra” ifadesi sıralamayı
-ele verdi. Bu tür anlamsal ipuçlarını öğretmen incelemesinde düzeltin.
+## 5. adım kontrolü · 1.4.1
+
+- Her soru çifti aynı sırayı, alıntıyı ve öğretmen yanıtını paylaşır.
+  Sayılar ilgili alıntıda aranır. Kilitli soru varken hedef değiştirilemez.
+- ALIGNMENT, ortak konu sözcüğü bulunamadığında veya yönlendirme çok genel
+  olduğunda öğretmen kararı ister. Bu sözcük tabanlı bir uyarıdır.
+- İki kısa cümlede farklı yılların “1932 yılında” biçiminde verildiği tek soruluk
+  Türkçe kronoloji örneklerinde modelin seçtiği bloktan soru ve anahtar kuralla üretilir.
+  Başka tarih biçimlerinde aynı doğruluk garantisi yoktur.
+- Tek soru yenileme diğer kalite bulgularını silmez. Öğretmen onayı ve çıktı
+  istekleri kontrolleri yeniden çalıştırır. Baskı sırasında sürüm değişirse 409 döner.
+
+Deneme verileri ve kalan sınırlamalar [kontrol notunda](docs/adim-5-kontrol.md).

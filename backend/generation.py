@@ -64,6 +64,37 @@ class Draft(Input):
     pairs: list[Pair] = Field(min_length=1, max_length=40)
 
 
+def ground_timeline(task, raw):
+    """Only format two dated source events selected by the model, never invent a date."""
+    if (
+        task["output_language"] != "tr"
+        or task["question_count"] != 1
+        or not planning.chronological(task["pedagogical_plan"])
+    ):
+        return raw
+    draft = GuidedDraft.model_validate(raw)
+    if len(draft.pairs) != 1:
+        return raw
+    item = draft.pairs[0]
+    if item.block > len(task["blocks"]):
+        return raw
+    source = task["blocks"][item.block - 1]["text"]
+    events = planning.dated_sentences(source)
+    if not events or item.evidence not in source:
+        return raw
+    early, late = sorted(events)
+    # Presentation order is independent of the chronological order.
+    first, second = sorted(
+        events, key=lambda year: planning.YEAR.sub("", events[year]).strip()
+    )
+    labels = {first: "A", second: "B"}
+    item.evidence = source
+    item.standard = f"A) {events[first]} B) {events[second]} Olayların eskiden yeniye doğru sırası nedir?"
+    item.answer = f"{labels[early]} ({early}) → {labels[late]} ({late})"
+    item.guidance = "Her olayın yılını işaretle. Yılları küçükten büyüğe diz"
+    return draft.model_dump()
+
+
 async def generate(task, feedback):
     """Return untrusted model data. Never write to the database here."""
     schema = GuidedDraft.model_json_schema()
@@ -102,7 +133,7 @@ async def generate(task, feedback):
             r'^[^?؟"\\]+[?؟]$'
         )
         payload["system"] += (
-            " Bu bir kronoloji görevi. standard alanında iki olayı karışık ver ve hangisi önce, hangisi sonra sor. guidance alanında tarih kullanma. answer iki olayın tarihini ve adını sırayla içermeli."
+            " Bu bir kronoloji görevi. standard alanında yalnız iki olayın adını ters sırada, noktalı virgülle ayırarak ver. Hangisinin önce gerçekleştiğini sor. Olayları birbirine zaman bağlacıyla bağlama. guidance alanında tarih kullanma. answer iki olayın tarihini ve adını sırayla içermeli."
         )
     if task["pedagogical_plan"]["protected_facts"]:
         payload["system"] += (
@@ -138,7 +169,7 @@ async def generate(task, feedback):
         pair.update(standard=fixed["peer_prompt"], supported=fixed["peer_prompt"])
         pair[task["variant_kind"]] = raw["prompt"]
         return {"pairs": [pair]}
-    return assemble(raw)
+    return assemble(ground_timeline(task, raw))
 
 
 def prompt_error(field, answer):
@@ -146,6 +177,13 @@ def prompt_error(field, answer):
     prompt = " ".join(field.casefold().split())
     if not prompt.endswith(("?", "؟")) or prompt.count("?") + prompt.count("؟") != 1:
         return "Her iki öğrenci alanında da açık bir soru sor."
+    if key and re.search(
+        r"\b(?:cevap|yanıt|sonuç|çözüm|answer)\s*(?:[=:]\s*)?"
+        + re.escape(key)
+        + r"(?!\w)",
+        prompt,
+    ):
+        return "Doğru yanıtı öğrenci metninde açıklama."
     if re.search(r"(?:cevap|yanıt|answer|çözüm)\s*:", prompt) or (
         len(key) >= 8 and key in prompt
     ):

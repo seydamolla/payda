@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: PAYDA • Proje ve kaynak API
   description: Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.
-  version: 1.4.0
+  version: 1.4.1
 servers:
 - url: http://127.0.0.1:8000
 paths:

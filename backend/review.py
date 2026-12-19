@@ -49,18 +49,26 @@ def merge(project, data, fresh):
     if any(new["prompt"].casefold() == i["prompt"].casefold() for _, i in items(rev)):
         return None
     old["prompt"] = new["prompt"]
-    rev.update({k: fresh[k] for k in ("rev", "updated_at", "findings")})
+    rev.update({k: fresh[k] for k in ("rev", "updated_at")})
+    rev["findings"] = [
+        f for f in rev["findings"] if f["code"] != "CONTENT_REVIEW"
+    ] + fresh["findings"]
     return rev
 
 
 def inspect(project, rev, reset=False):
+    planning.validate_structure(project, rev)
     refs = {
         (s["id"], b["id"]): b["text"]
         for s in project["sources"]
         for b in s["blocks"]
         if b["included"] and b["teacher_confirmed"]
     }
-    warning = next(f for f in rev["findings"] if f["code"] == "CONTENT_REVIEW")
+    warning = next((f for f in rev["findings"] if f["code"] == "CONTENT_REVIEW"), None)
+    if warning is None:
+        raise HTTPException(
+            409, "Öğretmen inceleme kaydı eksik. Taslağı yeniden üretin."
+        )
     if reset:
         warning = dict(
             id=str(uuid4()),
@@ -111,6 +119,27 @@ def inspect(project, rev, reset=False):
                 variant_kind=kind,
             )
         )
+    pending = planning.alignment_warnings(rev)
+    findings = [
+        f
+        for f in findings
+        if f["code"] != "ALIGNMENT" or (not reset and f.get("item_id") in pending)
+    ]
+    for f in findings:
+        if f["code"] == "ALIGNMENT":
+            pending.pop(f["item_id"], None)
+    for ident, message in pending.items():
+        findings.append(
+            dict(
+                id=str(uuid4()),
+                code="ALIGNMENT",
+                severity="warning",
+                status="OPEN",
+                item_id=ident,
+                variant_kind="supported",
+                message=message,
+            )
+        )
     rev["findings"] = findings
     rev["checks"] = dict(
         passed_count=passed,
@@ -157,7 +186,9 @@ def edit(rev, body):
         item.update(changes)
     elif not body.learning_goal:
         raise HTTPException(422, "Değişiklik belirtilmedi.")
-    if body.learning_goal:
+    if body.learning_goal and body.learning_goal != rev["learning_goal"]:
+        if any(i["is_locked"] for _, i in items(rev)):
+            raise HTTPException(409, "Hedefi değiştirmeden önce soru kilitlerini açın.")
         rev["learning_goal"] = body.learning_goal
         rev["pedagogical_plan"]["learning_goal"] = body.learning_goal
         rev["pedagogical_plan"]["skill"] = None
@@ -177,8 +208,6 @@ def apply(conn, pid, body, action, fid=None):
         select(db.Projects.metadata_fields).where(db.Projects.id == str(pid))
     )
     rev = fields["current_revision"]
-    if project["status"] == "APPROVED" and action == "approve":
-        return project
     planning.ensure(rev)
     reset = action == "edit" and edit(rev, body)
     if action == "decide":
@@ -198,10 +227,12 @@ def apply(conn, pid, body, action, fid=None):
         raise HTTPException(
             409, "Önce hataları düzeltin ve açık uyarıları gerekçeyle değerlendirin."
         )
+    if project["status"] == "APPROVED" and action == "approve":
+        return project
     if (
         action == "checks"
         and project["status"] == "APPROVED"
-        and not rev["checks"]["failed_count"]
+        and not any(f["status"] == "OPEN" for f in rev["findings"])
     ):
         return {k: rev[k] for k in ("checks", "rev", "findings")}
     stamp = db.now()

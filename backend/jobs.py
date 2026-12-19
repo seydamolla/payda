@@ -229,7 +229,9 @@ class Worker:
                             "Önceki sorudan ve diğer sürümden farklı bir soru yaz."
                         )
                         continue
-                review.inspect(project, result)
+                review.inspect(
+                    project, result, reset=bool(job.payload.get("regenerate_item_id"))
+                )
                 self.finish(
                     job, Revision.model_validate(result).model_dump(mode="json")
                 )

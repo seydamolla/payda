@@ -1,0 +1,1 @@
+"""Yerel belge işleme."""

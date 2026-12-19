@@ -1,4 +1,3 @@
-import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { isPaydaApiError, PaydaApiError } from '../../core/api/errors';
 import { colors, radius, spacing } from '../../core/theme/tokens';

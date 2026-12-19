@@ -81,6 +81,8 @@ export interface Variant {
   kind: VariantKind;
   label: string;
   supports: VariantSupportConfig;
+  material_intro?: string;
+  second_language_note?: string | null;
   items: Item[];
   estimated_pages: number;
 }

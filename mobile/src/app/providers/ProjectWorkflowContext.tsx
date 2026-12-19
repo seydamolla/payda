@@ -5,6 +5,7 @@ import { isPaydaApiError, PaydaApiError } from '../../core/api/errors';
 import { safeLogger } from '../../core/logging/safeLogger';
 import {
   assertApproveAllowed,
+  isLocalOnlyProjectId,
   offlineDraftStore,
   reconcileDraftWithServer,
 } from '../../core/storage/offlineDraftStore';
@@ -165,6 +166,18 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
 
   const loadProjectById = useCallback(
     async (projectId: string): Promise<Project | null> => {
+      if (isLocalOnlyProjectId(projectId)) {
+        const localDraft = await offlineDraftStore.getDraft(projectId);
+        if (localDraft) {
+          setProject(localDraft.project_snapshot);
+          setOfflineDraft(localDraft);
+          await offlineDraftStore.setActiveProjectId(projectId);
+          return localDraft.project_snapshot;
+        }
+        setLastError('Yerel taslak bulunamadı.');
+        return null;
+      }
+
       setIsLoading(true);
       setLastError(null);
       try {
@@ -176,11 +189,11 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
           const check = reconcileDraftWithServer(existingDraft, serverProject);
           if (check.status === 'CONFLICT') {
             setLastError(check.message);
-            setOfflineDraft(existingDraft);
-          } else {
-            await offlineDraftStore.clearDraft(projectId);
-            setOfflineDraft(null);
           }
+          setOfflineDraft(existingDraft);
+          setProject(existingDraft.project_snapshot);
+          await offlineDraftStore.setActiveProjectId(projectId);
+          return existingDraft.project_snapshot;
         }
 
         setProject(serverProject);
@@ -206,24 +219,19 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
     setIsLoading(true);
     setLastError(null);
     try {
+      if (isLocalOnlyProjectId(project.id) || offlineDraft?.is_dirty) {
+        const snapshot = offlineDraft?.project_snapshot ?? project;
+        const syncedProject = await paydaApi.syncDraft(snapshot, offlineDraft?.base_rev ?? project.rev);
+        await offlineDraftStore.clearDraft(project.id);
+        await offlineDraftStore.setActiveProjectId(syncedProject.id);
+        setOfflineDraft(null);
+        setIsOfflineMode(false);
+        setProject(syncedProject);
+        return;
+      }
+
       const serverProject = await paydaApi.getProject(project.id);
       setIsOfflineMode(false);
-
-      if (offlineDraft) {
-        const reconciliation = reconcileDraftWithServer(offlineDraft, serverProject);
-        if (reconciliation.status === 'CONFLICT') {
-          // Load authoritative server state while warning teacher about replaced local draft
-          await offlineDraftStore.clearDraft(project.id);
-          setOfflineDraft(null);
-          setProject(serverProject);
-          setLastError(
-            `${reconciliation.message} Sunucudaki güncel rev ${serverProject.rev} yüklendi.`
-          );
-          return;
-        }
-        await offlineDraftStore.clearDraft(project.id);
-        setOfflineDraft(null);
-      }
 
       setProject(serverProject);
     } catch (err) {
@@ -364,6 +372,43 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
   const addTextSource = useCallback(
     async (text: string): Promise<boolean> => {
       if (!project) return false;
+      if (isLocalOnlyProjectId(project.id)) {
+        const now = new Date().toISOString();
+        const localSourceId = `local-src-${Date.now()}`;
+        const updatedLocal: Project = {
+          ...project,
+          status: project.status === 'DRAFT' ? 'SOURCES_READY' : project.status,
+          sources: [
+            ...project.sources,
+            {
+              id: localSourceId,
+              project_id: project.id,
+              kind: 'text',
+              blocks: [
+                {
+                  id: `blk-${Date.now()}`,
+                  source_id: localSourceId,
+                  order: 1,
+                  text,
+                  included: true,
+                  teacher_confirmed: false,
+                },
+              ],
+              created_at: now,
+            },
+          ],
+          updated_at: now,
+        };
+        const saved = await offlineDraftStore.saveDraft(
+          updatedLocal,
+          updatedLocal.rev,
+          'Çevrimdışı metin kaynağı eklendi'
+        );
+        setOfflineDraft(saved);
+        setProject(updatedLocal);
+        return true;
+      }
+
       setIsLoading(true);
       setLastError(null);
       try {
@@ -417,6 +462,12 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
   const uploadFileSource = useCallback(
     async (payload: Omit<UploadFileSourcePayload, 'base_rev'>): Promise<boolean> => {
       if (!project) return false;
+      if (isLocalOnlyProjectId(project.id)) {
+        setLastError(
+          'Görsel veya PDF yüklemek için önce yerel taslağı sunucuyla eşitleyin (çevrimiçi bağlantı gerekir).'
+        );
+        return false;
+      }
       setIsLoading(true);
       setLastError(null);
       try {
@@ -447,6 +498,29 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       blocks: Pick<Block, 'id' | 'text' | 'order' | 'included' | 'teacher_confirmed'>[]
     ): Promise<boolean> => {
       if (!project) return false;
+      if (isLocalOnlyProjectId(project.id)) {
+        const updatedSources = project.sources.map((src) =>
+          src.id === sourceId
+            ? {
+                ...src,
+                blocks: blocks.map((b) => ({ ...b, source_id: sourceId })),
+              }
+            : src
+        );
+        const updatedLocal: Project = {
+          ...project,
+          sources: updatedSources,
+          updated_at: new Date().toISOString(),
+        };
+        const saved = await offlineDraftStore.saveDraft(
+          updatedLocal,
+          updatedLocal.rev,
+          'Kaynak blok düzenlemesi (yerel taslak)'
+        );
+        setOfflineDraft(saved);
+        setProject(updatedLocal);
+        return true;
+      }
       setIsLoading(true);
       setLastError(null);
       try {
@@ -483,7 +557,7 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
   );
 
   const pollJobUntilDone = useCallback(async (jobId: string): Promise<Job | null> => {
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    for (let attempt = 0; attempt < 400; attempt += 1) {
       const job = await paydaApi.getJob(jobId);
       setActiveJob(job);
       if (job.status === 'SUCCEEDED' || job.status === 'FAILED' || job.status === 'CANCELLED') {
@@ -502,6 +576,25 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       variant_kind?: VariantKind;
     }): Promise<boolean> => {
       if (!project) return false;
+      if (isLocalOnlyProjectId(project.id)) {
+        const localDraftProject: Project = {
+          ...project,
+          learning_goal: params.learning_goal,
+          support_preferences: params.support_preferences,
+          updated_at: new Date().toISOString(),
+        };
+        const saved = await offlineDraftStore.saveDraft(
+          localDraftProject,
+          localDraftProject.rev,
+          'Hedef ve destek tercihleri (yerel taslak)'
+        );
+        setOfflineDraft(saved);
+        setProject(localDraftProject);
+        setLastError(
+          'Üretim başlatmak için sunucu bağlantısı gerekir. Hedef ve destek tercihleri yerel taslak olarak kaydedildi.'
+        );
+        return false;
+      }
       setIsLoading(true);
       setLastError(null);
       try {
@@ -523,12 +616,14 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
         });
 
         const finished = await pollJobUntilDone(accepted.job_id);
-        if (finished?.status === 'FAILED') {
-          setLastError(finished.error_message || 'Üretim işi başarısız oldu.');
-          return false;
-        }
         const refreshed = await paydaApi.getProject(project.id);
         setProject(refreshed);
+        if (!finished || finished.status !== 'SUCCEEDED') {
+          setLastError(finished?.error_message || (finished
+            ? 'Üretim işi tamamlanamadı.'
+            : 'Üretim sunucuda devam ediyor. Daha sonra güncel çalışmayı yükleyin.'));
+          return false;
+        }
         await offlineDraftStore.clearDraft(project.id);
         setOfflineDraft(null);
         return true;
@@ -558,6 +653,10 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       is_locked?: boolean;
     }): Promise<boolean> => {
       if (!project) return false;
+      if (isLocalOnlyProjectId(project.id)) {
+        setLastError('Soruları düzenlemek için önce yerel taslağı sunucuyla eşitleyin.');
+        return false;
+      }
       setIsLoading(true);
       setLastError(null);
       try {
@@ -588,6 +687,10 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
 
   const runChecks = useCallback(async (): Promise<boolean> => {
     if (!project) return false;
+    if (isLocalOnlyProjectId(project.id)) {
+      setLastError('Kontrolleri çalıştırmak için önce yerel taslağı sunucuyla eşitleyin.');
+      return false;
+    }
     setIsLoading(true);
     setLastError(null);
     try {
@@ -622,6 +725,10 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       rationale: string
     ): Promise<boolean> => {
       if (!project) return false;
+      if (isLocalOnlyProjectId(project.id)) {
+        setLastError('Bulgu incelemesi kaydetmek için önce yerel taslağı sunucuyla eşitleyin.');
+        return false;
+      }
       setIsLoading(true);
       setLastError(null);
       try {
@@ -657,6 +764,12 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
 
   const approveProject = useCallback(async (): Promise<boolean> => {
     if (!project) return false;
+    if (isLocalOnlyProjectId(project.id)) {
+      setLastError(
+        'Yerel (çevrimdışı) taslaklar onay yetkisi taşımaz. Önce taslağı sunucuyla eşitleyin.'
+      );
+      return false;
+    }
     setIsLoading(true);
     setLastError(null);
     try {
@@ -700,6 +813,10 @@ export function ProjectWorkflowProvider({ children }: { children: React.ReactNod
       preview_confirmed: boolean;
     }): Promise<ExportArtifact | null> => {
       if (!project) return null;
+      if (isLocalOnlyProjectId(project.id)) {
+        setLastError('Çıktı üretmek için önce yerel taslağı sunucuyla eşitleyin.');
+        return null;
+      }
       setIsLoading(true);
       setLastError(null);
       try {

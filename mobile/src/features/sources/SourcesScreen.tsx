@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -174,6 +174,7 @@ export function SourcesScreen({ navigation }: Props) {
       mime_type: 'image/jpeg',
       size_bytes: fileSize ?? undefined,
       page_count: 1,
+      contrast_preset: edited.contrastPreset,
     });
   };
 

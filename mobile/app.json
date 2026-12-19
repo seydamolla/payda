@@ -22,7 +22,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Çalışma kağıdı ve ders materyali görsellerini seçmek için galeri erişimi gereklidir.",
+          "cameraPermission": "Ders materyali fotoğrafı çekmek için kamera erişimi gereklidir.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

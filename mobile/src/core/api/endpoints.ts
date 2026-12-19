@@ -39,6 +39,7 @@ export interface UploadFileSourcePayload {
   mime_type: string;
   size_bytes?: number;
   page_count?: number;
+  contrast_preset?: 'normal' | 'high' | 'document';
 }
 
 export interface UpdateSourceBlocksPayload {
@@ -105,6 +106,15 @@ export function createPaydaApi(client: PaydaApiClient = defaultApiClient) {
       });
     },
 
+    syncDraft(project: Project, baseRev: number): Promise<Project> {
+      return client.request<Project>({
+        method: 'POST',
+        path: '/projects/sync-draft',
+        baseRev,
+        body: { project_snapshot: project },
+      });
+    },
+
     listProjects(): Promise<Project[]> {
       return client.request<Project[]>({
         method: 'GET',
@@ -147,6 +157,9 @@ export function createPaydaApi(client: PaydaApiClient = defaultApiClient) {
       }
       if (typeof payload.size_bytes === 'number') {
         formData.append('size_bytes', String(payload.size_bytes));
+      }
+      if (payload.contrast_preset) {
+        formData.append('contrast_preset', payload.contrast_preset);
       }
       formData.append('file', {
         uri: payload.uri,

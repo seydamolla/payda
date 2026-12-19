@@ -126,6 +126,8 @@ class GeneratedVariant(BaseModel):
     kind: VariantKind
     label: str = Field(min_length=1, max_length=120)
     supports: VariantSupportConfig
+    material_intro: str = ""
+    second_language_note: str | None = None
     items: list[GeneratedItem] = Field(min_length=1)
     estimated_pages: float = Field(gt=0)
 

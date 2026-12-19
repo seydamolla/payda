@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -280,6 +280,8 @@ export function ReviewScreen({ navigation }: Props) {
               </TouchableOpacity>
             </View>
 
+            {activeVariant?.material_intro ? <Text style={styles.itemPrompt}>{activeVariant.material_intro}</Text> : null}
+            {activeVariant?.second_language_note ? <Text style={styles.itemPrompt}>{activeVariant.second_language_note}</Text> : null}
             {(activeVariant?.items ?? []).map((item) => {
               const isEditing = editingItemId === item.id;
               return (
@@ -327,6 +329,15 @@ export function ReviewScreen({ navigation }: Props) {
                   ) : (
                     <Text style={styles.itemPrompt}>{item.prompt}</Text>
                   )}
+                  {(item.choices ?? []).map((choice, index) => (
+                    <Text key={index} style={styles.itemPrompt}>{String.fromCharCode(65 + index)}) {choice}</Text>
+                  ))}
+                  {(item.hints ?? []).map((hint, index) => (
+                    <Text key={index} style={styles.sourceRefText}>İpucu: {hint}</Text>
+                  ))}
+                  {(item.step_guides ?? []).map((step, index) => (
+                    <Text key={index} style={styles.sourceRefText}>{step}</Text>
+                  ))}
 
                   {item.source_refs.length > 0 ? (
                     <View style={styles.sourceRefBox}>

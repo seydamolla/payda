@@ -83,6 +83,10 @@ class ContentGenerator:
             hits = find_forbidden_terms(draft.material_intro)
             if hits:
                 issues.append(f"Giriş metninde yasaklı ifade: {', '.join(hits)}")
+        if draft.second_language_note:
+            hits = find_forbidden_terms(draft.second_language_note)
+            if hits:
+                issues.append(f"İkinci dil notunda yasaklı ifade: {', '.join(hits)}")
 
         for idx, item in enumerate(draft.items, start=1):
             all_texts = [item.prompt, item.teacher_answer, item.explanation, *item.hints, *item.step_guides]
@@ -419,7 +423,10 @@ class ContentGenerator:
                 locked_items=existing_items,
                 regenerate_item_id=request.regenerate_item_id,
             )
-            variants.append(variant)
+            variants.append(variant.model_copy(update={
+                "material_intro": draft.material_intro.strip(),
+                "second_language_note": draft.second_language_note if supports.second_language else None,
+            }))
             teacher_answer_keys[kind] = keys
 
             for issue in residual_issues:

@@ -6,6 +6,7 @@ import { PaydaApiError } from '../src/core/api/errors';
 import { safeLogger } from '../src/core/logging/safeLogger';
 import {
   assertApproveAllowed,
+  isLocalOnlyProjectId,
   KeyValueStorage,
   OfflineDraftStore,
   reconcileDraftWithServer,
@@ -334,4 +335,51 @@ test('Privacy logger redacts source text and PII, and terminology guard flags fo
     }),
     '3 kontrol geçti, 2 alan öğretmen incelemesi bekliyor'
   );
+});
+
+test('isLocalOnlyProjectId distinguishes offline local drafts from server projects', () => {
+  assert.equal(isLocalOnlyProjectId('local-1734619000000'), true);
+  assert.equal(isLocalOnlyProjectId('proj-abc12345'), false);
+  assert.equal(isLocalOnlyProjectId(null), false);
+  assert.equal(isLocalOnlyProjectId(undefined), false);
+});
+
+test('uploadFileSource forwards base_rev and contrast_preset in FormData', async () => {
+  let capturedBody: BodyInit | null | undefined;
+  let capturedUrl = '';
+  const client = new PaydaApiClient({
+    baseUrl: 'http://localhost:8000/api/v1',
+    fetchImpl: async (input, init) => {
+      capturedUrl = String(input);
+      capturedBody = init?.body;
+      return new Response(
+        JSON.stringify({
+          id: 'src-1',
+          project_id: 'proj-1',
+          kind: 'image',
+          blocks: [],
+          created_at: '2026-12-19T12:00:00Z',
+        }),
+        { status: 201 }
+      );
+    },
+  });
+  const api = createPaydaApi(client);
+
+  await api.uploadFileSource('proj-1', {
+    base_rev: 2,
+    kind: 'image',
+    uri: 'file:///tmp/sample.jpg',
+    name: 'sample.jpg',
+    mime_type: 'image/jpeg',
+    size_bytes: 1024,
+    page_count: 1,
+    contrast_preset: 'document',
+  });
+
+  assert.equal(capturedUrl, 'http://localhost:8000/api/v1/projects/proj-1/sources');
+  assert.ok(capturedBody instanceof FormData);
+  assert.equal(capturedBody.get('base_rev'), '2');
+  assert.equal(capturedBody.get('contrast_preset'), 'document');
+  assert.equal(capturedBody.get('kind'), 'image');
 });

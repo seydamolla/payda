@@ -5,6 +5,11 @@ const DRAFT_PREFIX = 'payda_v4:draft:';
 const RECENT_SUBJECTS_KEY = 'payda_v4:recent_subjects';
 const ACTIVE_PROJECT_ID_KEY = 'payda_v4:active_project_id';
 const MAX_RECENT_SUBJECTS = 8;
+const LOCAL_PROJECT_PREFIX = 'local-';
+
+export function isLocalOnlyProjectId(projectId: string | null | undefined): boolean {
+  return typeof projectId === 'string' && projectId.startsWith(LOCAL_PROJECT_PREFIX);
+}
 
 export interface KeyValueStorage {
   getItem(key: string): Promise<string | null>;

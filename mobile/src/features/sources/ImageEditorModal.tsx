@@ -61,13 +61,17 @@ export function ImageEditorModal({
     if (!imageUri) return;
     setIsProcessing(true);
     try {
-      const ctx = ImageManipulator.manipulate(imageUri);
+      const maxDecodeWidth = 1600;
+      const ctx = ImageManipulator.manipulate(imageUri, { maxWidth: maxDecodeWidth });
       if (rotationDeg !== 0) {
         ctx.rotate(rotationDeg);
       }
 
-      const safeWidth = Math.max(initialWidth, 100);
-      const safeHeight = Math.max(initialHeight, 100);
+      const rawWidth = Math.max(initialWidth, 100);
+      const rawHeight = Math.max(initialHeight, 100);
+      const scale = rawWidth > maxDecodeWidth ? maxDecodeWidth / rawWidth : 1;
+      const safeWidth = Math.max(Math.round(rawWidth * scale), 100);
+      const safeHeight = Math.max(Math.round(rawHeight * scale), 100);
       const normalizedRotated = Math.abs(rotationDeg) % 180 === 90;
       const baseW = normalizedRotated ? safeHeight : safeWidth;
       const baseH = normalizedRotated ? safeWidth : safeHeight;
@@ -135,10 +139,7 @@ export function ImageEditorModal({
             {previewUri ? (
               <Image
                 source={{ uri: previewUri }}
-                style={[
-                  styles.previewImage,
-                  contrastPreset === 'high' && styles.highContrastOverlay,
-                ]}
+                style={styles.previewImage}
                 resizeMode="contain"
               />
             ) : null}
@@ -226,6 +227,9 @@ export function ImageEditorModal({
               </TouchableOpacity>
             ))}
           </View>
+          <Text style={styles.hintText}>
+            Kırpma ve döndürme cihazda anında uygulanır; kontrast ve belge netliği iyileştirmesi sunucuya yükleme sırasında işlenir.
+          </Text>
         </ScrollView>
 
         <View style={styles.footer}>
@@ -287,8 +291,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  highContrastOverlay: {
-    opacity: 0.94,
+  hintText: {
+    fontSize: 11,
+    color: colors.textMuted,
+    marginTop: spacing.xs + 2,
+    lineHeight: 16,
   },
   sectionLabel: {
     fontSize: 13,

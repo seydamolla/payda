@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import database as db, generation, jobs
-from . import review
+from . import review, exports
 from .schemas import Mutation, Revision, Finding, EditRevision, Decision, Report
 from .schemas import Generate, Job, Accepted
 from .schemas import AddText, CreateProject, EditSource, Problem, Project, Source
@@ -57,7 +57,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
 
     app = FastAPI(
         title="PAYDA • Proje ve kaynak API",
-        version="1.2.0",
+        version="1.3.0",
         description="Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.",
         servers=[{"url": "http://127.0.0.1:8000"}],
         lifespan=lifespan,
@@ -184,6 +184,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
         with engine.begin() as conn:
             return review.apply(conn, pid, body, "approve")
 
+    api.include_router(exports.routes(engine))
     app.include_router(api)
     return app
 

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: PAYDA • Proje ve kaynak API
   description: Tek bilgisayarda yerel geliştirme. Kullanıcı hesabı yok.
-  version: 1.2.0
+  version: 1.3.0
 servers:
 - url: http://127.0.0.1:8000
 paths:
@@ -2249,6 +2249,485 @@ paths:
                 - instance
                 title: Problem
                 type: object
+  /api/v1/projects/{pid}/exports/preview:
+    post:
+      summary: Preview
+      operationId: preview_api_v1_projects__pid__exports_preview_post
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Pid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preview'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+  /api/v1/projects/{pid}/exports:
+    post:
+      summary: Create Export
+      operationId: create_export_api_v1_projects__pid__exports_post
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Pid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Export'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+  /api/v1/exports/{eid}:
+    get:
+      summary: Download
+      operationId: download_api_v1_exports__eid__get
+      parameters:
+      - name: eid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Eid
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
 components:
   schemas:
     Accepted:
@@ -2295,6 +2774,63 @@ components:
       - kind
       - text
       title: AddText
+    Artifact:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        rev:
+          type: integer
+          title: Rev
+        kind:
+          type: string
+          enum:
+          - student_pdf
+          - teacher_key
+          - board
+          title: Kind
+        variant_kind:
+          anyOf:
+          - type: string
+            enum:
+            - standard
+            - supported
+          - type: 'null'
+          title: Variant Kind
+        copy_count:
+          type: integer
+          title: Copy Count
+        page_count:
+          type: integer
+          title: Page Count
+        download_url:
+          type: string
+          title: Download Url
+        filename:
+          type: string
+          title: Filename
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - project_id
+      - rev
+      - kind
+      - copy_count
+      - page_count
+      - download_url
+      - filename
+      - created_at
+      title: Artifact
     Block:
       properties:
         id:
@@ -2551,6 +3087,44 @@ components:
       - base_rev
       - blocks
       title: EditSource
+    Export:
+      properties:
+        base_rev:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Base Rev
+        kind:
+          type: string
+          enum:
+          - student_pdf
+          - teacher_key
+          - board
+          title: Kind
+        variant_kind:
+          anyOf:
+          - type: string
+            enum:
+            - standard
+            - supported
+          - type: 'null'
+          title: Variant Kind
+        copy_count:
+          type: integer
+          maximum: 100.0
+          minimum: 1.0
+          title: Copy Count
+          default: 1
+        preview_confirmed:
+          type: boolean
+          title: Preview Confirmed
+      additionalProperties: false
+      type: object
+      required:
+      - base_rev
+      - kind
+      - preview_confirmed
+      title: Export
     Finding:
       properties:
         id:
@@ -2757,6 +3331,34 @@ components:
       additionalProperties: false
       type: object
       title: Preferences
+    Preview:
+      properties:
+        base_rev:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Base Rev
+        kind:
+          type: string
+          enum:
+          - student_pdf
+          - teacher_key
+          - board
+          title: Kind
+        variant_kind:
+          anyOf:
+          - type: string
+            enum:
+            - standard
+            - supported
+          - type: 'null'
+          title: Variant Kind
+      additionalProperties: false
+      type: object
+      required:
+      - base_rev
+      - kind
+      title: Preview
     Project:
       properties:
         subject:

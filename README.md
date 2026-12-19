@@ -1,4 +1,4 @@
-# PAYDA · Backend · 3. adım
+# PAYDA · Backend · 4. adım
 
 Tek bilgisayarda, örnek verilerle geliştirme. Veri akışı: Project → Source → Block → Job → Revision.
 Her ders adı serbesttir. Mobil istemcinin mevcut sınıf ve dil seçenekleri geçerlidir.
@@ -89,7 +89,7 @@ Tüm yollar /api/v1/projects/{id} altında. Yazarken son base_rev değerini gön
 4. POST /findings/{fid}/review için base_rev, status (RESOLVED veya ACKNOWLEDGED)
    ve boş olmayan rationale gönderin. Ardından projeyi yenileyin.
 5. POST /approve için yalnızca base_rev gönderin. Açık bulgu kalmadıysa durum APPROVED olur.
-   Baskı için ilgili sürümün approved_rev ile aynı olması gerekir. PDF henüz üretilmez.
+   Baskı için ilgili sürümün approved_rev ile aynı olması gerekir.
 
 İçerik değişirse inceleme tekrar açılır. Kaynak değişikliği kilitli sorular dahil mevcut
 taslağı ve onayı kaldırır. Eski sürümlerin arşivi tutulmaz. Onay yerel bir iş akışı
@@ -99,7 +99,7 @@ durumudur. Kullanıcı kimliği doğrulanmaz.
 
 Kimlik doğrulama, istek kotası ve ağ üzerinden kullanım bu yerel aşamada yok.
 Gerçek öğrenci verisi kullanmayın. Telefonda localhost bilgisayara bağlanmaz.
-Dosya yükleme ve OCR Ceyhun ile entegre edilecek. Ekip modeli, kapsamlı kalite denetimi ve PDF henüz bağlı değil.
+Dosya yükleme ve OCR Ceyhun ile entegre edilecek. Ekip modeli ve kapsamlı kalite denetimi henüz bağlı değil.
 
 ## Kalite deneyi
 
@@ -108,3 +108,28 @@ destekli soru olarak “Kitapları neden çantasına koydu?” üretti. İkisi d
 kontrolünü geçti. Yalnız sözcük sırasının değişmesi adım adım destek sağlamaz.
 Öğretmen incelemesinde bu çifti düzenleyin. Gelecekteki kalite modülü için
 bu örneği yetersiz destek olarak değerlendirin.
+
+## PDF ve baskı
+
+Arial veya DejaVu Sans gereklidir. Örnekleri üretmek için proje kökünde
+`python -m examples.print_demo` çalıştırın. Kurgu sorularla hazırlanan dosyalar
+output/pdf altında oluşur. Bu örnek komutu gerçek projeleri okumaz.
+
+Onaylı projenin güncel rev değerini kullanın. Aşağıdaki yollar /api/v1 altındadır.
+
+1. POST /projects/{pid}/exports/preview isteği için
+   `{"base_rev":5,"kind":"student_pdf","variant_kind":"supported"}` gönderin.
+   PDF doğrudan döner. Diğer öğrenci sürümü standard olarak seçilir.
+   board ve teacher_key için variant_kind göndermeyin. Tahta standart soruları,
+   anahtar iki sürümün soru ve yanıtlarını ayrı sayfalarda gösterir.
+2. POST /projects/{pid}/exports için aynı gövdeye preview_confirmed (true)
+   ve copy_count (1–100) ekleyin. Bu onay istemcinin beyanıdır.
+   PDF tek nüshadır. Kopya adedi yazdırma ayarıdır. page_count tek nüsha içindir.
+3. Dönen download_url adresinden PDF dosyasını alın. Sunucu yalnız bağlantı
+   bilgilerini saklar ve indirmede onaylı sürümü yeniden denetler.
+   Değişen projelerde bağlantı geçersiz olur. İndirilmiş dosyalar cihazda kalır.
+
+Öğrenci ve tahta çıktısına öğretmen yanıt alanı, kaynak ve inceleme gerekçesi
+aktarılmaz. Soru veya seçenek içine yazılan içeriği öğretmen kontrol etmelidir.
+Kimlik doğrulaması yoktur. Yerel öğretmen uygulamasını öğrencilere açmayın.
+Başlıklar Türkçedir. Arapça ve yazı tipinde bulunmayan karakterler için 422 döner.

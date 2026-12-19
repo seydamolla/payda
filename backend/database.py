@@ -22,6 +22,15 @@ class Projects(Base):
     sources: Mapped[list] = mapped_column(JSON)
 
 
+class Exports(Base):
+    __tablename__ = "exports"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(String, index=True)
+    rev: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String)
+    variant: Mapped[str | None] = mapped_column(String)
+
+
 class Jobs(Base):
     __tablename__ = "jobs"
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -79,6 +88,7 @@ def recent(conn, limit, offset):
 
 
 def remove(conn, pid):
+    conn.execute(delete(Exports).where(Exports.project_id == str(pid)))
     conn.execute(delete(Jobs).where(Jobs.project_id == str(pid)))
     if not conn.execute(delete(Projects).where(Projects.id == str(pid))).rowcount:
         raise HTTPException(404, "Proje bulunamadı.")

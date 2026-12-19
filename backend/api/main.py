@@ -122,6 +122,7 @@ def create_app(
         ollama_ok = ollama.is_available()
         return {
             "status": "ok",
+            "service": "payda-mobile",
             "ollama_available": ollama_ok,
             "installed_models": manager.list_installed_models() if ollama_ok else [],
             "gpu_available": hw.gpu_available,
@@ -131,6 +132,10 @@ def create_app(
         }
 
     router = APIRouter(prefix="/api/v1")
+
+    @router.get("/capabilities")
+    def capabilities():
+        return {"service": "payda-mobile", "capabilities": ["projects", "sync-draft"]}
 
     def _reject_forbidden_terms(text: str, field_name: str) -> None:
         hits = find_forbidden_terms(text)

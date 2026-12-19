@@ -94,6 +94,23 @@ export class PaydaApiClient {
     });
 
     try {
+      // Recheck before every write. The server behind the same address may have changed.
+      if (method !== 'GET') {
+        const probe = await this.fetchImpl(this.baseUrl + '/capabilities', {
+          method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal,
+        });
+        if (probe.status >= 500) throw mapHttpError(probe.status, {});
+        const info = probe.ok ? await probe.json().catch(() => null) : null;
+        if (info?.service !== 'payda-mobile' || !Array.isArray(info.capabilities) ||
+            !info.capabilities.includes('projects') || !info.capabilities.includes('sync-draft')) {
+          throw new PaydaApiError({
+            code: 'WRONG_SERVICE',
+            userMessage: 'Mobil API doğrulanamadı. Bilgisayarda backend.api.main:app servisini başlatın. ' +
+              'EXPO_PUBLIC_API_BASE_URL için mobil API adresini kullanın (varsayılan port 8000, yol /api/v1). ' +
+              connectionHint(this.baseUrl),
+          });
+        }
+      }
       const response = await this.fetchImpl(url, {
         method,
         headers: requestHeaders,

@@ -143,6 +143,8 @@ def test_full_api_workflow_and_export_separation(tmp_path: Path) -> None:
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
+    assert health.json()["service"] == "payda-mobile"
+    assert "sync-draft" in client.get("/api/v1/capabilities").json()["capabilities"]
 
     # 2. Forbidden term blocked on project creation (422)
     bad_proj = client.post(

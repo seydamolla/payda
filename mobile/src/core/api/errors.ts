@@ -1,4 +1,5 @@
 export type ApiErrorCode =
+  | 'WRONG_SERVICE'
   | 'REVISION_CONFLICT'
   | 'PAYLOAD_TOO_LARGE'
   | 'VALIDATION_OR_CONTENT_BLOCK'

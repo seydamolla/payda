@@ -117,3 +117,10 @@ PAYDA öğretmenin eğitim materyali hazırlama sürecini destekler. Öğrencile
 Aynı ders adı iki serviste bağımsız projeler oluşturur. Tarayıcı taslağını sunucuya aktarırken dönen kimliği saklayın. Bir servisin proje kimliğini diğerine göndermeyin. Sınıf anahtarları kalıcı kullanıcı hesabı sağlamaz. Ortak depoya geçiş için önce yedek, kimlik eşlemesi, taşıma ve geri dönüş planı gerekir.
 
 Mobil üretimde hedef, baş ve son boşluklar temizlendikten sonra 5–800 karakter olmalı. Sınır dışındaki istekler kuyruğa girmeden 422 döner.
+
+
+### Sunucuyu doğrulama
+
+Expo, kayıt ve eşitleme öncesinde yapılandırılmış adresin `/capabilities` yoluna içeriksiz bir GET gönderir. Mobil API yanıtında `payda-mobile`, `projects` ve `sync-draft` beklenir. Eski bir servis çalışıyorsa mobil API’yi de güncelleyin. Web atölyesi `payda-web` döndürür. Yanlış servise kayıt veya taslak gönderilmez.
+
+Android telefonda localhost cihazın kendisidir. USB hata ayıklaması yetkilendirilmişse bilgisayarda `adb reverse tcp:8000 tcp:8000` çalıştırıp mobil API için `http://127.0.0.1:8000/api/v1` kullanın. Güvenilir yerel ağda `EXPO_PUBLIC_API_BASE_URL` değerini kendi bilgisayarınızın erişilebilir mobil API adresine ayarlayın ve Expo’yu yeniden başlatın. Web QR katılımı ayrı bir oturumdur. Bu kontrol otomatik proje aktarımı sağlamaz.

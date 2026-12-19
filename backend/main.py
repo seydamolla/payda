@@ -115,6 +115,10 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
     }
     api = APIRouter(prefix="/api/v1", responses=errors)
 
+    @api.get("/capabilities")
+    def capabilities():
+        return {"service": "payda-web", "capabilities": ["materials", "workshop"]}
+
     @api.get("/health")
     def health() -> dict[str, str]:
         with engine.connect() as conn:
@@ -122,6 +126,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
         return {
             "status": "ok",
             "database": "ok",
+            "service": "payda-web",
             "ai": "local_adapter",
             "model_status": "checked_on_generation",
             "worker": "stopped" if app.state.worker_task.done() else "running",

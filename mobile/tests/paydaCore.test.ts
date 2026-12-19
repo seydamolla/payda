@@ -24,6 +24,10 @@ import {
 } from '../src/core/validation/terminologyGuard';
 import type { Project } from '../src/domain/models';
 
+function mobileCapabilities() {
+  return new Response(JSON.stringify({service: 'payda-mobile', capabilities: ['projects', 'sync-draft']}));
+}
+
 function createMemoryStorage(): KeyValueStorage {
   const store = new Map<string, string>();
   return {
@@ -132,7 +136,8 @@ test('API client maps 409, 413, 422, 503 into Turkish PaydaApiError', async () =
   for (const tc of cases) {
     const client = new PaydaApiClient({
       baseUrl: 'http://localhost:8000/api/v1',
-      fetchImpl: async () => new Response(tc.body, { status: tc.status }),
+      fetchImpl: async (input) => String(input).endsWith('/capabilities')
+        ? mobileCapabilities() : new Response(tc.body, { status: tc.status }),
     });
 
     await assert.rejects(
@@ -159,6 +164,7 @@ test('Endpoints send base_rev and call expected /api/v1 paths', async () => {
   const client = new PaydaApiClient({
     baseUrl: 'http://localhost:8000/api/v1',
     fetchImpl: async (input, init) => {
+      if (String(input).endsWith('/capabilities')) return mobileCapabilities();
       recorded.push({
         url: String(input),
         method: init?.method ?? 'GET',
@@ -352,6 +358,7 @@ test('uploadFileSource forwards base_rev and contrast_preset in FormData', async
   const client = new PaydaApiClient({
     baseUrl: 'http://localhost:8000/api/v1',
     fetchImpl: async (input, init) => {
+      if (String(input).endsWith('/capabilities')) return mobileCapabilities();
       capturedUrl = String(input);
       capturedBody = init?.body;
       return new Response(
@@ -439,7 +446,8 @@ test('physical USB connection hint uses configured loopback port only', () => {
 
 test('generation trims goals and validates boundaries before sending HTTP', async () => {
   const sent: string[] = [];
-  const api = createPaydaApi(new PaydaApiClient({ fetchImpl: async (_, init) => {
+  const api = createPaydaApi(new PaydaApiClient({ fetchImpl: async (input, init) => {
+    if (String(input).endsWith("/capabilities")) return mobileCapabilities();
     sent.push(JSON.parse(String(init?.body)).learning_goal);
     return new Response('{}');
   }}));
@@ -512,4 +520,20 @@ test('all pending projects survive restart independently of active project and r
   await reopened.syncPending(b.project_snapshot, b, async p => ({ ...p, id: 'server-6', rev: 1 }));
   assert.equal((await reopened.listPending()).length, 6);
   assert.ok(await reopened.getDraft('local-0'));
+});
+
+
+test('wrong service never receives an offline draft or project mutation', async () => {
+  for (const service of [{ service: 'payda-web' }, { service: 'payda-mobile', capabilities: [] }]) {
+    const calls: string[] = [];
+    const api = createPaydaApi(new PaydaApiClient({ fetchImpl: async (input, init) => {
+      calls.push(String(input));
+      assert.ok(!init?.body);
+      return new Response(JSON.stringify(service));
+    }}));
+    await assert.rejects(() => api.syncDraft(makeProject(), 1), err =>
+      err instanceof PaydaApiError && err.code === 'WRONG_SERVICE');
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].endsWith('/api/v1/capabilities'));
+  }
 });

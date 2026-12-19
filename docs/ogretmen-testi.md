@@ -1,0 +1,63 @@
+# Öğretmen Doğrulama Testi · Yanılgı Etiketleri ve Okuma Desteği
+
+Tarih: 19 Aralık 2026 · Dal: `feat/diagnostics`
+
+> [!IMPORTANT]
+> **Durum: Gerçek öğretmen / öğrenci verisi henüz toplanmadı (`0 / 15–20` cevap).**
+> Hiçbir sayı, öğrenci yanıtı veya öğretmen yorumu **uydurulmamıştır**. Bu dosya, öğretmenden adsız sınıf yanıtları geldiğinde doldurulmaya hazır şablondur.
+
+---
+
+## 1. Öğretmene verilecek sorular (yüzde örneği)
+
+1. **İlk soru (`initial`):** 100 TL’lik bir ürün önce %20 zamlanıyor, sonra yeni fiyatı üzerinden %20 indirime giriyor. Son fiyat kaç TL?  
+   - Şıklar: `96 TL` (doğru), `100 TL` (**Y1**), `80 TL` (**Y2**)
+2. **Sade ikiz (`plain`):** 60 TL. Önce %50 zam. Sonra %50 indirim. Son fiyat kaç TL?  
+   - Şıklar: `45 TL` (doğru), `60 TL` (**Y1**), `30 TL` (**Y2**)
+3. **Takip sorusu (`probe`):** 40 TL’lik bir ürün önce %50 zamlanıyor. Yeni fiyat üzerinden %50 indirim yapılırsa son fiyat kaç TL olur?  
+   - Şıklar: `30 TL` (doğru), `20 TL` (**Y2**), `15 TL` (**Y3**)
+4. **Yeni örnek (`transfer`):** 200 TL’lik bir çanta önce %10 zamlanıyor. Ardından yeni fiyatı üzerinden %10 indirim uygulanıyor. Kaç TL ödenir?  
+   - Şıklar: `198 TL` (doğru), `200 TL` (**Y1**), `180 TL` (**Y2**)
+
+## 2. Etiket sözlüğü (öğretmene gösterilecek)
+
+- **Y1:** Zam ve indirim aynı oranda olduğu için birbirini götürüyor sanıyor. *(Destek: yöntem)*
+- **Y2:** Zam adımını atlayıp yalnızca indirimi uyguluyor. *(Destek: temel bilgi)*
+- **Y3:** Yeni fiyatta indirim adımını iki kez uygulayıp yarısının yarısını alıyor. *(Destek: temel bilgi)*
+
+---
+
+## 3. Adsız öğrenci cevapları kayıt tablosu (doldurulacak)
+
+*Öğrenci adı, numarası veya sınıf dışı kişisel bilgi yazılmaz. Her yanlış cevap için öğretmene "Bu hata hangi etiket?" sorusu sorulur.*
+
+| # | Soru (`initial` / `plain` / `probe` / `transfer`) | Seçilen şık | Sistem etiketi | Öğretmen etiketi | Eşleşti mi? (`Evet` / `Hayır`) |
+|---:|---|---|---|---|---|
+| 1 | — | — | — | — | — |
+| 2 | — | — | — | — | — |
+| 3 | — | — | — | — | — |
+| 4 | — | — | — | — | — |
+| 5 | — | — | — | — | — |
+| 6 | — | — | — | — | — |
+| 7 | — | — | — | — | — |
+| 8 | — | — | — | — | — |
+| 9 | — | — | — | — | — |
+| 10 | — | — | — | — | — |
+| 11 | — | — | — | — | — |
+| 12 | — | — | — | — | — |
+| 13 | — | — | — | — | — |
+| 14 | — | — | — | — | — |
+| 15 | — | — | — | — | — |
+| 16 | — | — | — | — | — |
+| 17 | — | — | — | — | — |
+| 18 | — | — | — | — | — |
+| 19 | — | — | — | — | — |
+| 20 | — | — | — | — | — |
+
+## 4. Özet ve okuma güçlüğü sorusu (henüz doldurulmadı)
+
+- **Toplanan adsız yanlış cevap sayısı:** `0` *(henüz toplanmadı)*
+- **Öğretmenin doğru bulduğu etiket sayısı:** `—` *(henüz ölçülmedi)*
+- **Etiket uyum oranı:** `—` *(henüz ölçülmedi)*
+- **Soruyu okuyamayan / uzun metinde takılan öğrenci örneği var mı?** *Henüz öğretmene sorulmadı.*
+- **Öğretmenin önerdiği yeni etiket veya not:** *Henüz alınmadı.*

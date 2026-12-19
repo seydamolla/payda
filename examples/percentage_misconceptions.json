@@ -1,0 +1,83 @@
+{
+  "lesson": {
+    "skill": "Ardışık yüzde değişimleri",
+    "initial": {
+      "prompt": "100 TL’lik bir ürün önce %20 zamlanıyor, sonra yeni fiyatı üzerinden %20 indirime giriyor. Son fiyat kaç TL?",
+      "correct": "96 TL",
+      "wrong": ["100 TL", "80 TL"],
+      "wrong_tags": ["Y1", "Y2"],
+      "explanation": "Zamdan sonra fiyat 120 TL olur. İndirim 120 TL’nin %20’si, yani 24 TL. Son fiyat 96 TL."
+    },
+    "plain": {
+      "prompt": "60 TL. Önce %50 zam. Sonra %50 indirim. Son fiyat kaç TL?",
+      "correct": "45 TL",
+      "wrong": ["60 TL", "30 TL"],
+      "wrong_tags": ["Y1", "Y2"],
+      "explanation": "60 TL’nin yarısı 30 TL, zam sonrası 90 TL olur. 90 TL’nin yarısı 45 TL çıkınca 45 TL kalır."
+    },
+    "probe": {
+      "prompt": "40 TL’lik bir ürün önce %50 zamlanıyor. Yeni fiyat üzerinden %50 indirim yapılırsa son fiyat kaç TL olur?",
+      "correct": "30 TL",
+      "wrong": ["20 TL", "15 TL"],
+      "wrong_tags": ["Y2", "Y3"],
+      "explanation": "40 TL’nin yarısını ekleyince fiyat 60 TL olur. Yeni fiyatın yarısını çıkarınca 30 TL kalır."
+    },
+    "transfer": {
+      "prompt": "200 TL’lik bir çanta önce %10 zamlanıyor. Ardından yeni fiyatı üzerinden %10 indirim uygulanıyor. Kaç TL ödenir?",
+      "correct": "198 TL",
+      "wrong": ["200 TL", "180 TL"],
+      "wrong_tags": ["Y1", "Y2"],
+      "explanation": "200 + 20 = 220 TL. 220’nin %10’u 22 TL olduğu için 220 − 22 = 198 TL."
+    },
+    "foundation": "Yüzde, yüz eş parçadan kaçını aldığını gösterir. %20 beşte birdir. Önce verilen tutarı beşe böl. Zamda bu payı ekle, indirimde çıkar.",
+    "strategy": "İkinci işlemde başlangıç tutarını kullanma. Her adımın sonunda yeni tutarı yaz. Bir sonraki yüzdeyi bu yeni tutardan hesapla.",
+    "reading": "Soruyu üç kısa adımda oku: 1) Başlangıç fiyatını bul. 2) İlk değişimi (zam) uygulayıp ara fiyatı yaz. 3) İkinci değişimi (indirim) mutlaka bu ara fiyat üzerinden hesapla.",
+    "misconceptions": {
+      "Y1": {
+        "ad": "Zam ve indirim aynı oranda olduğu için birbirini götürüyor sanıyor",
+        "note": "Destek yolu: yöntem (strategy). İlk adım sonunda tutarın değiştiğini, ikinci yüzdenin yeni tabana uygulandığını birlikte gösterin."
+      },
+      "Y2": {
+        "ad": "Zam adımını atlayıp yalnızca indirimi uyguluyor",
+        "note": "Destek yolu: temel bilgi (foundation). İki işlemin sırayla yapıldığını ve önce zamlı ara tutarın bulunması gerektiğini pekiştirin."
+      },
+      "Y3": {
+        "ad": "Yeni fiyatta indirim adımını iki kez uygulayıp yarısının yarısını alıyor",
+        "note": "Destek yolu: temel bilgi (foundation). Zam sonrası oluşan tek ara tutardan yalnızca bir kez yüzde çıkarma yapıldığını örnekleyin."
+      }
+    }
+  },
+  "meta": {
+    "source_commit": "2bb906e",
+    "support_routes": {
+      "Y1": "strategy",
+      "Y2": "foundation",
+      "Y3": "foundation"
+    },
+    "verified_calculations": {
+      "initial": {
+        "96 TL (doğru)": "100 × 1.20 = 120; 120 × 0.80 = 96 TL",
+        "100 TL (Y1)": "100 + 20 − 20 = 100 TL (oranların birbirini götürdüğü varsayımı)",
+        "80 TL (Y2)": "100 − 100 × 0.20 = 80 TL (zam adımı atlandı)"
+      },
+      "plain": {
+        "45 TL (doğru)": "60 × 1.50 = 90; 90 × 0.50 = 45 TL",
+        "60 TL (Y1)": "60 + 30 − 30 = 60 TL (oranların birbirini götürdüğü varsayımı)",
+        "30 TL (Y2)": "60 − 60 × 0.50 = 30 TL (zam adımı atlandı)"
+      },
+      "probe_current_main_40TL": {
+        "30 TL (doğru)": "40 × 1.50 = 60; 60 × 0.50 = 30 TL",
+        "20 TL (Y2)": "40 − 40 × 0.50 = 20 TL (zam adımı atlandı)",
+        "15 TL (Y3)": "40 × 1.50 = 60; 60 × 0.50 × 0.50 = 15 TL (indirim yarısının yarısı olarak iki kez alındı)"
+      },
+      "probe_old_150TL_reference": {
+        "note": "Eski commitlerdeki probe '150 TL’nin %20’si kaç TL?' sorusu için hesap: doğru 30 TL = 150 × 0.20; 20 TL = yüzde sayısının (20) doğrudan TL olarak alınması; 15 TL = 150 × 0.10 (%20 yerine %10 hesaplama veya 30'un yarısını alma). Güncel main (2bb906e) artık 40 TL ± %50 sorusunu kullandığı için lesson.probe buna göre etiketlendi."
+      },
+      "transfer": {
+        "198 TL (doğru)": "200 × 1.10 = 220; 220 × 0.90 = 198 TL",
+        "200 TL (Y1)": "200 + 20 − 20 = 200 TL (oranların birbirini götürdüğü varsayımı)",
+        "180 TL (Y2)": "200 − 200 × 0.10 = 180 TL (zam adımı atlandı)"
+      }
+    }
+  }
+}

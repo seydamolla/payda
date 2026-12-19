@@ -54,6 +54,21 @@ def analyze(text: str, language: str = 'tr', genre: str = 'prose') -> dict:
     }
 
 
+def reading_ease(text: str) -> float:
+    """Return Ateşman readability ease score (higher = easier) from analyze()."""
+    info = analyze(text)
+    if info['score'] is not None:
+        return float(info['score'])
+    # kısa metinde skor oynak: analyze() 10 sözcük altında score=None döndürür;
+    # burada karşılaştırma için aynı Ateşman formülü sözlük değerleriyle hesaplanır.
+    if info['avg_word_syllables'] is not None and info['avg_sentence_words'] is not None:
+        return round(
+            198.825 - 40.175 * info['avg_word_syllables'] - 2.610 * info['avg_sentence_words'],
+            2,
+        )
+    return 0.0
+
+
 def sentence_profile(text: str, language: str = 'tr', genre: str = 'prose') -> dict:
     """Return descriptive sentence-length and word-complexity metrics."""
     del language, genre

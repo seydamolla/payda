@@ -203,7 +203,7 @@ def test_h3_h4_grounding_and_regen_edge_cases(tmp_path, mode):
         draft["items"] *= 2
     raw = json.dumps(draft)
     replies = {
-        "unrelated": [_sample_concept_json("block-2"), raw],
+        "unrelated": [_sample_concept_json("block-2"), raw, raw],
         "too_many": [_sample_concept_json("block-2"), raw, raw],
         "broken": ["{", "{"],
         "corrected": ["{", raw],
@@ -232,11 +232,14 @@ def test_h3_h4_grounding_and_regen_edge_cases(tmp_path, mode):
         assert old.model_dump() in keys
         if mode == "unrelated":
             assert job["status"] == "SUCCEEDED"
-            assert any(f["code"] == "WEAK_SOURCE_REF" and f["severity"] == "warning" for f in rev["findings"])
-        elif mode == "too_many":
-            assert job["status"] == "SUCCEEDED"
-            assert any(f["code"] == "QUESTION_COUNT_MISMATCH" and f["severity"] == "blocking" for f in rev["findings"])
+            assert items[-1]["source_refs"] == []
+            assert any(f["code"] == "MISSING_SOURCE_REF" and f["severity"] == "blocking" for f in rev["findings"])
             assert approval.status_code == 422
+        elif mode == "too_many":
+            # The generator rejects excess items before a new revision is saved.
+            assert job["status"] == "FAILED"
+            assert [i["id"] for i in items] == ["q1", "q2"]
+            assert items == project.current_revision.variants[0].model_dump(mode="json")["items"]
         elif mode == "broken":
             assert job["status"] == "FAILED"
             assert [i["id"] for i in items] == ["q1", "q2"]
@@ -244,3 +247,19 @@ def test_h3_h4_grounding_and_regen_edge_cases(tmp_path, mode):
             assert job["status"] == "SUCCEEDED"
             assert len(items) == 2
             assert approval.status_code == 200
+
+
+def test_stored_revision_still_checks_count_and_weak_references(tmp_path):
+    # A previously saved revision need not have passed the current generator.
+    from backend.api.service import run_deterministic_checks
+
+    app = create_app(data_dir=tmp_path, run_jobs_in_thread=False)
+    item = _existing_item("q1").model_copy(update={
+        "prompt": "Tepsinin satılan ve kalan kesrini bulunuz.",
+        "source_refs": [SourceRef(source_id="source-1", block_id="block-1")],
+    })
+    project = _seed_project(app, [item]).model_copy(update={"question_count": 2})
+    _, findings = run_deterministic_checks(project)
+    issues = {(f.code, f.severity) for f in findings}
+    assert ("WEAK_SOURCE_REF", "warning") in issues
+    assert ("QUESTION_COUNT_MISMATCH", "blocking") in issues

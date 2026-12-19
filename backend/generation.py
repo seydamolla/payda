@@ -1,6 +1,9 @@
 """Asynchronous local generation for web materials."""
 
 import re
+import logging
+import asyncio
+import unicodedata
 import json
 from uuid import uuid4
 
@@ -11,7 +14,11 @@ from .schemas import Input
 from . import planning
 
 from .ai.model_manager import ModelUnavailable, select_local_model
-from .ai.ollama_client import DEFAULT_OLLAMA_URL
+from .ai.ollama_client import DEFAULT_OLLAMA_URL, OllamaClient
+from .ai.schemas import SourceBlockInput
+from .ai.source_tools import select_blocks
+
+logger = logging.getLogger(__name__)
 
 
 class Pair(Input):
@@ -99,7 +106,7 @@ def guide_causal_questions(raw):
     # A model-generated hint can repeat the entire cause, even with a different answer key.
     draft = GuidedDraft.model_validate(raw)
     for item in draft.pairs:
-        if not re.search(r"\b(neden|niçin|niye|hangi (?:amaçla|sebeple|nedenle)|ne için)\b", item.standard, re.I):
+        if not re.search(r"\b(neden|niçin|niye|hangi (?:amaçla|sebeple|nedenle)|ne için|amac\w*|gerekçe\w*)\b", item.standard, re.I):
             raise GuidanceError("Kaynakta geçen eylemi yaz ve nedenini sor. Hedefi kopyalama.")
         reason = " ".join(item.answer.strip(' .!…"“”').casefold().split())
         evidence = " ".join(item.evidence.casefold().split())
@@ -125,9 +132,35 @@ def check_question_goal(question, goal):
         raise GuidanceError("Öğrenme hedefini tekrarlama. Kaynaktaki olayı kullanarak öğrenciye somut bir soru sor.")
 
 
+def _web_passages(task):
+    """Keep the original one-based citation numbers when reducing the prompt."""
+    plan = task["pedagogical_plan"]
+    fixed = task.get("fixed_pair")
+    if fixed:
+        blocks = [{"block": fixed["block"], "text": fixed["evidence"]}]
+    else:
+        source = [SourceBlockInput(id=str(b["block"]), source_id="web", text=b["text"],
+                                   teacher_confirmed=True) for b in task["blocks"] if b["text"].strip()]
+        with OllamaClient() as client:
+            chosen = select_blocks(client, source, plan["learning_goal"])
+        blocks = [{"block": int(b.id), "text": b.text} for b in chosen]
+        for fact in plan["protected_facts"]:
+            if not any(fact in b["text"] for b in blocks):
+                raise GuidanceError("Korunacak ifade seçilen bölümlerde yok. Kaynağı daraltın.")
+    numbers = sorted(planning.numbers(" ".join(b["text"] for b in blocks)))
+    return {**task, "blocks": blocks, "pedagogical_plan": {**plan, "source_numbers": numbers}}
+
+
 async def generate(task, feedback):
     """Return untrusted model data. Never write to the database here."""
-    schema = GuidedDraft.model_json_schema()
+    if not any(block["text"].strip() for block in task["blocks"]):
+        raise GuidanceError("Kaynak olmadan üretim yapılamaz.")
+    if sum(len(b["text"]) for b in task["blocks"]) > 6000:
+        try:
+            task = await asyncio.to_thread(_web_passages, task)
+        except ValueError as exc:
+            raise GuidanceError(str(exc)) from exc
+    schema = Draft.model_json_schema()
     count = task["question_count"]
     schema["properties"]["pairs"].update(minItems=count, maxItems=count)
     payload = {
@@ -138,41 +171,52 @@ async def generate(task, feedback):
             "pedagogical_plan öğrenme hedefini ve beceriyi belirler. output_language dilinde question_count adet soru yaz. "
             "block kaynak numarasıdır. evidence ilgili kaynak ifadesinin birebir kopyasıdır. "
             "standard tek başına anlaşılır bir soru olsun, gerekli verileri açıkça içerip hedeflenen işlemi sorsun. "
-            "guidance öğrencinin ilk adımını açıklayan kısa bir yönergedir. Sayı, sonuç, cevap veya soru içermez. "
+            "supported aynı veriler ve aynı cevap için daha sade, adımlara ayrılmış yeni bir soru olsun. "
+            "Standart soruyu başına bir yönerge ekleyerek tekrarlama. "
             "Yanıtı yalnız answer alanında ver. Çözümü soruda veya yönergede açıklama. "
-            "Olay sıralama istenirse tek tarih yerine olayların sırasını sor."
+            "İki soru da yalnız bir soru işaretiyle bitsin. Farklı soru çiftlerinde aynı soruyu tekrarlama."
         ),
         "prompt": json.dumps(
             {"task": task, "correction": feedback}, ensure_ascii=False
         ),
         "options": {
-            "temperature": 0.2,
-            "seed": 42 if not feedback else 73,
+            "temperature": 0.5,
             "num_ctx": 8192,
             "num_predict": min(4096, 400 * count),
         },
     }
-    payload["system"] += (
-        " standard alanı mutlaka tek bir soru işareti ile bitsin. guidance tek kısa emir cümlesi olsun."
-    )
     goal = task["pedagogical_plan"]["learning_goal"]
-    payload["system"] += " Hedefi soru olarak kopyalama. Kaynaktaki kişi veya kavramı soruda açıkça kullan."
-    causal = task["output_language"] == "tr" and re.search(
-        r"\b(?:neden|sebep)[ -]+sonuç", goal, re.I
-    )
+    causal = task["output_language"] == "tr" and re.search(r"\b(?:neden|sebep)[ -]+sonuç", goal, re.I)
+    payload["system"] += " Öğrenme hedefini soru olarak kopyalama. Kaynaktaki kişi veya kavramı kullan."
     if causal:
         payload["system"] += (
-            " Kaynakta yapılan eylemin gerekçesini sor. Özne + eylemin nesnesi + neden + fiil biçimini kullan. "
-            "Örnek biçim: Ece neden şemsiye aldı? Örneği kopyalama. "
-            "answer alanına gerekçeyi evidence içinden harfi harfine kopyala. "
-            "Örneğin 'Ece ıslanmamak için şemsiye aldı.' ifadesinin gerekçesi 'ıslanmamak için'. "
+            " Eylemin nedenini sor. Gerekçeyi sadece answer alanına kaynaktan aynen kopyala."
+            " Gerekçeyi iki sorunun içinde de verme. supported farklı ifadelerle daha kısa olsun."
         )
-    fields = schema["$defs"]["Scaffold"]["properties"]
-    fields["standard"]["pattern"] = r'^[^?؟"\\]+[?؟]$'
-    fields["guidance"]["pattern"] = r'^[^0-9?؟"\\]+$'
+    for key in ("standard", "supported"):
+        schema["$defs"]["Pair"]["properties"][key]["pattern"] = r'^[^?؟"\\]+[?؟]$'
+    if causal and count == 1 and "fixed_pair" not in task:
+        # Narrow the answer space only for an explicit, unambiguous purpose clause.
+        clauses = [match[1].strip() for block in task["blocks"] for match in re.finditer(
+            r",\s*[\w’']+(?:ı|i|u|ü)\s+([^,.!?]{1,100}(?:mak|mek) için)\b", block["text"], re.I
+        )]
+        properties = schema["$defs"]["Pair"]["properties"]
+        if len(clauses) == 1 and len(clauses[0].split()) <= 6:
+            properties["answer"]["enum"] = clauses
+        for name in ("standard", "supported"):
+            properties[name]["pattern"] = r'^[^.!?؟"\\:]{5,110}[?]$'
+        if len(clauses) == 1:
+            properties["standard"]["pattern"] = r'^[^ ,.!?":]{2,22} neden [^,.!?":]{5,82}[?]$'
+            properties["supported"]["pattern"] = r'^[^ ,.!?？":]{2,22} [^ ,.!?？":]{2,28} niçin [^,.!?？":]{3,56}[?]$'
+        payload["system"] += (
+            " Her soruda tek kısa cümle kur. standard eylemi yapan kişiyi ve yapılan işi açıkça "
+            "belirtip nedenini sorsun. supported aynı eylemin amacını başka sözlerle sorsun. "
+            "Metni tekrar yazma. 'Neden sonuç' ifadesini kullanma."
+        )
     if planning.chronological(task["pedagogical_plan"]):
         payload["system"] += (
-            " Bu bir kronoloji görevi. standard alanında yalnız iki olayın adını ters sırada, noktalı virgülle ayırarak ver. Hangisinin önce gerçekleştiğini sor. Olayları birbirine zaman bağlacıyla bağlama. guidance alanında tarih kullanma. answer iki olayın tarihini ve adını sırayla içermeli."
+            " Kaynaktaki olayların sırasını sor. Her iki soruda olayların tarihlerini ver. "
+            "Yanıt olay adlarını ve tarihlerini doğru sırayla içersin."
         )
     if task["pedagogical_plan"]["protected_facts"]:
         payload["system"] += (
@@ -191,33 +235,64 @@ async def generate(task, feedback):
         payload["system"] += (
             " previous_prompt ile aynı beceriyi ölçen farklı bir soru üret."
         )
+    budget = (len(payload["prompt"]) + len(payload["system"])) // 2 + 256 + payload["options"]["num_predict"]
+    if budget > payload["options"]["num_ctx"]:
+        raise GuidanceError("Bağlam sınırı aşıldı. Daha az kaynak veya soru seçin.")
     async with httpx.AsyncClient(trust_env=False, timeout=100, base_url=DEFAULT_OLLAMA_URL) as client:
         tags = await client.get("/api/tags", timeout=5)
         tags.raise_for_status()
         payload["model"] = select_local_model([
             m["name"] for m in tags.json().get("models", []) if isinstance(m, dict) and m.get("name")
         ])
+        if payload["model"].startswith("qwen3:"):
+            payload["think"] = False
         response = await client.post("/api/generate", json=payload)
         response.raise_for_status()
         result = response.json()
-    if result.get("done_reason") == "length":
+    prompt_tokens = int(result.get("prompt_eval_count") or 0)
+    context = payload["options"]["num_ctx"]
+    logger.info("Ollama web model=%s prompt_eval_count=%d num_ctx=%d", payload["model"], prompt_tokens, context)
+    if result.get("done_reason") == "length" or prompt_tokens + int(result.get("eval_count") or 0) >= context:
         raise ValueError("Yanıt kesildi. Daha kısa sorular üret.")
     raw = json.loads(result.get("response", ""))
     if "fixed_pair" in task:
         fixed = task["fixed_pair"]
         if not isinstance(raw, dict) or set(raw) != {"prompt"}:
             raise ValueError("Geçersiz soru")
-        check_question_goal(raw["prompt"], goal)
         pair = {k: fixed[k] for k in ("block", "answer", "evidence")}
         pair.update(standard=fixed["peer_prompt"], supported=fixed["peer_prompt"])
         pair[task["variant_kind"]] = raw["prompt"]
-        return {"pairs": [pair]}
-    if causal and not planning.chronological(task["pedagogical_plan"]):
-        raw = guide_causal_questions(raw)
-    result = assemble(ground_timeline(task, raw))
-    for pair in result["pairs"]:
-        check_question_goal(pair["standard"], goal)
-    return result
+        raw = {"pairs": [pair]}
+    draft = validate_pairs(raw)
+    for pair in draft["pairs"]:
+        if not any(b["block"] == pair["block"] and pair["evidence"] in b["text"] for b in task["blocks"]):
+            raise GuidanceError("Alıntıyı seçilen bloktan olduğu gibi kopyala.")
+        for field in ("standard", "supported"):
+            check_question_goal(pair[field], goal)
+            if causal:
+                checked = guide_causal_questions({"pairs": [dict(
+                    block=pair["block"], evidence=pair["evidence"], standard=pair[field],
+                    guidance="Metne bak", answer=pair["answer"],
+                )]})
+                pair[field] = checked["pairs"][0]["standard"]
+    return validate_pairs(draft)
+
+
+def validate_pairs(raw):
+    draft = Draft.model_validate(raw)
+    seen = set()
+    for pair in draft.pairs:
+        standard, supported = (" ".join(s.casefold().split()) for s in (pair.standard, pair.supported))
+        for text in (standard, supported):
+            folded = unicodedata.normalize("NFKC", text)
+            if len(re.findall("[?؟]", folded)) != 1 or not folded.endswith(("?", "؟")):
+                raise GuidanceError("Her sürümde tek soru sor.")
+        if standard in supported or supported in standard:
+            raise GuidanceError("Destekli soruyu farklı cümlelerle ve daha küçük adımlarla yeniden yaz.")
+        if standard in seen or supported in seen:
+            raise GuidanceError("Aynı soruyu ikinci kez sorma.")
+        seen.update((standard, supported))
+    return draft.model_dump()
 
 
 def prompt_error(field, answer):

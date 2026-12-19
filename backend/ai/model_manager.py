@@ -277,7 +277,7 @@ class ModelManager:
             keep_alive = "10m"
         elif hw.gpu_available and (hw.vram_total_mb or 0) >= 6_000:
             # RTX 4060 8 GB tier: keep context conservative when host RAM is tight.
-            num_ctx = 3072 if is_low_ram else 4096
+            num_ctx = 3072 if is_low_ram else 8192
             num_batch = 256 if is_low_ram else 512
             num_gpu = 99
             keep_alive = "3m" if is_low_ram else "5m"

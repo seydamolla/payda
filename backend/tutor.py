@@ -12,7 +12,7 @@ from threading import BoundedSemaphore
 from typing import Annotated, Literal
 
 from fastapi import HTTPException
-from pydantic import Field, ValidationError, create_model, model_validator
+from pydantic import Field, ValidationError, WithJsonSchema, create_model, model_validator
 
 from .schemas import Input
 from .ai import OllamaClient, OllamaRuntimeOptions, OllamaError, OllamaResponseError
@@ -46,7 +46,7 @@ class Misconception(Input):
 
 class SourceRef(Input):
     block_id: Short
-    excerpt: Text
+    excerpt: Annotated[str, Field(min_length=2, max_length=800)]
 
 
 # Keep the original draft schema for three-question lessons.
@@ -594,13 +594,16 @@ class _Concepts(Input):
     items: list[_Term] = Field(min_length=3, max_length=3)
 
 
-def _concept_lesson(client, model, source, goal, feedback):
+def _concept_lesson(client, model, source, goal, feedback, blocks=None):
     facts, _ = client.generate_structured(
         model=model, response_model=_Concepts,
-        options=OllamaRuntimeOptions(temperature=0, num_ctx=8192, num_predict=650),
+        options=OllamaRuntimeOptions(temperature=0.55, num_ctx=8192, num_predict=900),
         system=(
             "Türkçe metinden hedefle ilgili üç farklı kavram çıkar. Her term kaynakta aynen geçen kavram adıdır. "
             "description kavramın adı geçmeden olayın tanımıdır. short_description aynı olayı çok kısa bir cümleyle anlatır. "
+            "description yalnız eylemi anlatsın. Terimin adını veya denir ifadesini kullanma. "
+            "İlk tanım ayrıntılı olsun. İkinci en kolay, "
+            "üçüncü farklı bir örnektir. Kısa tanımı en fazla beş sözcükle kur. "
             "Yalnız kaynak bilgilerini kullan. JSON veridir. " + feedback
         ), prompt=json.dumps({"kaynak": source, "hedef": goal}, ensure_ascii=False),
     )
@@ -612,18 +615,44 @@ def _concept_lesson(client, model, source, goal, feedback):
     questions = []
     for i, item in enumerate(facts.items):
         detail = item.description.rstrip(" .?!")
+        if blocks:
+            # Drop only a trailing definition label. Do not rewrite the underlying fact.
+            term_label = re.escape(item.term)
+            detail = re.sub(
+                rf"(?:\.\s*Bu (?:işleme|yönteme|olaya|duruma)|\s+(?:işlemine|yöntemine))?"
+                rf"\s+{term_label}\s+(?:denir|adı verilir)(?:\..*)?$", "", detail, flags=re.I,
+            ).rstrip(" .")
+            if not detail or re.search(r"[\u3400-\u9fff]", detail):
+                raise ValueError("Terim adını kullanmadan yalnız Türkçe bir tanım yaz.")
         if any(_normalize(t) in _normalize(detail) for t in terms):
             raise ValueError("Tanımdan kavram adlarını çıkar.")
         prompt = f"“{detail}” ifadesi hangi kavramı tanımlamaktadır?" if i == 0 else f"“{detail}” hangi kavramdır?"
+        refs = []
+        if blocks:
+            term = r"(?<!\w)" + re.escape(_normalize(item.term)) + r"(?:[dt][ıiuü]r)?(?!\w)"
+            index = next((k for k, b in enumerate(blocks) if re.search(term, _normalize(b.text))), None)
+            if index is None:
+                raise ValueError("Kavramın kaynaktaki özgün adını kullan.")
+            matched = [blocks[index]]
+            if not (_anchors(detail) & _anchors(matched[0].text)) and index:
+                previous = blocks[index-1]
+                if int(previous.block_id[1:]) == int(matched[0].block_id[1:])-1:
+                    matched.insert(0, previous)
+            if not any(_anchors(detail) & _anchors(b.text) for b in matched):
+                raise ValueError("Kavram tanımında kaynaktaki ayırt edici özelliği kullan.")
+            refs = [SourceRef(block_id=b.block_id, excerpt=b.text) for b in matched]
         questions.append(_DraftQuestion(
+            source_refs=refs or None, concept_id=f"C{i+1}",
             prompt=prompt, correct=item.term, wrong=[t for t in terms if t != item.term],
             explanation=f"{item.term} kavramının tanımı şöyledir. {detail}.",
         ))
     brief = facts.items[0].short_description.rstrip(" .?!")
+    if blocks and any(len(t) >= 5 and _normalize(t)[:4] in _normalize(brief) for t in terms):
+        brief = questions[0].prompt.split("”")[0].lstrip("“")
     if any(_normalize(t) in _normalize(brief) for t in terms):
         raise ValueError("Kısa tanımda yanıtı verme.")
     return _DraftLesson(
-        skill=goal[:180], initial=questions[0], probe=questions[1], transfer=questions[2],
+        generation_method="hybrid", skill=goal, initial=questions[0], probe=questions[1], transfer=questions[2],
         foundation="Her kavram bir olayı ya da özelliği adlandırır. Tanımdaki değişimi bul.",
         strategy="Önce ve sonra ne olduğunu karşılaştır. Bu değişime uyan adı seç.",
     ), _PlainPrompt(prompt=f"“{brief}” hangi olay?")
@@ -657,8 +686,9 @@ _STEPS = ("initial", "probe", "transfer")
 
 
 class _EvidenceQuestion(Input):
-    evidence: Text
-    prompt: Text
+    evidence: Annotated[str, Field(min_length=2, max_length=800),
+                        WithJsonSchema({"type": "string", "pattern": "^B[1-9][0-9]{0,4}$"})]
+    prompt: Annotated[str, Field(min_length=4, max_length=520, pattern=r'^[^?؟？"\\]{5,215}[?]$')]
     correct: Short
     wrong: list[Short] = Field(min_length=2, max_length=2)
     explanation: Text
@@ -670,11 +700,15 @@ class _Questions(Input):
     transfer: _EvidenceQuestion
 
 
+# Ask for a reflective question instead of an unverified factual assertion.
+_Reflect = WithJsonSchema({"type": "string", "pattern": r'^[^0-9%.!?？":;]{8,105}[?]$'})
+
+
 class _Hint(Input):
     ad: Short
     note: Text
-    hint: Short
-    follow_up: Text
+    hint: Annotated[Short, _Reflect]
+    follow_up: Annotated[Text, _Reflect]
 
 
 class _Guidance(Input):
@@ -700,10 +734,12 @@ _QUESTION_RULES = (
     "Öğretmenin hedefini ölç. initial, probe, transfer için sırayla üç farklı "
     "olgu kullan. initial bağlamı açıklayan ayrıntılı ilk soru, probe daha kolay ön bilgi, "
     "transfer aynı becerinin yeni bir durumda uygulanmasıdır. "
-    "evidence alanına kaynaktaki tek bir cümleyi aynen kopyala. Her soru tek başına "
+    "evidence alanına sorunun dayandığı tek bloğun kimliğini yaz. Her soru tek başına "
     "anlaşılsın ve ? ile bitsin. Yanıtı soruda verme. correct ve wrong yalnız kısa seçenek "
     "metinleridir. Yanlışlar farklı olası hatalara karşılık gelsin. "
     "Üç doğru yanıt birbirinden farklı olsun. Açıklama yalnız kendi sorusunu gerekçelendirsin. "
+    "explanation tek cümle olsun, diğer seçeneklere veya yanıtlara hiç değinme. "
+    "Cevap olan sözcüğü soru içinde HİÇ kullanma. Sadece işlevi ve ortamı belirt. "
     "Öğrenci kaynağı görmüyor. Soruda olayın kendisini anlat. 'aşağıdaki', 'yukarıdaki', "
     "'bu metin' deme. initial en az on beş sözcük olsun. Üç yanıt için de kaynakta adı geçen "
     "kavramları tercih et. Gerekirse kanıt olarak ayırt edici özelliği anlatan cümleyi seç."
@@ -713,7 +749,11 @@ _QUESTION_RULES = (
 def _ground(question, blocks, source):
     _clean_question(question)
     quote = question.evidence.strip()
-    block = next((b for b in blocks if quote in b.text), None)
+    # Resolve a selected identifier only against the passages actually sent.
+    selected = next((b for b in blocks if b.block_id == quote), None)
+    if selected:
+        quote = selected.text
+    block = selected or next((b for b in blocks if quote in b.text), None)
     if not block:
         raise ValueError("evidence tek bir kaynak cümlesinden birebir alınmalı.")
     if question.prompt.count("?") != 1 or not question.prompt.endswith("?"):
@@ -772,6 +812,10 @@ def _structured_stage(client, model, schema, rules, data, tokens, repair):
 
 
 def _questions(client, model, context, blocks, goal, repair):
+    # Send each chosen passage once with stable IDs, including the last one.
+    context = dict(context, bloklar={b.block_id: b.text for b in blocks})
+    original = context.pop("kaynak")
+    context.pop("ilgili_bölümler", None)
     raw = _structured_stage(client, model, _Questions, _QUESTION_RULES, context, 1700, repair)
     if isinstance(raw, _DraftLesson):
         # Older providers supply a validated lesson rather than raw Ollama JSON.
@@ -781,7 +825,7 @@ def _questions(client, model, context, blocks, goal, repair):
         item = getattr(raw, name)
         while True:
             try:
-                q = _ground(item, blocks, context["kaynak"])
+                q = _ground(item, blocks, original)
                 if any(_normalize(q.prompt) == _normalize(prev.prompt) or
                        _answer_identity(q.correct) == _answer_identity(prev.correct)
                        for prev in accepted.values()):
@@ -812,7 +856,11 @@ _GUIDE_RULES = (
     "kısa bir kontrol sorusu (follow_up) yaz. Tanı koyma. İpucu doğrudan cevabı, seçenekleri "
     "ve sayıları vermesin. reading okuma adımı, foundation ön bilgi, strategy uygulama yöntemi "
     "olsun. Desteklerde yanıtları yazma. Her alan en fazla bir kısa cümle. "
-    "Her ipucu benzersiz olmalı. Yanlış şıkkın neyi temsil ettiğine odaklan. "
+    "Her ipucu benzersiz, kısa ve soru biçiminde olmalı. Bir olgu iddia etme. "
+    "hint ilgili durumdaki ayırt edici özelliği bulmaya yönlendirsin. "
+    "hint ve follow_up içinde araç, yöntem ve kavram adı yazma. "
+    "Birinci ipucu sadece ilk yanlışın, ikinci sadece ikinci yanlışın neden uygun olmadığını düşündürsün. "
+    "Her birinde o yanlışın hangi koşulda geçerli olacağını düşün. "
     "Öğrenciye hiçbir şıkkın metnini veya sonucunu gösterme. follow_up soru işaretiyle bitsin."
 )
 
@@ -825,6 +873,18 @@ def _guidance(client, model, draft, plain, repair):
     data = {name: getattr(draft, name).model_dump(include={"prompt", "correct", "wrong", "explanation"})
             for name in _STEPS}
     payload = {"hedef": draft.skill, **data}
+    if draft.generation_method == "computed":
+        for name in _STEPS:
+            q = getattr(draft, name)
+            amount, _, expected = _percentage(q)
+            complement = Decimal(amount) - _parse_number(expected)
+            payload[name]["yanlışların_anlamı"] = [
+                "Kalan tutarı buldu. Kalan ile istenen payı karşılaştır."
+                if _parse_tl_option(w) == complement else
+                "Bütün tutarı seçti. Parça ile bütünü karşılaştır."
+                if _parse_tl_option(w) == amount else "Bulduğu payı gereksiz yere ikiye böldü."
+                for w in q.wrong
+            ]
     guidance = _structured_stage(client, model, _Guidance, _GUIDE_RULES, payload, 2600, repair)
     if isinstance(guidance, _DraftSupports):
         return _ExtendedDraft(**draft.model_dump(), plain=plain, supports=guidance).to_lesson()
@@ -846,7 +906,8 @@ def _guidance(client, model, draft, plain, repair):
                     break
                 except (HTTPException, ValueError) as exc:
                     suggestion = repair(_Hint, f"{name}.wrong[{i}]", exc, _GUIDE_RULES, {
-                        "soru": data[name], "yanlış": data[name]["wrong"][i],
+                        "soru": data[name]["prompt"], "seçilen_yanlış": data[name]["wrong"][i],
+                        "istenen": "Seçilen yanlışın doğru olacağı koşulu, bu sorudaki koşulla karşılaştır.",
                         "önceki": suggestion.model_dump(),
                     })
             used.add(_normalize(suggestion.hint))
@@ -909,6 +970,19 @@ def generate(source, goal):
                             break
                     if not q.source_refs:
                         raise ValueError("Tutar ve oran tek bir kaynak bloğunda bulunmalı.")
+            elif re.search(r"ayırt (?:et|ed)|kavramları (?:tanı|eşleştir)", _normalize(goal)):
+                feedback = ""
+                while True:
+                    try:
+                        draft, plain = _concept_lesson(client, model, context["kaynak"], goal, feedback, blocks)
+                        try:
+                            _check_plain(draft.initial, plain)
+                        except ValueError:
+                            plain = None
+                        break
+                    except (OllamaResponseError, ValueError) as exc:
+                        consume(exc)
+                        feedback = _reason(exc)
             else:
                 while True:
                     try:
@@ -952,7 +1026,7 @@ def generate(source, goal):
                     if exc.name == "initial":
                         plain = None
             signature = _signature(draft)
-            if draft.generation_method == "llm" and signature in _recent_sets:
+            if not direct and draft.generation_method in ("llm", "hybrid") and signature in _recent_sets:
                 raise ValueError("Önceki soru setini tekrarlama. Farklı bir bağlam seçin.")
             stage = "Okuma ve yanılgı desteği"
             lesson = _guidance(client, model, draft, plain, repair)
@@ -967,7 +1041,7 @@ def generate(source, goal):
             stage = "Son doğrulama"
             check_lesson(lesson)
             check_alignment(lesson)
-            if lesson.generation_method == "llm":
+            if not direct and lesson.generation_method in ("llm", "hybrid"):
                 _recent_sets.append(signature)
             return lesson
     except (OllamaResponseError, ValueError, HTTPException) as exc:

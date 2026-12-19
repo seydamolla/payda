@@ -156,3 +156,43 @@ def test_no_student_hint_with_answer():
         tutor.check_lesson(lesson)
     tutor.check_lesson(lesson, discard_unsafe_hints=True)
     assert lesson.misconceptions["Y1"].hint is None
+
+
+def test_unicode_second_question_cannot_bypass_single_question():
+    pair = dict(block=1, evidence="Kıyı alanları", standard="Hangi alanlar?", answer="Kıyı",
+                supported="Hangi yerler？ Neden seçildi?")
+    with pytest.raises(generation.GuidanceError, match="tek soru"):
+        generation.validate_pairs({"pairs": [pair]})
+
+
+def test_reference_uses_real_sentence_not_first_characters():
+    from backend.ai.content_generator import _excerpt
+    item = Mock(prompt="Yay kuvveti hangi araçla ölçülür?", teacher_answer="Dinamometre")
+    text = "Deniz kıyısı. " * 120 + "Yay kuvveti dinamometre ile ölçülür."
+    quote = _excerpt(item, text)
+    assert quote in text and "dinamometre" in quote and len(quote) <= 280
+
+
+def test_block_id_resolution_does_not_accept_a_different_fact():
+    source = "Tarlada elma yetişir. Kitapta iki harita bulunur."
+    passages = st.split_source(source)
+    item = tutor._EvidenceQuestion(evidence="B2", prompt="Kitapta kaç harita bulunur?",
+                                  correct="İki", wrong=["Üç", "Beş"], explanation="İki harita var.")
+    q = tutor._ground(item, passages, source)
+    assert q.source_refs[0].excerpt == passages[1].text
+    item.evidence = "B1"
+    with pytest.raises(ValueError):
+        tutor._ground(item, passages, source)
+    item.evidence = "B3"
+    with pytest.raises(ValueError):
+        tutor._ground(item, passages, source)
+
+
+def test_web_rank_keeps_original_numbers_and_protected_facts(monkeypatch):
+    task = dict(blocks=[dict(block=1, text="Birinci"), dict(block=15, text="Son bölüm 64")],
+                pedagogical_plan=dict(learning_goal="Sonuç", protected_facts=["64"]))
+    monkeypatch.setattr(generation, "select_blocks", lambda client, source, goal: [source[-1]])
+    assert generation._web_passages(task)["blocks"] == task["blocks"][1:]
+    task["pedagogical_plan"]["protected_facts"] = ["Birinci"]
+    with pytest.raises(generation.GuidanceError):
+        generation._web_passages(task)

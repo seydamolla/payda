@@ -2,6 +2,8 @@
 
 import re
 import logging
+import asyncio
+import unicodedata
 import json
 from uuid import uuid4
 
@@ -12,7 +14,9 @@ from .schemas import Input
 from . import planning
 
 from .ai.model_manager import ModelUnavailable, select_local_model
-from .ai.ollama_client import DEFAULT_OLLAMA_URL
+from .ai.ollama_client import DEFAULT_OLLAMA_URL, OllamaClient
+from .ai.schemas import SourceBlockInput
+from .ai.source_tools import select_blocks
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +106,7 @@ def guide_causal_questions(raw):
     # A model-generated hint can repeat the entire cause, even with a different answer key.
     draft = GuidedDraft.model_validate(raw)
     for item in draft.pairs:
-        if not re.search(r"\b(neden|niçin|niye|hangi (?:amaçla|sebeple|nedenle)|ne için)\b", item.standard, re.I):
+        if not re.search(r"\b(neden|niçin|niye|hangi (?:amaçla|sebeple|nedenle)|ne için|amac\w*|gerekçe\w*)\b", item.standard, re.I):
             raise GuidanceError("Kaynakta geçen eylemi yaz ve nedenini sor. Hedefi kopyalama.")
         reason = " ".join(item.answer.strip(' .!…"“”').casefold().split())
         evidence = " ".join(item.evidence.casefold().split())
@@ -128,10 +132,34 @@ def check_question_goal(question, goal):
         raise GuidanceError("Öğrenme hedefini tekrarlama. Kaynaktaki olayı kullanarak öğrenciye somut bir soru sor.")
 
 
+def _web_passages(task):
+    """Keep the original one-based citation numbers when reducing the prompt."""
+    plan = task["pedagogical_plan"]
+    fixed = task.get("fixed_pair")
+    if fixed:
+        blocks = [{"block": fixed["block"], "text": fixed["evidence"]}]
+    else:
+        source = [SourceBlockInput(id=str(b["block"]), source_id="web", text=b["text"],
+                                   teacher_confirmed=True) for b in task["blocks"] if b["text"].strip()]
+        with OllamaClient() as client:
+            chosen = select_blocks(client, source, plan["learning_goal"])
+        blocks = [{"block": int(b.id), "text": b.text} for b in chosen]
+        for fact in plan["protected_facts"]:
+            if not any(fact in b["text"] for b in blocks):
+                raise GuidanceError("Korunacak ifade seçilen bölümlerde yok. Kaynağı daraltın.")
+    numbers = sorted(planning.numbers(" ".join(b["text"] for b in blocks)))
+    return {**task, "blocks": blocks, "pedagogical_plan": {**plan, "source_numbers": numbers}}
+
+
 async def generate(task, feedback):
     """Return untrusted model data. Never write to the database here."""
     if not any(block["text"].strip() for block in task["blocks"]):
         raise GuidanceError("Kaynak olmadan üretim yapılamaz.")
+    if sum(len(b["text"]) for b in task["blocks"]) > 6000:
+        try:
+            task = await asyncio.to_thread(_web_passages, task)
+        except ValueError as exc:
+            raise GuidanceError(str(exc)) from exc
     schema = Draft.model_json_schema()
     count = task["question_count"]
     schema["properties"]["pairs"].update(minItems=count, maxItems=count)
@@ -167,6 +195,24 @@ async def generate(task, feedback):
         )
     for key in ("standard", "supported"):
         schema["$defs"]["Pair"]["properties"][key]["pattern"] = r'^[^?؟"\\]+[?؟]$'
+    if causal and count == 1 and "fixed_pair" not in task:
+        # Narrow the answer space only for an explicit, unambiguous purpose clause.
+        clauses = [match[1].strip() for block in task["blocks"] for match in re.finditer(
+            r",\s*[\w’']+(?:ı|i|u|ü)\s+([^,.!?]{1,100}(?:mak|mek) için)\b", block["text"], re.I
+        )]
+        properties = schema["$defs"]["Pair"]["properties"]
+        if len(clauses) == 1 and len(clauses[0].split()) <= 6:
+            properties["answer"]["enum"] = clauses
+        for name in ("standard", "supported"):
+            properties[name]["pattern"] = r'^[^.!?؟"\\:]{5,110}[?]$'
+        if len(clauses) == 1:
+            properties["standard"]["pattern"] = r'^[^ ,.!?":]{2,22} neden [^,.!?":]{5,82}[?]$'
+            properties["supported"]["pattern"] = r'^[^ ,.!?？":]{2,22} [^ ,.!?？":]{2,28} niçin [^,.!?？":]{3,56}[?]$'
+        payload["system"] += (
+            " Her soruda tek kısa cümle kur. standard eylemi yapan kişiyi ve yapılan işi açıkça "
+            "belirtip nedenini sorsun. supported aynı eylemin amacını başka sözlerle sorsun. "
+            "Metni tekrar yazma. 'Neden sonuç' ifadesini kullanma."
+        )
     if planning.chronological(task["pedagogical_plan"]):
         payload["system"] += (
             " Kaynaktaki olayların sırasını sor. Her iki soruda olayların tarihlerini ver. "
@@ -219,6 +265,8 @@ async def generate(task, feedback):
         raw = {"pairs": [pair]}
     draft = validate_pairs(raw)
     for pair in draft["pairs"]:
+        if not any(b["block"] == pair["block"] and pair["evidence"] in b["text"] for b in task["blocks"]):
+            raise GuidanceError("Alıntıyı seçilen bloktan olduğu gibi kopyala.")
         for field in ("standard", "supported"):
             check_question_goal(pair[field], goal)
             if causal:
@@ -235,6 +283,10 @@ def validate_pairs(raw):
     seen = set()
     for pair in draft.pairs:
         standard, supported = (" ".join(s.casefold().split()) for s in (pair.standard, pair.supported))
+        for text in (standard, supported):
+            folded = unicodedata.normalize("NFKC", text)
+            if len(re.findall("[?؟]", folded)) != 1 or not folded.endswith(("?", "؟")):
+                raise GuidanceError("Her sürümde tek soru sor.")
         if standard in supported or supported in standard:
             raise GuidanceError("Destekli soruyu farklı cümlelerle ve daha küçük adımlarla yeniden yaz.")
         if standard in seen or supported in seen:

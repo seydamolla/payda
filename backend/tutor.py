@@ -272,16 +272,19 @@ def check_lesson(lesson):
         pattern = rf"(?<!\w){digits}(?:tl)?(?!\w)"
     else:
         pattern = rf"(?<!\w){re.escape(key)}(?!\w)"
-    if any(re.search(pattern, _normalize(text)) for text in (lesson.foundation, lesson.strategy)):
-        raise HTTPException(
-            422, "Destek metni son yanıtı içeriyor. Farklı bir örnek kullanın."
-        )
-    for text in (
+    if _normalize(lesson.foundation) == _normalize(lesson.strategy):
+        raise HTTPException(422, "Temel bilgi ve yöntem desteği farklı olmalı.")
+    before_transfer = (
         lesson.foundation,
         lesson.strategy,
         lesson.initial.explanation,
         lesson.probe.explanation,
-    ):
+    )
+    if any(re.search(pattern, _normalize(text)) for text in before_transfer):
+        raise HTTPException(
+            422, "Son yanıt, daha önce gösterilen destek veya açıklamada yer almamalı."
+        )
+    for text in before_transfer:
         if re.search(
             r"(?:son|yeni|diğer|sonraki) sorunun (?:cevab|yanıt)|(?:cevap|yanıt)\s*[:=]",
             text,
@@ -292,6 +295,17 @@ def check_lesson(lesson):
             )
     for question in (lesson.initial, lesson.probe, lesson.transfer):
         _percentage(question)
+        # Compare the key with a standalone worked currency equation.
+        # Narrative explanations can also contain intermediate amounts.
+        key_amount = re.fullmatch(r"([+-]?\d+(?:[.,]\d+)?)\s*tl", _option(question.correct))
+        equation = re.fullmatch(
+            r"[\d.,+*/×÷−()\s-]+=[ \t]*([+-]?\d+(?:[.,]\d+)?)\s*(?:tl)?",
+            _normalize(question.explanation),
+        )
+        if key_amount and equation and Decimal(key_amount[1].replace(",", ".")) != Decimal(
+            equation[1].replace(",", ".")
+        ):
+            raise HTTPException(422, "Cevap anahtarı çözümdeki sonuçla uyuşmuyor.")
         issues = arithmetic_issues(question.prompt, question.correct, "correct")
         issues.extend(arithmetic_issues("", question.explanation, "explanation"))
         if any(issue.severity == "BLOCKED" for issue in issues):

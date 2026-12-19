@@ -14,7 +14,7 @@ Hazır örnek (`GET /api/v1/learn/example` → **Ardışık yüzde değişimleri
 |---|---|---|
 | **İlk soru** (`100 TL` ürün, önce `%20` zam, sonra `%20` indirim) | **`100 TL`** + **`Eminim`** (`sure`) | **`100 TL`** + **`Eminim`** (`sure`) |
 | **Beklenen geçiş** | `probe` (`Ön bilgi kontrolü`) | `probe` (`Ön bilgi kontrolü`) |
-| **Takip sorusu** (`150 TL`’nin `%20`’si kaç TL?) | **`30 TL`** + **`Eminim`** (`sure`) | **`15 TL`** + **`Eminim`** (`sure`) |
+| **Takip sorusu** (`40 TL` ürüne önce `%50` zam, sonra yeni fiyat üzerinden `%50` indirim) | **`30 TL`** + **`Eminim`** (`sure`) | **`15 TL`** + **`Eminim`** (`sure`) |
 | **Yönlendirilen yol (`route`)** | **`strategy`** (**Yöntem desteği**) | **`foundation`** (**Temel bilgi desteği**) |
 | **Gösterilen destek özeti** | Başlangıç tutarını kullanma; her adımdan sonra yeni tutarı yazıp sonraki yüzdeyi ondan hesapla. | Yüzde tanımı ve `%20 = 1/5`; önce beşe böl, zamda ekle, indirimde çıkar. |
 | **Yeni örnek (`transfer`)** (`200 TL` çanta, önce `%10` zam, sonra `%10` indirim) | **`198 TL`** + **`Eminim`** | **`198 TL`** + **`Eminim`** *(veya yanlış akışı göstermek için **`200 TL`**)* |

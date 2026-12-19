@@ -279,3 +279,35 @@ def test_example_support_texts_quality_and_no_transfer_leak():
     ):
         assert transfer_key not in text.casefold(), field_name
         assert not re.search(r"(?<!\d)" + re.escape(transfer_num) + r"(?!\d)", text), field_name
+
+
+@pytest.mark.parametrize("field", ["initial", "probe"])
+def test_publish_rejects_transfer_answer_in_earlier_explanation(browser, field):
+    lesson = tutor.example().model_dump()
+    lesson[field]["explanation"] += " Benzer örnekte 198 TL bulunur."
+    response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson})
+    assert response.status_code == 422
+    assert "daha önce" in response.json()["detail"]
+
+
+def test_publish_rejects_identical_support(browser):
+    lesson = tutor.example().model_dump()
+    lesson["strategy"] = lesson["foundation"]
+    response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson})
+    assert response.status_code == 422
+    assert "farklı" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("correct,status", [("348 TL", 422), ("310,50 TL", 201)])
+def test_publish_compares_currency_key_with_worked_equation(browser, correct, status):
+    lesson = tutor.example().model_dump()
+    lesson["initial"] = {
+        "prompt": "300 TL'ye %15 zam ve yeni fiyata %10 indirim yapılırsa fiyat kaç TL?",
+        "correct": correct,
+        "wrong": ["300 TL", "310,50 TL" if correct == "348 TL" else "348 TL"],
+        "explanation": "300 × 1,15 × 0,90 = 310,50 TL.",
+    }
+    response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson})
+    assert response.status_code == status
+    if status == 422:
+        assert "uyuşmuyor" in response.json()["detail"]

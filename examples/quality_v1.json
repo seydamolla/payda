@@ -1,0 +1,19 @@
+{
+  "context": {
+    "sources": {"p1": "Okul bahçesine 12 fidan dikildi. Öğrenciler bahçeye 8 fidan daha dikti."},
+    "goal": "Toplama işlemi yapar.",
+    "concepts": ["fidan"],
+    "protected": ["12", "8"],
+    "supports": ["wide_spacing", "steps"]
+  },
+  "activity": {
+    "title": "Okul bahçesindeki fidanlar",
+    "subject": "Matematik",
+    "instruction": "1. Metni oku. 2. İşlemi yap ve sonucunu yaz.",
+    "adapted_text": "Okul bahçesine 12 fidan dikildi. Öğrenciler bahçeye 8 fidan daha dikti.",
+    "questions": [
+      {"id":"q1", "source_id":"p1", "skill":"Toplama", "prompt":"12 + 8 = ?", "hint":"İki gruptaki fidanları birlikte say."}
+    ],
+    "answers": {"q1": "20"}
+  }
+}

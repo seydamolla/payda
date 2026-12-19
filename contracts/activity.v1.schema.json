@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "Question": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "skill": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+          "title": "Skill",
+          "type": "string"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hint"
+        },
+        "kind": {
+          "default": "short",
+          "enum": [
+            "short",
+            "open"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "prompt",
+        "source_id",
+        "skill"
+      ],
+      "title": "Question",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "maxLength": 120,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+      "title": "Title",
+      "type": "string"
+    },
+    "subject": {
+      "maxLength": 80,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+      "title": "Subject",
+      "type": "string"
+    },
+    "instruction": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+      "title": "Instruction",
+      "type": "string"
+    },
+    "adapted_text": {
+      "maxLength": 12000,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+      "title": "Adapted Text",
+      "type": "string"
+    },
+    "questions": {
+      "items": {
+        "$ref": "#/$defs/Question"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Questions",
+      "type": "array"
+    },
+    "answers": {
+      "maxProperties": 30,
+      "patternProperties": {
+        "^[a-zA-Z0-9_-]{1,64}$": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+          "type": "string"
+        }
+      },
+      "title": "Answers",
+      "type": "object"
+    }
+  },
+  "required": [
+    "title",
+    "subject",
+    "instruction",
+    "adapted_text",
+    "questions",
+    "answers"
+  ],
+  "title": "Activity",
+  "type": "object"
+}

@@ -1,0 +1,164 @@
+[
+  {
+    "subject": "Matematik",
+    "text": "Bahçede 12 elma var.",
+    "prompt": "Kaç elma var?",
+    "answer": "12",
+    "before": "12",
+    "after": "13",
+    "kind": "number"
+  },
+  {
+    "subject": "Matematik",
+    "text": "Paket 5 kg un içerir.",
+    "prompt": "Paket kaç kilogram un içerir?",
+    "answer": "5",
+    "before": "5 kg",
+    "after": "5 g",
+    "kind": "unit"
+  },
+  {
+    "subject": "Matematik",
+    "text": "Kavanozda 8 bilye vardır.",
+    "prompt": "Bilye sayısı kaçtır?",
+    "answer": "8",
+    "before": "8",
+    "after": "9",
+    "kind": "number"
+  },
+  {
+    "subject": "Türkçe",
+    "text": "Ali okula geldi.",
+    "prompt": "Okula kim geldi?",
+    "answer": "Ali",
+    "before": "geldi",
+    "after": "gelmedi",
+    "kind": "negation"
+  },
+  {
+    "subject": "Türkçe",
+    "text": "Ayşe şiir okudu.",
+    "prompt": "Ayşe ne okudu?",
+    "answer": "Şiir",
+    "before": "okudu",
+    "after": "okumadı",
+    "kind": "negation"
+  },
+  {
+    "subject": "Türkçe",
+    "text": "Ece mektubu yazdı.",
+    "prompt": "Mektubu kim yazdı?",
+    "answer": "Ece",
+    "before": "yazdı",
+    "after": "yazmadı",
+    "kind": "negation"
+  },
+  {
+    "subject": "Tarih",
+    "text": "Cumhuriyet 29 Ekim 1923 tarihinde ilan edildi.",
+    "prompt": "Cumhuriyet ne zaman ilan edildi?",
+    "answer": "29 Ekim 1923",
+    "before": "29 Ekim 1923",
+    "after": "28 Ekim 1923",
+    "kind": "date"
+  },
+  {
+    "subject": "Tarih",
+    "text": "Meclis 23 Nisan 1920 tarihinde açıldı.",
+    "prompt": "Meclis hangi tarihte açıldı?",
+    "answer": "23 Nisan 1920",
+    "before": "23 Nisan 1920",
+    "after": "23 Nisan 1921",
+    "kind": "date"
+  },
+  {
+    "subject": "Tarih",
+    "text": "Atatürk 19 Mayıs 1919 tarihinde Samsun'a çıktı.",
+    "prompt": "Atatürk hangi şehre çıktı?",
+    "answer": "Samsun",
+    "before": "19 Mayıs 1919",
+    "after": "19 Mayıs 1920",
+    "kind": "date"
+  },
+  {
+    "subject": "İngilizce",
+    "text": "Tom has 3 dogs.",
+    "prompt": "How many dogs does Tom have?",
+    "answer": "3",
+    "before": "3",
+    "after": "5",
+    "kind": "number"
+  },
+  {
+    "subject": "İngilizce",
+    "text": "Lily has 2 books.",
+    "prompt": "Who has two books?",
+    "answer": "Lily",
+    "before": "2",
+    "after": "3",
+    "kind": "number"
+  },
+  {
+    "subject": "İngilizce",
+    "text": "Sam is 9 years old.",
+    "prompt": "How old is Sam?",
+    "answer": "9",
+    "before": "9",
+    "after": "10",
+    "kind": "number"
+  },
+  {
+    "subject": "Meslek",
+    "text": "Tahta 50 cm uzunluğundadır.",
+    "prompt": "Tahtanın uzunluğu nedir?",
+    "answer": "50 cm",
+    "before": "50 cm",
+    "after": "50 m",
+    "kind": "unit"
+  },
+  {
+    "subject": "Meslek",
+    "text": "Kablo 3 m uzunluğundadır.",
+    "prompt": "Kablonun uzunluğu nedir?",
+    "answer": "3 m",
+    "before": "3 m",
+    "after": "3 cm",
+    "kind": "unit"
+  },
+  {
+    "subject": "Meslek",
+    "text": "Parça 8 kg ağırlığındadır.",
+    "prompt": "Parça kaç kilogramdır?",
+    "answer": "8",
+    "before": "8 kg",
+    "after": "8 g",
+    "kind": "unit"
+  },
+  {
+    "subject": "Görsel Sanatlar",
+    "text": "Resimde 4 ağaç var.",
+    "prompt": "Kaç ağaç çizilmiş?",
+    "answer": "4",
+    "before": "4",
+    "after": "5",
+    "kind": "number"
+  },
+  {
+    "subject": "Görsel Sanatlar",
+    "text": "Afişte 2 renk kullanıldı.",
+    "prompt": "Kaç renk kullanıldı?",
+    "answer": "2",
+    "before": "2",
+    "after": "3",
+    "kind": "number"
+  },
+  {
+    "subject": "Görsel Sanatlar",
+    "text": "Desen 6 kareden oluşur.",
+    "prompt": "Desende kaç kare var?",
+    "answer": "6",
+    "before": "6",
+    "after": "7",
+    "kind": "number"
+  }
+]

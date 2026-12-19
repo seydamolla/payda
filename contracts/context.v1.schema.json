@@ -1,0 +1,85 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "sources": {
+      "maxProperties": 20,
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-zA-Z0-9_-]{1,64}$": {
+          "maxLength": 12000,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+          "type": "string"
+        }
+      },
+      "title": "Sources",
+      "type": "object"
+    },
+    "goal": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+      "title": "Goal",
+      "type": "string"
+    },
+    "concepts": {
+      "items": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Concepts",
+      "type": "array"
+    },
+    "protected": {
+      "items": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Protected",
+      "type": "array"
+    },
+    "language": {
+      "default": "tr",
+      "maxLength": 1000,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+      "title": "Language",
+      "type": "string"
+    },
+    "genre": {
+      "default": "prose",
+      "maxLength": 1000,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+      "title": "Genre",
+      "type": "string"
+    },
+    "supports": {
+      "items": {
+        "enum": [
+          "short_sentences",
+          "wide_spacing",
+          "steps",
+          "visual",
+          "language"
+        ],
+        "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Supports",
+      "type": "array"
+    }
+  },
+  "required": [
+    "sources",
+    "goal"
+  ],
+  "title": "Context",
+  "type": "object"
+}

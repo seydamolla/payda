@@ -11,3 +11,5 @@ data/
 *.log
 node_modules/
 output/pdf/
+/tmp/
+/PAYDA_V4_Mimari.pdf

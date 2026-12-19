@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PAYDA · Quality Lab</title><link rel="stylesheet" href="/lab.css"><script defer src="/lab.js"></script></head>
+<body><header><nav><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#bce5ce" d="M1 5q9 0 15 5v23q-6-5-15-5z"/><path fill="#f8c868" d="M19 10q7-5 16-5v23q-9 0-16 5z"/><path stroke="#173f3c" stroke-width="2" fill="none" d="m22 18 3 3 7-8"/></svg><strong>PAYDA</strong><span>Quality Lab</span><small>Yerel çalışma alanı</small></nav></header>
+<main><div class="intro"><div><h1>İçerik denetimi</h1><p>Kaynakla etkinliği karşılaştır, bulguları incele ve baskıyı dene.</p></div>
+<label class="scenario">Deneme senaryosu<select id="sample"><option value="ok">Kütüphanede iki hafta</option><option value="number">Hatalı soru · 45 → 54</option><option value="key">Hatalı cevap · 13 → 14</option><option value="goal">Eksik gerekçe</option></select></label></div>
+<div class="layout"><section class="editor"><div class="tabs"><button id="formTab" aria-pressed="true">Etkinlik</button><button id="jsonTab" aria-pressed="false">AI JSON</button></div>
+<div id="fields"></div><div id="raw" hidden><label>Kaynak ve hedef · context<textarea id="context" rows="8" spellcheck="false"></textarea></label><label>Model çıktısı · activity<textarea id="activity" rows="15" spellcheck="false"></textarea></label></div>
+<div class="actions"><button id="reset">Örneğe dön</button><button class="primary" id="check">Kontrol et <span>→</span></button></div></section>
+<aside><section class="report"><div class="cap">Kontrol sonucu<small id="duration"></small></div>
+<div id="result" role="status" aria-live="polite"></div><div id="summary-groups" class="summary-groups"></div><div id="findings"></div><div id="stats"></div></section>
+<section class="preview"><h2>Önizleme ve baskı</h2><p>Deneme çıktıları onaysız olarak işaretlenir.</p>
+<div class="layout-opts">
+<label>Yazı boyutu<input id="opt-font" type="number" min="10" max="18" step="0.5" value="13"></label>
+<label>Satır aralığı<input id="opt-line" type="number" min="1.2" max="2.0" step="0.1" value="1.8"></label>
+<label>Yanıt satırı<input id="opt-lines" type="number" min="1" max="12" step="1" value="5"></label>
+<label>Kopya<input id="opt-copies" type="number" min="1" max="30" step="1" value="1"></label>
+<label class="inline-check"><input id="opt-duplex" type="checkbox">Çift yön</label>
+</div>
+<div id="plan-out" class="plan-out" aria-live="polite"></div>
+<button data-kind="plan">Baskı planı hesapla <span>↗</span></button>
+<button data-kind="student_pdf">Öğrenci çalışma kâğıdı <span>PDF ↗</span></button>
+<button data-kind="teacher_key">Öğretmen anahtarı <span>PDF ↗</span></button>
+<button data-kind="board">Tahta görünümü <span>↗</span></button>
+<button data-kind="board_pdf">Tahta PDF (yatay) <span>PDF ↗</span></button>
+<button id="repairBtn" class="repair-btn" disabled>AI düzeltme paketi <span>JSON ↗</span></button></section>
+</aside></div><footer>PAYDA &nbsp; / &nbsp; Geliştirme ortamı · İçerikler bu cihazda işlenir. Sayfa yenilenince düzenlemeler silinir.</footer></main>
+<dialog><button id="close">Kapat ×</button><div id="board"></div></dialog></body></html>

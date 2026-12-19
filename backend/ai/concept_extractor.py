@@ -67,11 +67,13 @@ class ConceptExtractor:
         output_language: OutputLanguage = "tr",
         options: OllamaRuntimeOptions | None = None,
     ) -> tuple[ConceptExtractionResult, GenerationTelemetry, list[str]]:
-        included = [b for b in source_blocks if b.included]
+        included = [b for b in source_blocks if b.included and b.text.strip()]
         if not included:
             raise ValueError("En az bir dahil edilmiş (included=True) kaynak blok gereklidir.")
 
         valid_block_ids = {b.id for b in included}
+        if len(valid_block_ids) != len(included):
+            raise ValueError("Kaynak blok kimlikleri benzersiz olmalı.")
         system_prompt = self.prompt_engine.build_system_prompt(output_language)
         base_prompt = self.prompt_engine.build_concept_extraction_prompt(
             subject=subject,

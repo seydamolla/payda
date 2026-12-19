@@ -10,6 +10,7 @@ const escapeText = (x) =>
     .replaceAll('"', "&quot;");
 const steps = {
   initial: "İlk soru",
+  plain: "Sade soru",
   probe: "Ön bilgi kontrolü",
   transfer: "Yeni örnek",
 };
@@ -17,6 +18,7 @@ const paths = {
   direct: "Doğrudan uygulama",
   foundation: "Temel bilgi desteği",
   strategy: "Yöntem desteği",
+  reading: "Okuma desteği",
 };
 function isPaired() {
   if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname))
@@ -38,15 +40,17 @@ function room() {
   }
 }
 function remember(value) {
-  lastRoom = value;
+  lastRoom = value ? { code: value.code, key: value.key } : null;
   try {
-    if (value) sessionStorage.setItem("payda:room", JSON.stringify(value));
+    if (lastRoom)
+      sessionStorage.setItem("payda:room", JSON.stringify(lastRoom));
     else sessionStorage.removeItem("payda:room");
   } catch {
     /* Keep the current report accessible in memory. */
   }
 }
 let waiting = false;
+let acceptsListened = true;
 async function run(action, message = "İşleniyor…") {
   if (waiting) return;
   waiting = true;
@@ -103,6 +107,32 @@ async function request(url, options, fallback) {
       throw Error(fallback);
     }
     if (!response.ok) {
+      // Older desktop and QR servers reject extra fields before recording an answer.
+      // Retry only that precise validation failure, never an ambiguous network failure.
+      if (
+        response.status === 422 &&
+        url.endsWith("/answer") &&
+        acceptsListened
+      ) {
+        const detail = data?.detail;
+        const legacy =
+          typeof detail === "string"
+            ? detail.endsWith(": body.listened")
+            : Array.isArray(detail) &&
+              detail.length === 1 &&
+              detail[0].type === "extra_forbidden" &&
+              detail[0].loc?.join(".") === "body.listened";
+        if (legacy) {
+          acceptsListened = false;
+          const body = JSON.parse(options.body);
+          delete body.listened;
+          return request(
+            url,
+            { ...options, body: JSON.stringify(body) },
+            fallback,
+          );
+        }
+      }
       if (paired && response.status === 401)
         throw Error(
           "Bağlantı süresi doldu. Bilgisayardaki QR kodu tekrar okut.",
@@ -145,12 +175,14 @@ function api(
   );
 }
 function view(title, html) {
+  stopReading();
   note.textContent = "";
   page.innerHTML = `<nav><button class="link" id="back">← Başlangıç</button><b>${title}</b></nav><section class="sheet">${html}</section>`;
   $("back").onclick = home;
   scrollTo(0, 0);
 }
 function home() {
+  stopReading();
   if (paired) {
     join();
     $("back").textContent = "← Ders kaynakları";
@@ -322,8 +354,41 @@ function source(teacher, previous = {}) {
   };
 }
 function preview(lesson, ai, previous) {
+  const questionKeys = ["initial", "probe", "transfer"];
+  if (lesson.plain) questionKeys.splice(1, 0, "plain");
+  const tags = Object.entries(lesson.misconceptions ?? {});
+  const summary = tags.length
+    ? `<section class="tagSummary" aria-labelledby="tagTitle">
+         <h3 id="tagTitle">Yanlış seçenek etiketleri</h3>
+         <dl>${tags
+           .map(
+             ([id, item]) =>
+               `<div><dt>${escapeText(id)}</dt><dd>${escapeText(item.ad)}</dd></div>`,
+           )
+           .join("")}</dl>
+         <p>Her soruda iki farklı etiket seç. Etiketsiz bir soru için iki alanı da boş bırak.</p>
+       </section>`
+    : "";
   const input = (name, label, value, max = 520) =>
     `<label>${label}<textarea required maxlength="${max}" name="${name}">${escapeText(value)}</textarea></label>`;
+  function wrongOption(key, text, index) {
+    const field = input(key + index, "Diğer seçenek " + (index + 1), text, 180);
+    if (!tags.length) return field;
+    const selected = lesson[key].wrong_tags?.[index];
+    return `<div class="wrongOption">${field}
+      <label>Etiket ${index + 1}
+        <select name="${key}Tag${index}">
+          <option value="">Etiket yok</option>
+          ${tags
+            .map(
+              ([id, item]) =>
+                `<option value="${escapeText(id)}" ${selected === id ? "selected" : ""}>${escapeText(id)} · ${escapeText(item.ad)}</option>`,
+            )
+            .join("")}
+        </select>
+      </label>
+    </div>`;
+  }
   view(
     "Öğretmen",
     `<small>02 / ${ai ? "YAPAY ZEKÂ TASLAĞI" : "HAZIR ÖRNEK"}</small><h2>İncele ve paylaş</h2>
@@ -331,15 +396,17 @@ function preview(lesson, ai, previous) {
   <button class="link" id="editSource">← Kaynağa dön</button>
   <form><label>Sınıf adı<input name="room" placeholder="Ör. 8-A" required maxlength="64"></label>
   ${input("skill", "Beceri", lesson.skill, 180)}
-  ${Object.entries(steps)
+  ${summary}
+  ${questionKeys
     .map(
-      ([key, label]) => `<fieldset><legend>${label}</legend>
+      (key) => `<fieldset><legend>${steps[key]}</legend>
   ${input(key, "Soru", lesson[key].prompt)}${input(key + "correct", "Doğru cevap", lesson[key].correct, 180)}
-  ${lesson[key].wrong.map((w, i) => input(key + i, "Diğer seçenek " + (i + 1), w, 180)).join("")}
+  ${lesson[key].wrong.map((w, i) => wrongOption(key, w, i)).join("")}
   ${input(key + "exp", "Açıklama", lesson[key].explanation)}</fieldset>`,
     )
     .join("")}
   ${input("foundation", "Temel bilgi desteği", lesson.foundation)}${input("strategy", "Yöntem desteği", lesson.strategy)}
+  ${lesson.reading != null || lesson.plain ? input("reading", "Okuma desteği", lesson.reading ?? "") : ""}
   <label><input type="checkbox" name="approved" required> Soruları, yanıtları ve açıklamaları kontrol ettim.</label>
   <p class="helper" id="approvalHint" role="status"></p>
   <button>Onayla ve sınıf kodu oluştur</button></form>`,
@@ -349,6 +416,24 @@ function preview(lesson, ai, previous) {
       source(true, previous);
   };
   const form = page.querySelector("form");
+  // Each pair is optional. Once one tag is set both must be different.
+  for (const fieldset of form.querySelectorAll("fieldset")) {
+    const [first, second] = fieldset.querySelectorAll("select");
+    if (!first) continue;
+    const validate = () => {
+      first.required = !!second.value;
+      second.required = !!first.value;
+      second.setCustomValidity(
+        first.value && first.value === second.value
+          ? "İki yanlış seçenek için farklı etiketler seç."
+          : "",
+      );
+    };
+    fieldset.addEventListener("change", validate);
+    validate();
+  }
+  const reading = form.elements.namedItem("reading");
+  if (reading) reading.minLength = 4;
   const approval = form.elements.namedItem("approved");
   form.oninput = ({ target }) => {
     if (target === approval) {
@@ -367,13 +452,22 @@ function preview(lesson, ai, previous) {
       strategy: f.get("strategy"),
       foundation: f.get("foundation"),
     };
-    for (const k of Object.keys(steps))
+    if (lesson.misconceptions != null)
+      edited.misconceptions = lesson.misconceptions;
+    if (f.has("reading")) edited.reading = f.get("reading");
+    for (const k of questionKeys) {
       edited[k] = {
         prompt: f.get(k),
         correct: f.get(k + "correct"),
         wrong: [f.get(k + "0"), f.get(k + "1")],
         explanation: f.get(k + "exp"),
       };
+      const selected = tags.length
+        ? [f.get(k + "Tag0"), f.get(k + "Tag1")]
+        : lesson[k].wrong_tags;
+      if (selected?.length === 2 && selected.every(Boolean))
+        edited[k].wrong_tags = selected;
+    }
     run(async () => {
       const r = await api("publish", {
         lesson: edited,
@@ -384,6 +478,26 @@ function preview(lesson, ai, previous) {
     }, "Sınıf kodu oluşturuluyor…");
   };
 }
+function reportExtras(d) {
+  const listened = Number.isInteger(d.listened)
+    ? `<p class="listenCount"><strong>${d.listened}</strong> öğrenci soruyu dinledi.</p>`
+    : "";
+  if (!Array.isArray(d.wrong_choices)) return listened;
+  const choices = [...d.wrong_choices].sort((a, b) => b.count - a.count);
+  return `${listened}<section class="wrongReport">
+    <h3>En çok seçilen yanlış şıklar</h3>
+    ${
+      choices.length
+        ? `<ol>${choices
+            .map(
+              (item) =>
+                `<li><span>${escapeText(item.id)}</span><div>${escapeText(item.ad)}</div><b>${escapeText(item.count)}</b></li>`,
+            )
+            .join("")}</ol>`
+        : "<p>Henüz yanlış seçenek kaydı yok.</p>"
+    }
+  </section>`;
+}
 async function report() {
   const { code, key } = room(),
     path = "rooms/" + encodeURIComponent(code),
@@ -391,7 +505,7 @@ async function report() {
   const d = await api(path, undefined, headers);
   view(
     "Öğretmen",
-    `<div class="row"><small>SINIF RAPORU</small><button id="refresh" class="alt">Sonuçları yenile</button></div>
+    `<div class="row reportHeading"><small>SINIF RAPORU</small><button id="refresh" class="alt">Sonuçları yenile</button></div>
     <h2>${escapeText(d.name)} · ${escapeText(d.skill)}</h2>
     ${codeCard(code)}
     <div class="grid counts">${[
@@ -406,13 +520,21 @@ async function report() {
       .join("")}</div>
     <h3>Tamamlanan oturumların yolları</h3>
     ${Object.entries(paths)
+      .filter(
+        ([key]) =>
+          key !== "reading" ||
+          d.routes.reading != null ||
+          d.listened != null ||
+          Array.isArray(d.wrong_choices),
+      )
       .map(
         ([k, v]) =>
           `<div class="row route ${k}">${v}<b id="${k}">${d.routes[k] || 0}</b></div>`,
       )
       .join("")}
-    <p>İlk soruda doğru yanıt veren ${d.initial}, emin olup yanlış yanıt veren ${d.confident_errors} oturum var. Tekrar katılımlar ayrı sayılır.</p>
-    <p class="helper">Bu sekmeyi açık tut. Yeni sınıf açtığında veya sekmeyi kapattığında son rapora erişim kaybolabilir.</p>
+    ${reportExtras(d)}
+    <p>${d.initial} oturumda ilk yanıt doğruydu. ${d.confident_errors} oturumda öğrenci emin olduğunu belirtti ancak yanlış yanıt verdi. Tekrar katılımlar ayrı sayılır.</p>
+    ${reportWarning()}
     <button class="danger" id="close">Sınıfı sil</button>`,
   );
   bindCopy(code);
@@ -442,18 +564,41 @@ function bindCopy(code) {
       }
     });
 }
+function reportWarning() {
+  let saved = false;
+  try {
+    saved =
+      JSON.parse(sessionStorage.getItem("payda:room"))?.key === room()?.key;
+  } catch {
+    /* The in-memory key still works until navigation. */
+  }
+  return `<p class="reportWarning">${
+    saved
+      ? "Rapor anahtarı bu sekmede saklanır. Yenilersen “Son sınıf raporunu aç” ile geri dönebilirsin. Sekmeyi kapatırsan veya yeni sınıf açarsan erişim kaybolur."
+      : "Tarayıcı rapor anahtarını saklayamadı. Raporu kaybetmemek için bu sekmeyi yenileme veya kapatma."
+  }</p>`;
+}
 function published(result) {
   remember(result);
   view(
     "Öğretmen",
     `<small>03 / YAYIN</small><h2>Etkinlik sınıfa açıldı</h2>
     ${codeCard(result.code)}
-    <p>Öğrenciler atölyede “Kodla katıl” seçeneğine bu kodu girer. Rapor için öğretmen sekmesini açık tut.</p>
+    <p>Öğrenciler atölyede “Kodla katıl” seçeneğine bu kodu girer.</p>
+    ${reportWarning()}
     <button id="openReport">Sınıf raporunu aç →</button>`,
   );
   bindCopy(result.code);
   $("openReport").onclick = () => run(report, "Rapor açılıyor…");
 }
+let currentSpeech = null;
+function stopReading() {
+  if (!currentSpeech) return;
+  currentSpeech = null;
+  window.speechSynthesis.cancel();
+}
+window.addEventListener("pagehide", stopReading);
+
 function practice(d) {
   const f = d.feedback;
   const feedback = f
@@ -474,14 +619,55 @@ function practice(d) {
     $("again").onclick = home;
     return;
   }
+  let listened = false;
+  const canListen =
+    typeof window.speechSynthesis?.speak === "function" &&
+    typeof window.speechSynthesis.cancel === "function" &&
+    typeof window.SpeechSynthesisUtterance === "function";
   view(
     "Çalışma",
-    `<small>${escapeText(d.skill)}</small>${feedback}<h3>${steps[d.step]}</h3><h2>${escapeText(d.question.prompt)}</h2>
+    `<small>${escapeText(d.skill)}</small>${feedback}
+    <div class="questionHeading"><h3>${steps[d.step]}</h3>
+    ${
+      canListen
+        ? `<button type="button" id="listen" class="alt">
+       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6M18 5a9 9 0 0 1 0 14"/></svg>
+       Dinle</button>`
+        : ""
+    }</div><h2>${escapeText(d.question.prompt)}</h2>
     <form id="answerForm">${d.question.options.map((o, i) => `<label class="pick"><input required type="radio" name="option" value="${i}">${escapeText(o)}</label>`).join("")}
     <label>Yanıtından ne kadar eminsin?<select required name="confidence"><option value="">Seç</option><option value="sure">Eminim</option><option value="unsure">Kararsızım</option><option value="guess">Tahmin ettim</option></select></label><button>Yanıtla →</button></form>`,
   );
-  page.querySelector("form").onsubmit = (e) => {
+  if (canListen) {
+    $("listen").onclick = () => {
+      const utterance = new SpeechSynthesisUtterance(
+        [d.question.prompt, ...d.question.options].join(". "),
+      );
+      utterance.lang = "tr-TR";
+      currentSpeech = utterance;
+      utterance.onend = () => {
+        if (currentSpeech === utterance) currentSpeech = null;
+      };
+      utterance.onerror = () => {
+        if (currentSpeech !== utterance) return;
+        currentSpeech = null;
+        note.className = "error";
+        note.textContent =
+          "Sesli okuma başlatılamadı. Cihazın ses ve dil ayarlarını kontrol et.";
+      };
+      note.textContent = "";
+      try {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+        listened = true;
+      } catch {
+        utterance.onerror();
+      }
+    };
+  }
+  $("answerForm").onsubmit = (e) => {
     e.preventDefault();
+    stopReading();
     const data = new FormData(e.target);
     run(
       async () =>
@@ -492,6 +678,7 @@ function practice(d) {
               step: d.step,
               choice: Number(data.get("option")),
               confidence: data.get("confidence"),
+              listened: acceptsListened ? listened : undefined,
             },
             { "X-Attempt": d.id },
           ),

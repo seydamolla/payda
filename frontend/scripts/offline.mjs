@@ -1,10 +1,28 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createHash } from "node:crypto";
+
+// Keep the PDF.js worker local, version-matched and available without a CDN.
+const devWorker = process.argv.includes("--dev-worker");
+const workerDir = devWorker ? "public" : "out";
+mkdirSync(workerDir, { recursive: true });
+copyFileSync(
+  "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+  workerDir + "/pdf.worker.js",
+);
+if (devWorker) process.exit(0);
+
 const files = readdirSync("out", { recursive: true })
   .map((name) => name.replaceAll("\\", "/"))
   .filter(
     (name) =>
       name === "index.html" ||
+      name === "pdf.worker.js" ||
       (name.startsWith("_next/static/") && /\.(js|css|woff2|svg)$/.test(name)),
   )
   .sort();

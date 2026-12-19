@@ -1,0 +1,119 @@
+.payda-lesson {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  color: var(--ink);
+}
+
+.payda-lesson :is(.lf-pair, .lf-numbers, .lf-options) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-sm);
+}
+
+.payda-lesson .lf-numbers {
+  grid-template-columns: 1.3fr 1fr 1fr;
+}
+
+.payda-lesson .lf-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.payda-lesson :is(label, legend) {
+  font-size: var(--text-sm);
+  font-weight: 750;
+}
+
+.payda-lesson label span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.payda-lesson .lf-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--color-rule-2);
+  background: var(--surface);
+  padding: 9px 11px;
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.payda-lesson textarea {
+  resize: vertical;
+}
+.payda-lesson :is(input, textarea)::placeholder {
+  color: var(--muted);
+}
+.payda-lesson .lf-field [aria-invalid="true"] {
+  border-color: var(--error-ink);
+}
+.payda-lesson small {
+  color: var(--error-ink);
+  font-size: var(--text-sm);
+}
+.payda-lesson fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.payda-lesson legend {
+  margin-bottom: var(--space-xs);
+  padding: 0;
+}
+
+.payda-lesson .lf-options {
+  gap: var(--space-xs);
+  align-items: stretch;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+
+.payda-lesson .lf-options label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 11px;
+  background: var(--surface);
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.payda-lesson .lf-options input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.payda-lesson .lf-options label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--drop-center);
+  color: var(--active);
+}
+
+@container (max-width: 460px) {
+  .payda-lesson .lf-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .payda-lesson .lf-numbers > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 380px) {
+  .payda-lesson .lf-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

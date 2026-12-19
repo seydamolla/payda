@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   FolderOpen,
+  LibraryBig,
   Camera as CameraIcon,
   Check,
   ChevronRight,
@@ -28,6 +29,9 @@ import { Mark, Scholar, FolderArt, SampleArt } from "../components/Art";
 import { PhoneLink, NetworkNotice } from "../components/PhoneLink";
 import { preparePhoto } from "../lib/photo";
 import { ImageEditor } from "../components/ImageEditor";
+import { Materials } from "../components/Materials";
+import { PdfPreview } from "../components/PdfPreview";
+import { uid, waterText as example, type Source } from "../lib/materials";
 import { Result } from "../components/Result";
 import { Camera } from "../components/Camera";
 import { extract } from "../lib/api";
@@ -42,8 +46,6 @@ const tabs: [Tab, string, ReactNode][] = [
   ["camera", "Kamera", <CameraIcon key="c" />],
   ["text", "Metin gir", <Type key="t" />],
 ];
-const example =
-  "Suyun yolculuğu\n\nGüneş, denizlerdeki suyu ısıtır. Isınan su buharlaşarak havaya karışır. Yükselen su buharı soğuyunca küçük damlacıklara dönüşür.\n\nDamlacıklar birleşir, bulutları oluşturur. Yağmurla yeryüzüne dönen su yeniden denizlere ulaşır.";
 const when = new Intl.DateTimeFormat("tr-TR", {
   day: "numeric",
   month: "short",
@@ -51,11 +53,7 @@ const when = new Intl.DateTimeFormat("tr-TR", {
   minute: "2-digit",
 });
 const newDraft = (): Draft => ({
-  id:
-    crypto.randomUUID?.() ??
-    Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
-      n.toString(16).padStart(2, "0"),
-    ).join(""),
+  id: uid(),
   source: "text",
   title: "",
   raw: "",
@@ -71,6 +69,7 @@ const labelOf = (d: Draft) =>
   "Adsız kaynak";
 
 export default function Home() {
+  const [studio, setStudio] = useState<Source | "library" | null>(null);
   const [tab, setTab] = useState<Tab>("file"),
     [draft, setDraft] = useState<Draft | null>(null);
   const [entries, setEntries] = useState<Draft[]>([]),
@@ -259,6 +258,21 @@ export default function Home() {
       controller.current = null;
     }
   }
+  function openStudio(source: Source | "library") {
+    if (busy) return;
+    setStudio(source);
+    window.scrollTo(0, 0);
+  }
+  if (studio)
+    return (
+      <Materials
+        initial={studio}
+        onClose={() => {
+          setStudio(null);
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
   const selected = draft?.file;
   const ok = !!(selected || draft?.raw.trim());
   return (
@@ -295,6 +309,16 @@ export default function Home() {
                     : "Servis kapalı"}
               </span>
               <RefreshCw />
+            </button>
+            <button
+              className="libraryLink"
+              aria-label="Materyallerim"
+              title="Materyallerim"
+              disabled={busy}
+              onClick={() => openStudio("library")}
+            >
+              <LibraryBig />
+              <span>Materyallerim</span>
             </button>
             <PhoneLink />
           </div>
@@ -419,6 +443,9 @@ export default function Home() {
                         <RefreshCw />
                       </button>
                     </div>
+                    {draft.source === "pdf" && (
+                      <PdfPreview key={draft.id} file={selected} />
+                    )}
                     {draft.source === "image" && (
                       <ImageEditor
                         file={selected}
@@ -529,7 +556,7 @@ export default function Home() {
             </section>
             <div ref={result} style={{ scrollMarginTop: 16 }}>
               {draft && draft.pages.length > 0 && (
-                <Result key={draft.id} draft={draft} />
+                <Result key={draft.id} draft={draft} onPrepare={openStudio} />
               )}
             </div>
             <div className="privacy">

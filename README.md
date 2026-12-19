@@ -2,7 +2,7 @@
 
 Bu modül ders kaynaklarını yerel olarak metne çevirir. Öğretmen fotoğraf çekebilir, dosya seçebilir veya metin yazabilir. **Örnek metinle dene** ile dosya yüklemeden başlayabilirsiniz. **Metni çıkar** düğmesi sayfaları, paragrafları ve olası kişisel bilgileri gösterir. İncelemeden sonra metni kopyalayabilir veya sayfaları JSON olarak indirebilirsiniz.
 
-## Ceyhun'un bağımsız 16 görevi
+## Kaynak hazırlama ve yerel kayıt
 
 | Alan | Uygulanan özellikler |
 | --- | --- |
@@ -11,6 +11,22 @@ Bu modül ders kaynaklarını yerel olarak metne çevirir. Öğretmen fotoğraf 
 | Yerel kayıt (4) | IndexedDB, ağ ve yerel servis durumlarının ayrı izlenmesi, otomatik taslak kaydı, bağlantı kesildiğinde kaydedilmiş taslakları geri açma |
 
 Next.js arayüzü ve FastAPI belge servisi aynı yerel adreste çalışır. Bu sürümde merkezi hesap, ekip sunucusuna eşitleme veya yapay zekâ ile materyal üretimi yoktur.
+
+## Materyal hazırlama
+
+Örnek ders için **Materyallerim → Suyun yolculuğu → Kaydet ve karşılaştır** yolunu izleyin. Örnek etkinlik kütüphane boşken görünür. Ana sayfadaki **Örnek metinle dene** seçeneğinden de aynı içeriği açabilirsiniz. Örnek sorular hazırdır, uygulama kendiliğinden model çalıştırmaz.
+
+1. Kaynak yükleyin ve **Metni çıkar** seçeneğini kullanın. Kişisel bilgi uyarısı çıkarsa metni kontrol edin. Gizlemeyi seçtiğinizde materyal kopyasında ve bu kopyadan indirilen istekte işaretli bilgiler gizli kalır. Kaynak taslağı değişmez.
+2. **Materyal hazırla** ile ders, sınıf (1–12), konu, öğrenme hedefi, etkinlik dili, süre (5–180 dakika) ve soru hedefini (1–40) girin. Kısa cümleler, geniş satır aralığı, adım adım yönergeler, ipuçları, kavram sözlüğü ve ikinci dil seçeneklerini belirleyin.
+3. **Kaydet ve karşılaştır** ile kaynağın bir kopyasını yerel kütüphaneye ekleyin. Soru ekleyebilir veya bir üretim sonucunu içe aktarabilirsiniz. Aynı kaynak tekrar kaydedilirse ayrı bir materyal oluşur.
+4. **AI isteğini indir** kaynak paragraflarını ve tercihleri GenerationRequest biçiminde kaydeder. Konu alanı yerel kütüphanede kalır. **AI çıktısı yükle** bir GenerationOutput JSON dosyasını veya yapıştırılan metni alır. Kaynak ve paragraf kimlikleri eşleşen bölümler işaretlenir. Bu eşleştirme yanıtların doğruluğunu ölçmez. Yeni içe aktarım, onayınızla var olan soru düzenlemelerinin yerini alır.
+5. Standart ve destekli sürümleri karşılaştırın. Soru, seçenek, öğretmen yanıtı ve yönerge düzenlenebilir. **İlk çıktıyı gör** ile orijinal sorulara bakabilirsiniz. **Onayı incele** her sürümü kapsar. Açık engelleyici bulgu varsa yeni, düzeltilmiş çıktı gerekir. Onay bu tarayıcıya aittir. Düzenleme ve yeni içe aktarım onayı kaldırır.
+6. **Tahta modu** onaylı sürümün yönergelerini, soru ve seçeneklerini gösterir. Ayrı öğretmen yanıtı alanı tahtaya aktarılmaz. Soru metinlerini paylaşmadan önce gözden geçirin. Ok tuşları veya düğmelerle gezebilirsiniz.
+7. **Materyallerim** bölümünde başlık, ders, hedef, sınıf ve konuyla arama yapabilir, onay durumuna göre süzebilir ve kayıtları açıp silebilirsiniz. Materyaller, kaynak taslaklarından ayrı bir IndexedDB veritabanında tutulur. Birini silmek diğerini etkilemez. Cihazlar arası aktarım yoktur.
+
+### Kaynak PDF'yi görüntüleme
+
+PDF seçtikten sonra **PDF önizleme** ile OCR beklemeden belgeyi görüntüleyin. PDF.js ve işçisi yerel paketten çalışır. Sayfa değiştirilebilir, %50–300 yakınlaştırılabilir ve PDF tahta görünümünde açılabilir. Kaynak PDF doğrudan gösterilir. Belgenin kendi içinde yer alan cevaplar veya kişisel bilgiler gizlenmez. Sınıfta açmadan önce belgeyi kontrol edin.
 
 ## Windows'ta çalıştırma
 
@@ -95,4 +111,7 @@ Android ve iPhone tarayıcı profilleri için yukarıdaki test ortamında ek ola
 ~~~powershell
 .\test-results\node_modules\.bin\playwright.cmd install webkit
 .\.venv\Scripts\python.exe -m tests.mobile
+node tests\materials.cjs
 ~~~
+
+Materyal testleri açık yerel sunucu üzerinde çalışır. Örnek PDF'yi açar, ders formunu ve JSON aktarımını doğrular, öğretmen yanıtının tahtada olmadığını kontrol eder ve çevrimdışı kayıtları geri yükler. Üretim isteği ve örnek çıktının kontrolünde kullanılan şema feat/ai-engine dalındaki backend/ai/schemas.py dosyasıdır.

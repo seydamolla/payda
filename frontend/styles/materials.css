@@ -1,0 +1,529 @@
+.libraryLink {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: transparent;
+}
+.prepareRow,
+.mlTop,
+.mlTitle,
+.mlBar,
+.mlActions,
+.mlTools,
+.mlFooter,
+.mlFilters,
+.mlSwitch,
+.mlTick,
+.mlTip,
+.mlGood,
+.mlDraft,
+.mlSearch,
+.mlBox h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mlTop,
+.mlTitle,
+.mlBar,
+.mlActions {
+  justify-content: space-between;
+}
+.prepareRow,
+.mlTitle,
+.mlActions,
+.mlBar,
+.mlTools,
+.mlFooter,
+.mlSwitch {
+  flex-wrap: wrap;
+}
+.prepareRow {
+  margin-top: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.materials {
+  padding-block: 32px 64px;
+  overflow-wrap: anywhere;
+}
+.materials :is(fieldset, section, article, aside, div) {
+  min-width: 0;
+}
+.mlTitle {
+  margin-bottom: 24px;
+}
+.mlTitle h1 {
+  font-size: clamp(26px, 4vw, 36px);
+  max-width: 36ch;
+}
+.mlTitle p,
+.mlEmpty p {
+  color: var(--muted);
+  margin-top: 8px;
+}
+.mlFilters {
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.mlSearch {
+  position: relative;
+  flex: 2;
+  min-width: min(100%, 260px);
+}
+.mlSearch svg {
+  position: absolute;
+  left: 16px;
+  color: var(--muted);
+  width: 20px;
+}
+.mlSearch input,
+.mlFilters select,
+.mlLabel input,
+.mlDialog input:not([type="checkbox"]),
+.mlLabel textarea {
+  font-size: 16px;
+  font-weight: 500;
+  background: white;
+  width: 100%;
+  border: 1px solid var(--color-rule-2);
+  border-radius: 12px;
+  min-height: 46px;
+  padding: 10px 12px;
+  color: var(--ink);
+}
+.mlSearch input {
+  padding-left: 48px;
+}
+.mlFilters select {
+  width: auto;
+  min-width: 172px;
+}
+.mlGrid,
+.mlCompare,
+.mlSetup {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.mlCompare {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  margin: 20px 0;
+  align-items: start;
+}
+.mlSetup {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: start;
+}
+.mlCard,
+.mlBox,
+.mlActions {
+  padding: 24px;
+}
+.mlCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mlCard small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mlBottom {
+  margin-top: auto;
+  padding-top: 12px;
+}
+.mlGood,
+.mlDraft {
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--green);
+}
+.mlDraft {
+  color: var(--muted);
+}
+.mlGood svg,
+.mlDraft svg,
+.mlBox h2 svg,
+.mlTip svg {
+  width: 19px;
+  flex: none;
+}
+.mlConfirm {
+  background: var(--surface);
+  border-radius: 18px;
+  position: absolute;
+  inset: 0;
+  padding: 20px;
+  display: grid;
+  align-content: center;
+  gap: 16px;
+}
+.mlEmpty {
+  text-align: center;
+  padding: 48px 16px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.mlEmpty > svg,
+.mlBox h2 svg,
+.mlTip svg {
+  color: var(--accent);
+}
+.mlEmpty .sample {
+  max-width: 340px;
+}
+.mlLabel {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+.mlFooter {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+.mlSide,
+.mlCompare > section:first-child {
+  position: sticky;
+  top: 16px;
+}
+.mlTip {
+  font-size: 14px;
+  color: var(--muted);
+  align-items: start;
+  margin: 20px 8px;
+}
+.mlBox h2 {
+  font-size: 20px;
+  margin-bottom: 4px;
+  gap: 8px;
+}
+.mlExcerpt,
+.mlBlocks {
+  margin-top: 16px;
+  max-height: 55vh;
+  overflow: auto;
+  position: relative;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.mlExcerpt p,
+.mlBlocks p,
+.mlQuestion p,
+.mlDialog details p,
+.mlIntro,
+.mlSlide {
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+.mlBlocks > div,
+.mlIntro {
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+.mlBlocks small {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.mlMatch {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.mlMatch small {
+  color: var(--active);
+  font-weight: 700;
+}
+.mlActions {
+  padding: 18px 24px;
+  gap: 16px;
+}
+.mlActions > div:first-child {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 230px;
+}
+.mlActions small {
+  display: block;
+}
+.mlSwitch {
+  margin: 16px 0;
+}
+.mlSwitch button {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.mlSwitch [aria-pressed="true"],
+.mlIntro {
+  background: var(--soft);
+  color: var(--active);
+}
+.mlSwitch [aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.mlIntro {
+  margin: 12px 0;
+  font-size: 15px;
+}
+.mlQuestion {
+  border-block: 1px solid var(--line);
+  margin: 8px 0 16px;
+  padding: 8px 0 16px;
+  display: grid;
+  gap: 10px;
+}
+.mlChoice {
+  padding: 8px 12px;
+  background: var(--paper);
+  border-radius: 8px;
+  font-size: 15px;
+}
+.materials summary,
+.mlDialog summary {
+  cursor: pointer;
+  min-height: 40px;
+  padding-block: 10px;
+  font-weight: 700;
+  color: var(--accent);
+  font-size: 14px;
+}
+.mlQuestion details p {
+  font-size: 15px;
+}
+.mlFindings {
+  display: block;
+  margin: 16px 0;
+  max-height: 200px;
+  overflow: auto;
+}
+.mlDialog {
+  width: min(94vw, 580px);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.mlDialog > .mlBar {
+  margin-bottom: 16px;
+}
+.mlDialog fieldset {
+  min-width: 0;
+}
+.mlDialog input[type="file"] {
+  max-width: 100%;
+  margin-bottom: 12px;
+}
+.mlDialog input[type="file"]::file-selector-button {
+  background: var(--soft);
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--active);
+  font-weight: 700;
+  cursor: pointer;
+  margin-right: 8px;
+}
+.mlDialog .mlBar input {
+  flex: 1;
+  min-width: 0;
+}
+.mlDialog .mlBar {
+  margin-bottom: 8px;
+}
+.mlTick {
+  padding: 16px 0;
+  cursor: pointer;
+  font-size: 15px;
+}
+.mlTick input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.mlBoard[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: none;
+  border-radius: 0;
+  background: #102f39;
+  color: white;
+  padding: max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  gap: 16px;
+}
+.mlBoard .mlBar {
+  width: 100%;
+  max-width: 1260px;
+  justify-self: center;
+}
+.mlBoard button {
+  background: #194652;
+  color: white;
+  border-color: #578088;
+}
+.mlSlide {
+  overflow: auto;
+  font-size: clamp(26px, 3.8vw, 66px);
+  font-weight: 700;
+  max-width: 36em;
+  width: 100%;
+  margin: auto;
+  max-height: 100%;
+  padding: 12px 4vw;
+  overflow-wrap: anywhere;
+}
+.mlSlide p {
+  font-size: 0.68em;
+  color: #a9e8d9;
+}
+.mlAnswerOption {
+  margin-top: 16px;
+  border-radius: 14px;
+  background: #1a4754;
+  font-size: 0.8em;
+  padding: 8px 20px;
+}
+body:has(.mlBoard[open], .mlDialog[open]) {
+  overflow: hidden;
+}
+@media (max-width: 1080px) {
+  .headerTools {
+    gap: 8px;
+  }
+  .headerTools .libraryLink {
+    padding: 8px;
+    min-width: 44px;
+  }
+  .libraryLink span {
+    display: none;
+  }
+  .mlGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .mlSetup,
+  .mlCompare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mlSide,
+  .mlCompare > section:first-child {
+    position: static;
+  }
+  .mlBlocks,
+  .mlExcerpt {
+    max-height: 32svh;
+  }
+  .mlTitle {
+    gap: 16px;
+  }
+}
+@media (max-width: 610px) {
+  .materials {
+    padding-top: 20px;
+  }
+  .mlGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mlBox,
+  .mlCard,
+  .mlActions,
+  .mlDialog {
+    padding: 16px;
+  }
+  .mlTitle p,
+  .mlBar small {
+    font-size: 14px;
+  }
+  .mlTools,
+  .mlBar,
+  .mlFooter {
+    gap: 8px;
+  }
+  .mlFilters select,
+  .mlActions > .mlTools {
+    width: 100%;
+  }
+  .mlTools button:not(.icon),
+  .mlActions > .primary,
+  .mlFooter button {
+    flex: auto;
+  }
+  .mlActions button,
+  .mlBoard button,
+  .mlBar button,
+  .mlTools button {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .mlBoard[open] {
+    padding-inline: max(
+      10px,
+      env(safe-area-inset-left),
+      env(safe-area-inset-right)
+    );
+  }
+  .mlBoard .mlBar {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .mlSlide {
+    padding: 8px;
+  }
+  .mlEmpty .sample {
+    white-space: normal;
+  }
+  .mlTop button {
+    padding-inline: 10px;
+  }
+  .mlTitle h1 {
+    font-size: 25px;
+  }
+  .mlSetup,
+  .mlCompare {
+    gap: 12px;
+  }
+  .mlBox h2 {
+    font-size: 18px;
+  }
+  .mlActions {
+    gap: 12px;
+  }
+  .mlDialog h2 {
+    font-size: 18px;
+  }
+  .mlDialog .mlBar {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 385px) {
+  header .headerTools {
+    gap: 4px;
+  }
+  header .shell:has(.libraryLink) {
+    gap: 4px;
+  }
+  .headerTools .network {
+    font-size: 11px;
+  }
+  .headerTools .network svg {
+    display: none;
+  }
+  .mlBoard .mlBar strong {
+    font-size: 12px;
+  }
+  .mlBoard button {
+    padding: 8px;
+  }
+}

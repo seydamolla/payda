@@ -22,3 +22,4 @@ Thumbs.db
 .idea/
 *.traineddata
 uploads/
+frontend/public/pdf.worker.js

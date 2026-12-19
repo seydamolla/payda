@@ -1,0 +1,162 @@
+.pdf-open {
+  color: var(--accent);
+  margin-block: var(--space-sm);
+}
+body:has(.pdf-modal[open]) {
+  overflow: hidden;
+}
+dialog.pdf-modal {
+  width: min(96vw, 1080px);
+  height: 92vh;
+  height: 92dvh;
+  max-height: 100dvh;
+  max-width: 100vw;
+  color: var(--ink);
+  border-radius: 18px;
+  padding: 0;
+  overflow: hidden;
+}
+dialog.pdf-modal.pdf-board {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  border-radius: 0;
+}
+.pdf-viewer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+}
+.pdf-modal .pdf-bar,
+.pdf-modal .pdf-controls,
+.pdf-modal .pdf-controls > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.pdf-modal .pdf-bar,
+.pdf-modal .pdf-controls {
+  padding: 10px 16px;
+  flex-wrap: wrap;
+}
+.pdf-modal .pdf-bar strong {
+  font-size: 16px;
+  margin-right: auto;
+}
+.pdf-modal .pdf-controls {
+  justify-content: center;
+  gap: 8px 32px;
+  font-variant-numeric: tabular-nums;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+.pdf-modal .pdf-controls span {
+  min-width: 48px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+.pdf-modal button {
+  padding: 8px;
+  min-width: 44px;
+  flex: none;
+}
+.pdf-modal .pdf-present {
+  background: var(--accent);
+  color: white;
+  padding-inline: 14px;
+  border: none;
+}
+.pdf-modal .pdf-present:hover {
+  background: var(--active);
+}
+.pdf-paper {
+  position: relative;
+  min-height: 0;
+  background: var(--soft);
+  padding: 14px;
+  overflow: hidden;
+}
+.pdf-board .pdf-paper {
+  background: var(--ink);
+  padding: 4px;
+}
+.pdf-sheet {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pdf-sheet canvas {
+  flex: none;
+  display: block;
+  max-width: none;
+  margin: auto;
+  background: white;
+  box-shadow: 0 1px 10px var(--card-shadow);
+}
+.pdf-notice {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: var(--space-md);
+  color: var(--muted);
+  background: var(--soft);
+}
+.pdf-notice[role="alert"] {
+  color: var(--error-ink);
+}
+@media (max-width: 480px) {
+  dialog.pdf-modal {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .pdf-modal .pdf-bar,
+  .pdf-modal .pdf-controls {
+    gap: 4px;
+    justify-content: space-between;
+    padding-inline: 6px;
+  }
+  .pdf-modal .pdf-controls > div {
+    gap: 2px;
+  }
+  .pdf-modal .pdf-bar strong {
+    font-size: 14px;
+    margin-left: 4px;
+  }
+  .pdf-modal .pdf-present {
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+  .pdf-paper {
+    padding: 6px;
+  }
+}
+
+dialog.pdf-modal.pdf-board::backdrop,
+dialog.mlBoard::backdrop {
+  background: var(--ink);
+  backdrop-filter: none;
+}
+.pdf-viewer:fullscreen {
+  width: 100vw;
+  height: 100dvh;
+}
+.pdf-modal .pdf-bar {
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+
+/* A projector or full-page capture should not include the draft list. */
+body:has(.pdf-board[open], .mlBoard[open]) > :is(header, main) {
+  visibility: hidden;
+}
+dialog.pdf-board[open],
+dialog.mlBoard[open] {
+  visibility: visible;
+}

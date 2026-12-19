@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { AlertTriangle, Copy, Check, Download, FileCheck2 } from "lucide-react";
+import type { Source } from "../lib/materials";
+import {
+  NotebookPen,
+  AlertTriangle,
+  Copy,
+  Check,
+  Download,
+  FileCheck2,
+} from "lucide-react";
 import type { Draft, WarningItem } from "../lib/types";
 
 function highlighted(text: string, issues: WarningItem[]) {
@@ -17,7 +25,13 @@ function highlighted(text: string, issues: WarningItem[]) {
   return [...parts, text.slice(i)];
 }
 
-export function Result({ draft: d }: { draft: Draft }) {
+export function Result({
+  draft: d,
+  onPrepare,
+}: {
+  draft: Draft;
+  onPrepare: (source: Source) => void;
+}) {
   const [status, setStatus] = useState("");
   const [manual, setManual] = useState(false);
   const [hide, setHide] = useState(false);
@@ -102,6 +116,29 @@ export function Result({ draft: d }: { draft: Draft }) {
           Kişisel bilgi paylaşmadan önce metni gözden geçirin.
         </p>
       )}
+      <div className="prepareRow">
+        <button
+          className="primary"
+          onClick={() =>
+            onPrepare({
+              title: hide
+                ? "Ders kaynağı"
+                : d.title.trim() ||
+                  content[0].text.split("\n")[0].slice(0, 90) ||
+                  "Ders kaynağı",
+              pages: content,
+            })
+          }
+        >
+          <NotebookPen />
+          Materyal hazırla
+        </button>
+        <small>
+          {hide
+            ? "İşaretli bilgiler gizlenerek aktarılır."
+            : "Ders, sınıf ve destekleri seçin."}
+        </small>
+      </div>
       {d.pages.map((p, i) => (
         <article className="page" key={p.number}>
           <strong>

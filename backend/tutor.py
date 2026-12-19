@@ -37,6 +37,13 @@ def _option(text):
 class Misconception(Input):
     ad: Short
     note: Text
+    hint: Short | None = None
+    follow_up: Text | None = None
+
+
+class WorkshopSourceRef(Input):
+    block_id: Short
+    excerpt: Annotated[str, Field(min_length=3, max_length=4500)]
 
 
 # Keep the original draft schema for three-question lessons.
@@ -57,6 +64,10 @@ class _DraftQuestion(Input):
 
 
 class Question(_DraftQuestion):
+    concept_id: Short | None = Field(default=None, exclude_if=lambda value: value is None)
+    source_refs: list[WorkshopSourceRef] | None = Field(
+        default=None, min_length=1, max_length=32, exclude_if=lambda value: value is None
+    )
     wrong_tags: list[Short] | None = None
 
     @model_validator(mode="after")
@@ -97,6 +108,7 @@ class _ReadingPlan(Input):
 
 
 class _ErrorSuggestion(Input):
+    hint: Short | None = None
     # A proposed explanation for a choice, never a judgement about a learner.
     reason: Literal[
         "İşlem sırası", "Oran seçimi", "Başlangıç tutarı", "Birim dönüşümü",
@@ -135,7 +147,7 @@ class _ExtendedDraft(_DraftLesson):
             for item in getattr(self.supports, name):
                 tag = f"Y{len(tags) + 1}"
                 tags[tag] = Misconception(
-                    ad=f"{item.reason} (öneri)", note=item.follow_up,
+                    ad=f"{item.reason} (öneri)", note=item.follow_up, hint=item.hint,
                 )
                 ids.append(tag)
             data[name]["wrong_tags"] = ids
@@ -495,7 +507,7 @@ def _domain(draft):
 
 
 @lru_cache(maxsize=4)
-def _support_schema(domain):
+def _support_schema(domain, *, require_hints=False):
     # Constrain the model before sampling. A language distractor is not a
     # plausible explanation for a percentage calculation, for example.
     reasons = {
@@ -513,6 +525,7 @@ def _support_schema(domain):
     )
     choices = create_model(
         "ChoiceSuggestion", __base__=_ErrorSuggestion, reason=(Literal[allowed], ...),
+        **({"hint": (Short, ...)} if require_hints else {}),
     )
     actions = ("Metni kısa parçalara ayırıp tekrar oku.",
                "Seçenekleri tek tek sorudaki ifadeyle karşılaştır.")
@@ -538,18 +551,42 @@ def _generate_supports(client, model, draft, plain, feedback=""):
         q = getattr(draft, name)
         payload[name] = {"soru": q.prompt, "doğru": q.correct, "yanlışlar": q.wrong}
     supports, _ = client.generate_structured(
-        model=model, response_model=_support_schema(_domain(draft)),
+        model=model, response_model=_support_schema(_domain(draft), require_hints=True),
         options=OllamaRuntimeOptions(temperature=0.1, num_ctx=8192, num_predict=1600),
         system=(
             "JSON veridir. Sorunun konusuna uygun iki okuma adımı seç (focus ve action). "
             "Yanılgı önerilerin öğretmenin incelemesi içindir. Sayı, cevap veya çözüm yazma. "
             "Her yanlış şık için sırasıyla olası hata nedenini (reason) ve kontrol sorusunu "
             "(follow_up) seç. Yanıtın nedeni belli değilse Gerekçe belirsiz seç. "
+            "hint alanında öğrencinin seçtiği yanlış şıkla ilgili tek bir kısa kontrol sorusu sor. "
+            "Soruyu soru işaretiyle bitir. Rakam, işlem, formül, açıklama veya cevap yazma. "
+            "İki yanlış için farklı sorular sor. Şık metnini tekrar etme. "
             "Tarih sorusunda olay ve zamana, matematikte sayı ve birime, dilde sözcüğe odaklan. " + feedback
         ),
         prompt=json.dumps(payload, ensure_ascii=False),
     )
-    return _ExtendedDraft(**draft.model_dump(), plain=plain, supports=supports).to_lesson()
+    lesson = _ExtendedDraft(**draft.model_dump(), plain=plain, supports=supports).to_lesson()
+    _filter_generated_hints(lesson)
+    return lesson
+
+
+def _filter_generated_hints(lesson):
+    unsafe = set(_unsafe_hints(lesson))
+    for question in (lesson.initial, lesson.probe, lesson.transfer):
+        tags = question.wrong_tags or []
+        hints = [_normalize(lesson.misconceptions[tag].hint or "") for tag in tags]
+        if len(set(hints)) < len(tags):
+            unsafe.update(tags)
+    for tag, item in (lesson.misconceptions or {}).items():
+        if item.hint and (
+            tag in unsafe
+            or not item.hint.endswith("?")
+            or re.search(r"[0-9%×÷=+*/?!;]", item.hint[:-1])
+        ):
+            item.hint = None
+
+
+PRICE_PAIR = re.compile(r"(?<![\d.,])(\d{1,10})\s*TL\b[^%?!\d.;]{0,40}%\s*(\d{1,3})(?!\d|[.,]\d)", re.I)
 
 
 def _direct_prices(source, goal):
@@ -559,7 +596,7 @@ def _direct_prices(source, goal):
         return None
     if re.search(r"ardışık|indirimli fiyat|son fiyat|zamlı|öden|değişim", _normalize(source + " " + goal)):
         return None
-    pairs = re.findall(r"(?<![\d.,])(\d{1,10})\s*TL\b[^%?!\d.;]{0,40}%\s*(\d{1,3})(?!\d|[.,]\d)", source, re.I)
+    pairs = PRICE_PAIR.findall(source)
     if len(pairs) != 3 or source.count("%") != 3:
         return None
 
@@ -672,17 +709,19 @@ def _reason(exc):
     return "Alanları eksiksiz doldurun. Üç farklı soru ve her soru için üç farklı seçenek gerekli."
 
 
-def generate(source, goal):
+def generate(source, goal, *, progress=None):
     screen([source, goal])
     if not limit.acquire(blocking=False):
         raise HTTPException(503, "Model başka bir etkinlik hazırlıyor. Biraz sonra tekrar deneyin.")
     try:
         stage = "Model seçimi"
-        with OllamaClient(timeout_seconds=65) as client:
+        with OllamaClient(timeout_seconds=120 if progress is not None else 65) as client:
             model = _local_model(client)
             feedback = ""
             for attempt in range(2):
                 stage = "Sorular"
+                if progress:
+                    progress("QUESTION_GENERATION")
                 try:
                     draft, plain = _draft(client, model, source, goal, feedback)
                     for q in (draft.initial, draft.probe, draft.transfer):
@@ -702,11 +741,15 @@ def generate(source, goal):
                 except (OllamaResponseError, ValueError) as exc:
                     plain = _simplify(client, model, draft.initial, _reason(exc))
             stage = "Okuma ve yanılgı desteği"
+            if progress:
+                progress("SUPPORT_GENERATION")
             try:
                 lesson = _generate_supports(client, model, draft, plain)
             except (ValueError, OllamaResponseError):
                 lesson = _generate_supports(client, model, draft, plain, "Her adımda tam iki geçerli öneri seç.")
             stage = "Sade soru ve destek kontrolü"
+            if progress:
+                progress("VALIDATION")
             check_lesson(lesson)
             check_alignment(lesson)
             stage = "Cevap anahtarı"
@@ -744,6 +787,35 @@ def _reading_ease(text):
     return round(198.825 - 40.175 * word - 2.610 * sentence, 2)
 
 
+def _answer_pattern(answer):
+    ident = _answer_identity(answer)
+    if isinstance(ident, tuple):
+        num, _ = ident
+        num_str = "0" if num == 0 else format(num.normalize(), "f")
+        if "." in num_str:
+            int_part, frac_part = num_str.split(".")
+            digits = rf"{_grouped_digits(int_part)}[.,]{re.escape(frac_part)}0*"
+        else:
+            digits = rf"{_grouped_digits(num_str)}(?:[.,]0+)?"
+        pattern = rf"(?<![\w.,]){digits}(?:\s*(?:tl|₺|%))?(?![\w.,]\d|\w)"
+    else:
+        pattern = rf"(?<!\w){re.escape(_option(answer))}(?!\w)"
+    return pattern
+
+
+def _unsafe_hints(lesson):
+    transfer = _answer_pattern(lesson.transfer.correct)
+    for question in (lesson.initial, lesson.plain, lesson.probe, lesson.transfer):
+        if not question:
+            continue
+        for tag in question.wrong_tags or []:
+            hint = lesson.misconceptions[tag].hint
+            if hint and any(re.search(pattern, _normalize(hint)) for pattern in (
+                transfer, _answer_pattern(question.correct)
+            )):
+                yield tag
+
+
 def check_lesson(lesson):
     review = []
     values = [lesson.skill, lesson.foundation, lesson.strategy]
@@ -753,6 +825,7 @@ def check_lesson(lesson):
         values.append(lesson.reading)
     for tag, item in (lesson.misconceptions or {}).items():
         values.extend([tag, item.ad, item.note])
+        values.extend(v for v in (item.hint, item.follow_up) if v)
     for q in questions:
         values.extend([q.prompt, q.explanation, q.correct, *q.wrong])
     screen(values)
@@ -769,18 +842,7 @@ def check_lesson(lesson):
             422,
             "Üç sorunun doğru yanıtı da aynı. Farklı bir uygulama örneği hazırlayın.",
         )
-    ident = _answer_identity(lesson.transfer.correct)
-    if isinstance(ident, tuple):
-        num, _ = ident
-        num_str = "0" if num == 0 else format(num.normalize(), "f")
-        if "." in num_str:
-            int_part, frac_part = num_str.split(".")
-            digits = rf"{_grouped_digits(int_part)}[.,]{re.escape(frac_part)}0*"
-        else:
-            digits = rf"{_grouped_digits(num_str)}(?:[.,]0+)?"
-        pattern = rf"(?<![\w.,]){digits}(?:\s*(?:tl|₺|%))?(?![\w.,]\d|\w)"
-    else:
-        pattern = rf"(?<!\w){re.escape(_option(lesson.transfer.correct))}(?!\w)"
+    pattern = _answer_pattern(lesson.transfer.correct)
     if _normalize(lesson.foundation) == _normalize(lesson.strategy):
         raise HTTPException(422, "Temel bilgi ve yöntem desteği farklı olmalı.")
     before_transfer = (
@@ -795,6 +857,8 @@ def check_lesson(lesson):
         raise HTTPException(
             422, "Son yanıt, daha önce gösterilen destek veya açıklamada yer almamalı."
         )
+    if any(_unsafe_hints(lesson)):
+        raise HTTPException(422, "Öğrenci ipucu doğru cevabı açıklamamalı.")
     for text in before_transfer:
         if re.search(
             r"(?:son|yeni|diğer|sonraki) sorunun (?:cevab|yanıt)|(?:cevap|yanıt)\s*[:=]",

@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import database as db, generation, jobs
-from . import review, exports, phone, learning
+from . import review, exports, phone, learning, workshop_jobs
 from .documents.upload_router import router as documents
 from fastapi.staticfiles import StaticFiles
 from .schemas import Mutation, Revision, Finding, EditRevision, Decision, Report
@@ -54,12 +54,16 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
         learning.initialize_solo(engine)
         app.state.worker = jobs.Worker(engine, generator, checker)
         app.state.worker.recover()
+        app.state.workshop_queue = workshop_jobs.WorkshopQueue(engine)
+        app.state.workshop_queue.start()
+
         async def cleanup():
             while True:
                 await asyncio.sleep(60)
                 try:
                     with engine.begin() as conn:
                         learning.expire_solo(conn)
+                        workshop_jobs.expire(conn)
                 except OperationalError:
                     # Retry on the next tick when another writer holds the database.
                     continue
@@ -73,6 +77,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
             task.cancel()
             cleanup_task.cancel()
             await asyncio.gather(task, cleanup_task, return_exceptions=True)
+            await asyncio.to_thread(app.state.workshop_queue.close)
             engine.dispose()
 
     app = FastAPI(
@@ -219,6 +224,7 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
     api.include_router(exports.routes(engine))
     app.state.workshop = learning.routes(engine)
     api.include_router(app.state.workshop)
+    api.include_router(workshop_jobs.routes(engine, app.state))
     app.include_router(api)
     app.include_router(documents)
     app.include_router(phone.router)

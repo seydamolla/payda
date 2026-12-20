@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend import learning
 from backend.main import create_app
+from tests.lesson_fixture import example
 
 LEARN = "/api/v1/learn"
 
@@ -20,7 +21,7 @@ def classroom(tmp_path):
 
 
 def publish(client, name="8-A"):
-    lesson = client.get(f"{LEARN}/example").json()
+    lesson = example().model_dump()
     # Keep the original report contract under test with a legacy activity.
     for field in ("plain", "reading", "misconceptions"):
         lesson.pop(field, None)
@@ -97,7 +98,7 @@ def test_report_fields(classroom):
     finish(client, join(client, path), "30 TL", "200 TL")
     assert report(client, path, headers) == {
         "name": "8-A",
-        "skill": client.get(f"{LEARN}/example").json()["skill"],
+        "skill": example().skill,
         "started": 2,
         "completed": 2,
         "initial": 0,

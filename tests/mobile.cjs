@@ -69,12 +69,12 @@ async function run(engine, profile, tag) {
     assert.equal(await p.evaluate(() => isSecureContext), false);
     await capture(p, tag + "-home");
     const learn = origin + "/api/v1/learn";
-    const lesson = await (await desk.request.get(learn + "/example")).json();
-    const room = await (
-      await desk.request.post(learn + "/publish", {
-        data: { name: "8-A", lesson, approved: true },
-      })
-    ).json();
+    const lesson = require("../examples/percentage_misconceptions.json").lesson;
+    const published = await desk.request.post(learn + "/publish", {
+      data: { name: "8-A", lesson, approved: true },
+    });
+    assert.equal(published.status(), 201);
+    const room = await published.json();
     await p.locator('a[href="/atolye/"]').tap();
     await p.fill("#code", room.code);
     assert.equal(await p.locator("#code").inputValue(), room.code);

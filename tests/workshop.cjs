@@ -18,6 +18,8 @@ const shot = async (p, name) => {
 const button = (p, name) => p.getByRole("button", { name });
 const goal = "Ardışık yüzde değişimlerinde yeni tutarı hesaplama";
 const pages = ["Yüzde ve fiyat", "200 TL üzerinden %20 zam ve %10 indirim."];
+const exampleLesson = require("../examples/percentage_misconceptions.json").lesson;
+const fixtureSource = exampleLesson.initial.prompt + " " + exampleLesson.initial.explanation;
 async function pdf(p) {
   const buffer = execFileSync(process.env.PAYDA_PYTHON || "python", [
     "-c",
@@ -59,6 +61,13 @@ async function draft(p, source) {
   const sent = p.waitForRequest((r) => r.url().endsWith("/learn/draft"));
   await button(p, /Yapay zekâ ile hazırla/).click();
   assert.deepEqual((await sent).postDataJSON(), { source, goal });
+}
+async function fixtureDraft(p, source = fixtureSource) {
+  await p.fill("#source", source);
+  await p.fill("#goal", goal);
+  await p.route("**/learn/draft", (r) => r.fulfill({ json: exampleLesson }), { times: 1 });
+  await draft(p, source);
+  await p.locator('[name="initial"]').waitFor();
 }
 async function live(p) {
   await p.goto(url);
@@ -277,14 +286,14 @@ async function attempts(p) {
   release();
   await p.getByText(/Model hazır değil/).waitFor();
   assert.equal(await p.locator("#source").inputValue(), source);
-  await p.click("#example");
+  await fixtureDraft(p, source);
   await p.click("#editSource", { trial: true });
   p.once("dialog", (d) => d.accept());
   await p.click("#editSource");
   assert.equal(await p.locator("#source").inputValue(), source);
   assert.equal(await p.locator("#goal").inputValue(), goal);
   console.log(
-    "PASS PDF, edited draft body, failure recovery and manual fallback",
+    "PASS PDF, edited draft body, failure recovery and retry",
   );
 }
 async function pick(p, text) {
@@ -314,8 +323,7 @@ async function suite(browser, p) {
     await p.click("#mode0");
     if (!recording) await attempts(p);
     await pause(2200);
-    await p.click("#example");
-    await p.locator('[name="initial"]').waitFor();
+    await fixtureDraft(p, recording ? fixtureSource : await p.locator("#source").inputValue());
     await p.locator('[name="room"]').fill("8-A");
     await pause(3200);
     const changes = {
@@ -519,7 +527,7 @@ async function contracts(browser, width) {
         },
       });
     });
-    const lesson = require("../examples/percentage_misconceptions.json").lesson;
+    const lesson = exampleLesson;
     const legacy = structuredClone(lesson);
     for (const key of ["reading", "plain", "misconceptions"])
       delete legacy[key];
@@ -681,7 +689,7 @@ async function contracts(browser, width) {
     await context.close();
   }
 }
-// Exercise the published example and real classroom data without intercepting requests.
+// Exercise a deterministic draft and real classroom reporting/answer requests.
 async function stepReport(browser, width) {
   const context = await browser.newContext({
     viewport: { width, height: 820 },
@@ -700,7 +708,7 @@ async function stepReport(browser, width) {
   try {
     await teacher.goto(url);
     await teacher.click("#mode0");
-    await teacher.click("#example");
+    await fixtureDraft(teacher);
     const plainWrong = await teacher.inputValue("[name=plain0]");
     const code = await publish(teacher, "Aşama testi");
     const first = teacher.waitForResponse(reports);

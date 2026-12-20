@@ -55,7 +55,7 @@ _TOKEN = re.compile(
     re.IGNORECASE,
 )
 _BINARY_EXPRESSION = re.compile(rf"{_NUMBER}\s*[+−*/×÷-]\s*{_NUMBER}")
-_MATH_FRAGMENT = re.compile(r"(?<![\w.,])[\d(+−-][\d., \t+−*/×÷^xX()=≈-]*")
+_MATH_FRAGMENT = re.compile(r"(?<![\w.,])[\d(+−-][\d., \t+−*/×÷^xX()=≈%\-]*")
 _MATH_TOKEN = re.compile(rf"{_UNSIGNED_NUMBER}|[+−*/×÷()-]")
 _PRECEDENCE = {"+": 1, "-": 1, "−": 1, "*": 2, "×": 2, "/": 2, "÷": 2}
 _CONVERSION = re.compile(
@@ -86,7 +86,7 @@ _SUCCESSIVE_PREFIX = re.compile(
     rf"(?:(?:bir\s+)?(?:ürünün\s+)?(?:başlangıç\s+|ilk\s+)?fiyatı\s+)?"
     rf"(?P<amount>\d{{1,3}}(?:\.\d{{3}})+(?:,\d{{1,50}})?|\d{{1,50}}(?:[.,]\d{{1,50}})?)"
     r"\s*(?:tl|₺)(?:['’](?:lik|lık|ye|ya|nin|nın))?"
-    r"(?:\s+(?:olan\s+)?bir\s+[^\W\d_]+|\s+ürün(?:e|ün)?|\s+için)?"
+    r"(?:\s+(?:(?:olan|değerinde)\s+)?bir\s+[^\W\d_]+|\s+ürün(?:e|ün)?|\s+için)?"
     r"(?:\s+fiyatına)?"
     r"[\s.,]*(?:önce\s+|ilk\s+olarak\s+)?", re.IGNORECASE,
 )
@@ -94,7 +94,7 @@ _SUCCESSIVE_TARGET = re.compile(
     r"(?<!\w)(?:(?P<price>(?:son\s+|nihai\s+|indirimli\s+|indirim\s+sonrası\s+)?fiyat[ıi]?)|"
     r"(?P<discount>indirim(?:\s+(?:tutar[ıi]|miktar[ıi]))?)|"
     r"(?P<decrease>(?:ilk\s+fiyata\s+göre\s+)?(?:net|toplam)\s+(?:azalma|düşüş)(?:\s+miktar[ıi])?))"
-    r"\s+(?:kaç(?:tır)?(?:\s+tl)?|ne\s+kadar(?:dır)?|nedir)(?:\s+(?:olur|eder|olmuştur))?\s*[?.]?$"
+    r"\s+(?:kaç(?:tır)?(?:\s+tl(?:['’]dir)?)?|ne\s+kadar(?:dır)?|nedir)(?:\s+(?:olur|eder|olmuştur))?\s*[?.]?$"
     r"|(?<!\w)(?P<payment>(?:kaç\s+tl|ne\s+kadar)\s+ödenir)\s*[?.]?$"
     r"|(?<!\w)(?P<decreased>(?:fiyat\s+)?(?:net\s+)?kaç\s+tl\s+(?:azalmıştır|azalır|düşmüştür|düşer))\s*[?.]?$",
     re.IGNORECASE,
@@ -112,12 +112,12 @@ _SUCCESSIVE_STEP = re.compile(
     rf"(?:(?P<basis>{_BASIS})\s+)?"
     rf"(?:(?P<rate>{_RATE})(?P<part>['’]s?[ıiuü]\s+kadar)?\s+(?P<change>{_CHANGE})|"
     rf"(?P<reverse_change>{_CHANGE})\s*:?\s+(?P<reverse_rate>{_RATE}))"
-    r"(?:\s+(?:yapılırsa|yapılıyor|yapılır|yapıldı|uygulanırsa|uygulanıyor|uygulanır|uygulandı))?(?!\w)",
+    r"(?:\s+(?:yapılırsa|yapılıyor|yapılır|yapıldı|yapıldıktan|uygulanırsa|uygulanıyor|uygulanır|uygulandı|uygulandıktan))?(?!\w)",
     re.IGNORECASE,
 )
 _SUCCESSIVE_LINK = re.compile(
     r"\s*(?:[,.;]\s*(?:(?:ve\s+)?(?:sonra|ardından|daha\s+sonra)\s+)?|"
-    r"(?:ve\s+(?:(?:sonra|ardından|daha\s+sonra)\s+)?|(?:sonra|ardından|daha\s+sonra)\s+))",
+    r"(?:ve\s+(?:(?:sonra|ardından|daha\s+sonra)\s+)?|(?:sonra|ardından|daha\s+sonra),?\s+))",
     re.IGNORECASE,
 )
 
@@ -400,7 +400,13 @@ def arithmetic_issues(prompt: str, answer: str, path: str) -> list[Issue]:
     for expression, result, raw in answer_expressions:
         try:
             expected = _evaluate(expression)
-            if not re.fullmatch(_NUMBER, result):
+            rate = re.fullmatch(rf"(?:%\s*({_NUMBER})|({_NUMBER})\s*%)", result)
+            if rate:
+                # A percentage result represents its rate divided by 100.
+                # Compare in percentage points to keep rounding precision.
+                expected *= 100
+                result = rate[1] or rate[2]
+            elif not re.fullmatch(_NUMBER, result):
                 raise ValueError("Unsupported result")
             issue = _wrong_result(path, expected, _number(result), result, raw)
             if issue:

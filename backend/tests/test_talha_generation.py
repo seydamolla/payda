@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from tests.lesson_fixture import example
 from backend import tutor
 from backend.ai.content_generator import ContentGenerator
 from backend.ai.retry_manager import RetryManager
@@ -22,7 +23,7 @@ from backend.tests.test_ai_engine import _make_source_blocks, _mock_ollama_clien
     ("Net azalma kaç TL?", "4"),
 ])
 def test_successive_price_target_and_wrong_keys(target, key):
-    lesson = tutor.example()
+    lesson = example()
     q = lesson.initial
     q.prompt = "100 TL önce %20 zamlanıyor, sonra %20 indirim uygulanıyor. " + target
     lesson.plain = lesson.reading = None  # This case changes the requested quantity.
@@ -43,13 +44,13 @@ def test_successive_price_target_and_wrong_keys(target, key):
     "İki ürün 100 TL. Biri %20 zamlanır, diğeri %20 ucuzlar. Son fiyat kaç TL?",
 ])
 def test_unknown_target_not_computed(prompt):
-    q = tutor.example().initial
+    q = example().initial
     q.prompt = prompt
     assert tutor._successive(q) is None
 
 
 def test_original_base_and_decimal_rates():
-    q = tutor.example().initial
+    q = example().initial
     q.prompt = "100 TL’ye önce %20 zam, sonra ilk fiyatın %20’si kadar indirim. Son fiyat kaç TL?"
     q.correct, q.wrong = "100 TL", ["96 TL", "80 TL"]
     assert tutor._successive(q) == 100
@@ -60,7 +61,7 @@ def test_original_base_and_decimal_rates():
 
 @pytest.mark.parametrize("all_same", [False, True])
 def test_draft_keys_must_differ(all_same):
-    lesson = tutor.example()
+    lesson = example()
     lesson.probe.correct = "96,00 TL"
     if all_same:
         lesson.transfer.correct = "96 TL"
@@ -116,18 +117,22 @@ def test_original_rubric_survives_without_synthetic_questions(partial):
     assert len(out.teacher_answer_keys["standard"]) == len(items)
 
 
+SOURCE = "100 TL ürün %20 zam ve %20 indirim. 40 TL ürün %50 zam ve %50 indirim. 200 TL çanta %10 zam ve %10 indirim."
+
+
 def _draft_inputs():
-    lesson = tutor.example()
-    data = lesson.model_dump(exclude={"misconceptions", "reading", "plain"})
-    for name in ("initial", "probe", "transfer"):
-        data[name].pop("wrong_tags")
-    base = tutor._DraftLesson.model_validate(data)
-    supports = tutor._DraftSupports(
-        reading=tutor._ReadingPlan(focus="Verilen sayıları ve birimleri işaretle.",
-                                   action="Değişimleri metindeki sırayla işaretle."),
-        **{name: [dict(reason=reason, follow_up="Hangi bilgileri birlikte kullandığını sorun.")
-                  for reason in ("Başlangıç tutarı", "İşlem sırası")]
-           for name in ("initial", "probe", "transfer")},
+    lesson = example()
+    base = tutor._Questions(**{
+        name: dict(evidence=f"B{i}", **getattr(lesson, name).model_dump(exclude={"wrong_tags"}))
+        for i, name in enumerate(tutor._STEPS, 1)
+    })
+    supports = tutor._Guidance(
+        reading=lesson.reading, foundation=lesson.foundation, strategy=lesson.strategy,
+        **{name: [dict(ad="İşlem sırası", note="Ara tutarı inceleyin.",
+                       hint=f"{name} için {word} işlemde hangi tutarı seçtin?",
+                       follow_up="Değişim hangi tutar üzerinden yapılıyor?")
+                  for word in ("ilk", "son")]
+           for name in tutor._STEPS},
     )
     return base, tutor._PlainPrompt(prompt=lesson.plain.prompt), supports
 
@@ -142,11 +147,13 @@ def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     with_context.__enter__ = Mock(return_value=client)
     with_context.__exit__ = Mock(return_value=False)
     monkeypatch.setattr(tutor, "OllamaClient", lambda **kwargs: with_context)
-    lesson = tutor.generate("Yüzdeler", "Yüzde değişimini hesapla")
+    monkeypatch.setattr(tutor, "_recent_sets", [])
+    lesson = tutor.generate(SOURCE, "Yüzde değişimini hesapla")
     assert lesson.initial.correct == lesson.plain.correct == "96 TL"
     assert lesson.initial.wrong == lesson.plain.wrong
     assert lesson.initial.wrong_tags == lesson.plain.wrong_tags
-    assert lesson.reading == f"{supports.reading.focus} {supports.reading.action}"
+    assert lesson.reading == supports.reading
+    assert lesson.misconceptions["Y1"].hint == supports.initial[0].hint
     assert all(t in lesson.misconceptions for q in (lesson.initial, lesson.probe, lesson.transfer)
                for t in q.wrong_tags)
     assert client.generate_structured.call_count == 3
@@ -169,7 +176,7 @@ def test_reject_changed_or_not_simplified_twin(change):
 
 
 def test_verifier_also_checks_verbal_plain():
-    lesson = tutor.example()
+    lesson = example()
     lesson.plain = tutor.Question(prompt="Başkent hangisi?", correct="Ankara",
                                   wrong=["İzmir", "Bursa"], explanation="Başkent Ankara.")
     client = Mock()
@@ -178,30 +185,20 @@ def test_verifier_also_checks_verbal_plain():
         tutor._verify_answers(client, "test", lesson, "", "")
 
 
-def test_reading_plan_cannot_include_an_invented_solution():
-    with pytest.raises(ValidationError):
-        tutor._ReadingPlan(focus="Önce çıkar, sonuç 80 TL.", action="Metni kısa parçalara ayırıp tekrar oku.")
+def test_model_reading_support_cannot_disclose_transfer_solution():
+    lesson = example()
+    lesson.reading = f"Doğru sonuç {lesson.transfer.correct} olmalı."
+    with pytest.raises(HTTPException):
+        tutor.check_lesson(lesson)
 
 
-@pytest.mark.parametrize("domain,valid,invalid", [
-    ("percent", "Oran seçimi", "Yakın anlam"),
-    ("history", "Tarih eşleştirme", "Başlangıç tutarı"),
-    ("word", "Sözcük çağrışımı", "Tarih eşleştirme"),
-    ("other", "Kavram ayrımı", "Oran seçimi"),
-])
-def test_subject_limits_for_model_suggestions(domain, valid, invalid):
-    schema = tutor._support_schema(domain)
+@pytest.mark.parametrize("field", ["hint", "note", "ad", "follow_up"])
+def test_model_must_supply_every_support_field(field):
     _, _, support = _draft_inputs()
     data = support.model_dump()
-    data["reading"] = dict(focus="Soruda ne istendiğini bul.",
-                           action="Metni kısa parçalara ayırıp tekrar oku.")
-    for name in ("initial", "probe", "transfer"):
-        for item in data[name]:
-            item["reason"] = valid
-    schema.model_validate(data)
-    data["probe"][0]["reason"] = invalid
+    del data["probe"][0][field]
     with pytest.raises(ValidationError):
-        schema.model_validate(data)
+        tutor._Guidance.model_validate(data)
 
 
 @pytest.mark.parametrize("content,confirmed", [
@@ -239,14 +236,15 @@ def test_shared_local_selection(monkeypatch):
         select_local_model([assistant])
 
 
-def test_price_data_uses_discount_amount_not_final_price():
-    source = "300 TL olan montta %20, 80 TL olan atkıda %25 ve 240 TL olan çantada %10 indirim."
-    draft, plain = tutor._direct_prices(source, "Bir tutarın yüzdesini hesaplar.")
-    assert [q.correct for q in (draft.initial, draft.probe, draft.transfer)] == ["60 TL", "20 TL", "24 TL"]
-    assert tutor._direct_prices(source, "İndirimli fiyatı hesapla") is None
-    assert tutor._direct_prices(source, "Ardışık yüzde değişimleri") is None
-    assert tutor._direct_prices(source, "Paragrafın ana düşüncesini bul") is None
-    assert tutor._reading_ease(plain.prompt) - tutor._reading_ease(draft.initial.prompt) >= 15
+def test_price_verifier_preserves_model_text_and_rejects_wrong_amount():
+    question = example().initial
+    question.prompt = "300 TL’nin %20 kadarı kaç TL?"
+    question.correct = "60 TL"
+    assert tutor._percentage(question) == (300, 20, "60")
+    assert question.prompt == "300 TL’nin %20 kadarı kaç TL?"
+    question.correct = "240 TL"
+    with pytest.raises(HTTPException):
+        tutor._percentage(question)
 
 
 def test_stage_repairs_do_not_repeat_a_valid_draft(monkeypatch):
@@ -257,24 +255,22 @@ def test_stage_repairs_do_not_repeat_a_valid_draft(monkeypatch):
                                                (plain, None), (supports, None)]
     from contextlib import nullcontext
     monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
-    lesson = tutor.generate("Yüzdeler", "Yüzde değişimini hesapla")
+    monkeypatch.setattr(tutor, "_recent_sets", [])
+    lesson = tutor.generate(SOURCE, "Yüzde değişimini hesapla")
     assert lesson.plain.prompt == plain.prompt
     calls = client.generate_structured.call_args_list
     assert len(calls) == 4
     assert calls[1].kwargs["system"] != calls[2].kwargs["system"]
 
 
-def test_concept_inflections_and_no_answer_in_question():
-    client = Mock()
-    data = tutor._Concepts(items=[
-        dict(term="Buharlaşma", description="Sıvının ısınarak gaz hâline geçmesi", short_description="Su gaz olur"),
-        dict(term="Yoğuşma", description="Gazın sıvı hale gelmesi", short_description="Gaz sıvı olur"),
-        dict(term="Donma", description="Sıvının katı hale gelmesi", short_description="Su buz olur"),
-    ])
-    client.generate_structured.return_value = data, None
-    source = "Buharlaşma, yoğuşmadır ve donma"
-    draft, _ = tutor._concept_lesson(client, "test", source, "Hâl değişimleri", "")
-    assert draft.probe.correct == "Yoğuşma"
-    data.items[0].description = "Buharlaşma olayının adı"
-    with pytest.raises(ValueError, match="Tanım"):
-        tutor._concept_lesson(client, "test", source, "Hâl değişimleri", "")
+def test_concept_question_keeps_model_wording_without_disclosing_answer():
+    source = "Gazın sıvı hale gelmesine yoğuşma denir."
+    blocks = tutor.split_source(source)
+    item = tutor._EvidenceQuestion(
+        evidence="B1", prompt="Gazın sıvı hale geçmesi hangi olaydır?", correct="Yoğuşma",
+        wrong=["Buharlaşma", "Donma"], explanation=source,
+    )
+    assert tutor._ground(item, blocks, source).prompt == item.prompt
+    item.prompt = "Gazın sıvı hale geçmesi yoğuşma mı?"
+    with pytest.raises(ValueError, match="doğru seçeneği"):
+        tutor._ground(item, blocks, source)

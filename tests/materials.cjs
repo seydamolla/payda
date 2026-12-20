@@ -117,10 +117,9 @@ async function suite(engine, tag, profile) {
     await button("Örneği kaydet").waitFor();
     await go("Kaynaklara dön");
     await go("Mobil tahta");
-    await p.getByText("Örnek tahta", { exact: true }).waitFor();
-    await go("Sonraki soru");
-    await shot("example-board");
-    await go("Tahtadan çık");
+    await button("Karşılaştırmaya git").waitFor();
+    assert.equal(await p.getByRole("dialog").count(), 0);
+    await go("Kaynaklara dön");
     await go("Materyallerim");
     await p.getByText("İlk materyalinizi hazırlayın").waitFor();
     await go("Kaynaklara dön");
@@ -128,7 +127,7 @@ async function suite(engine, tag, profile) {
     console.log(
       "PASS",
       tag,
-      "empty library shortcuts, back, reload and demo board",
+      "empty library shortcuts, back, reload and empty board guard",
     );
     await p.getByLabel("Kaynak dosyası").setInputFiles({
       name: "ders.pdf",
@@ -214,7 +213,7 @@ async function suite(engine, tag, profile) {
       buffer: Buffer.from(JSON.stringify(data)),
     });
     await p.getByText(/Standart · 1 soru/).waitFor();
-    await p.getByRole("checkbox").check();
+    assert.equal(await p.getByRole("checkbox").count(), 0);
     await go("İçe aktar");
     await go("Destekli");
     await p.getByText("Su ısınınca ne olur?").waitFor();
@@ -278,11 +277,7 @@ async function suite(engine, tag, profile) {
     await button("Karşılaştırmaya git").waitFor();
     assert.equal(await p.getByRole("dialog").count(), 0);
     await shot("board-approval");
-    await go("Örnek tahtayı aç");
-    await p.getByText("Örnek tahta", { exact: true }).waitFor();
-    await go("Tahtadan çık");
-    await p.getByLabel("Materyal seç").waitFor();
-    await go("Mobil tahta");
+    assert.equal(await button("Örnek tahtayı aç").count(), 0);
     await go("Karşılaştırmaya git");
     await p
       .getByRole("heading", { name: "Yeni başlık", exact: true })

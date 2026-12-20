@@ -1,7 +1,7 @@
 """Synthetic randomized classroom simulator for PAYDA workshop testing.
 
 Generates strictly labeled synthetic student answer paths against the
-rule-based classroom API (`backend.learning`) using `tutor.example()`.
+rule-based classroom API (`backend.learning`) using a synthetic test fixture.
 Never calls Ollama or any LLM, and never represents real student/teacher data.
 """
 
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend import tutor
+from tests.lesson_fixture import example
 from backend.main import create_app
 
 SCRUBBED_STATE_KEYS = {"step", "scores", "route", "confidence", "tags", "listened"}
@@ -130,12 +130,7 @@ def _run_simulation(
     db_path: Path | None,
 ) -> dict[str, Any]:
     rng = random.Random(seed)
-    if db_path is not None:
-        lesson_payload = tutor.example().model_dump()
-    else:
-        ex_res = client.get("/api/v1/learn/example")
-        ex_res.raise_for_status()
-        lesson_payload = ex_res.json()
+    lesson_payload = example().model_dump()
 
     pub_res = client.post(
         "/api/v1/learn/publish",

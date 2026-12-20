@@ -3,10 +3,10 @@ from io import BytesIO
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from backend.demo import app
-from backend.documents import document_parser, pdf_extractor
+from backend.documents import document_parser, ocr_service, pdf_extractor
 from backend.documents.file_validator import DocumentError, MAX_BYTES
 from backend.documents.image_processor import prepare_image
 
@@ -128,6 +128,27 @@ def test_missing_ocr(monkeypatch):
     assert "Tesseract" in r.json()["detail"]
 
 
+def test_ocr_uses_user_turkish_data_if_system_data_is_missing(monkeypatch, tmp_path):
+    from subprocess import CompletedProcess
+
+    system_command = tmp_path / "system" / "tesseract.exe"
+    user_data = tmp_path / "local" / "Tesseract-OCR" / "tessdata"
+    user_data.mkdir(parents=True)
+    (user_data / "tur.traineddata").touch()
+    monkeypatch.setenv("TESSERACT_CMD", str(system_command))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.delenv("TESSDATA_PREFIX", raising=False)
+
+    def list_languages(command, *, env, **kwargs):
+        assert command == [str(system_command), "--list-langs"]
+        if env.get("TESSDATA_PREFIX") == str(user_data):
+            return CompletedProcess(command, 0, b"eng\ntur\n", b"")
+        return CompletedProcess(command, 0, b"eng\nosd\n", b"")
+
+    monkeypatch.setattr(ocr_service.subprocess, "run", list_languages)
+    assert ocr_service.ocr_languages() == "tur+eng"
+
+
 def test_invalid_crop_and_rotation():
     with pytest.raises(DocumentError, match="Kırpma"):
         prepare_image(png(), ".png", crop=(0.5, 0, 0.5, 1))
@@ -158,6 +179,30 @@ def test_real_ocr_if_installed():
         assert r.status_code == 200, r.text
         assert r.json()["method"] == method
         assert "12345" in r.json()["pages"][-1]["text"]
+
+
+def test_real_turkish_image_ocr_if_installed():
+    if not client.get("/api/health").json()["ocr"]:
+        pytest.skip("Tesseract Türkçe dil paketi bulunamadı.")
+    for font_name in ("arial.ttf", "DejaVuSans.ttf"):
+        try:
+            font = ImageFont.truetype(font_name, 64)
+            break
+        except OSError:
+            continue
+    else:
+        pytest.skip("Türkçe karakterleri destekleyen test yazı tipi bulunamadı.")
+
+    expected = "Öğrenci ışığı gördü."
+    image = Image.new("RGB", (1200, 220), "white")
+    ImageDraw.Draw(image).text((40, 60), expected, fill="black", font=font)
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    response = send("turkce.png", buffer.getvalue())
+    assert response.status_code == 200, response.text
+    record = response.json()
+    assert record["method"] == "ocr"
+    assert record["pages"][0]["text"] == expected
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from fastapi import HTTPException
 import pytest
 
+from tests.lesson_fixture import example
 from backend import tutor, generation
 from backend.ai import source_tools as st
 from backend.ai.ollama_client import OllamaError
@@ -68,7 +69,7 @@ def test_changed_source_or_unrelated_quote_blocked():
 
 
 @pytest.mark.parametrize("duplicate", [False, True])
-def test_live_hybrid_repairs_one_hint_and_preserves_refs(monkeypatch, duplicate):
+def test_model_supplies_prices_and_repairs_one_hint_with_evidence(monkeypatch, duplicate):
     source = "Boya 350 TL %20. Kalem 140 TL %15. Çanta 600 TL %12."
     client = Mock()
     monkeypatch.delenv("PAYDA_MODEL", raising=False)
@@ -82,14 +83,30 @@ def test_live_hybrid_repairs_one_hint_and_preserves_refs(monkeypatch, duplicate)
     hints["probe"][1].hint = hints["probe"][0].hint if duplicate else "Sonuç 72 TL"
     plan = tutor._Guidance(foundation="Yüz eş parçayı düşün.", strategy="Payı hesapla.",
                            reading="Oranı bul.", **hints)
-    client.generate_structured.side_effect = [(plan, None), (hint("Oranın tabanını kontrol et."), None)]
+    monkeypatch.setattr(tutor, "_recent_sets", [])
+    prompts = ["350 TL’nin %20 oranındaki kısmı kaç TL?", "140 TL’nin %15 kadarı kaç TL?",
+               "600 TL’nin %12 kadarı kaç TL?"]
+    questions = tutor._Questions(**{
+        name: dict(prompt=prompts[i], evidence=f"B{i+1}", correct=key,
+                   wrong=["11 TL", "17 TL"], explanation=f"İstenen pay {key} bulunur.")
+        for i, (name, key) in enumerate(zip(tutor._STEPS, ["70 TL", "21 TL", "72 TL"]))
+    })
+    plain = tutor._PlainPrompt(prompt="350 TL’nin %20 kadarı kaç TL?")
+    client.generate_structured.side_effect = [(questions, None), (plain, None), (plan, None),
+                                               (hint("Oranın tabanını kontrol et."), None)]
     lesson = tutor.generate(source, "Bir tutarın yüzdesini hesaplar.")
-    assert lesson.generation_method == "hybrid"
+    assert lesson.generation_method == "llm"
+    assert lesson.initial.wrong == ["11 TL", "17 TL"]
+    assert lesson.initial.explanation == questions.initial.explanation
+    calls = client.generate_structured.call_args_list
+    assert calls[0].kwargs["response_model"] is tutor._Questions
+    assert calls[2].kwargs["response_model"] is tutor._Guidance
+    assert "Boya 350 TL" in calls[2].kwargs["prompt"]
     assert lesson.initial.source_refs == lesson.plain.source_refs
     assert lesson.transfer.source_refs[0].excerpt in source
     assert lesson.misconceptions["Y4"].hint == "Oranın tabanını kontrol et."
     assert lesson.misconceptions["Y1"].hint == hints["initial"][0].hint
-    assert client.generate_structured.call_count == 2
+    assert client.generate_structured.call_count == 4
     schema = client.generate_structured.call_args.kwargs["response_model"]
     if duplicate:
         assert schema.model_json_schema()["properties"]["hint"]["pattern"].startswith("^Hangi ")
@@ -119,7 +136,7 @@ def test_two_distinct_hints_and_private_teacher_notes():
     from backend.database import Base
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
-    lesson = tutor.example()
+    lesson = example()
     for tag, hint in zip(lesson.initial.wrong_tags, ["İşlem tabanına bak.", "Önce zammı bul."]):
         lesson.misconceptions[tag].hint = hint
     with engine.begin() as conn:
@@ -149,7 +166,7 @@ def test_only_invalid_sibling_is_generated_again():
 
 
 def test_no_student_hint_with_answer():
-    lesson = tutor.example()
+    lesson = example()
     lesson.misconceptions["Y1"].hint = "198 TL ile başla."
     with pytest.raises(HTTPException, match="İpucu"):
         tutor.check_lesson(lesson)
@@ -204,16 +221,21 @@ def test_incomplete_live_questions(text):
 
 def test_plain_is_not_a_yes_no_question():
     with pytest.raises(ValueError, match="Evet"):
-        tutor._check_plain(tutor.example().initial, tutor._PlainPrompt(prompt="Sıcaklık ölçen cihaz mı?"))
+        tutor._check_plain(example().initial, tutor._PlainPrompt(prompt="Sıcaklık ölçen cihaz mı?"))
 
 
-def test_price_hints_describe_the_actual_wrong_choices():
-    draft, _ = tutor._direct_prices("Boya 350 TL %20. Kalem 140 TL %15. Çanta 600 TL %12.",
-                                   "Bir tutarın yüzdesini hesaplar.")
-    q = draft.initial
-    hints = [tutor._price_hint(q, value) for value in q.wrong]
-    assert "280 TL" in hints[0] and "yüzde 80" in hints[0]
-    assert "350 TL" in hints[1] and "tamamı" in hints[1]
-    assert not any("70 TL" in h or "72 TL" in h for h in hints)
-    with pytest.raises(ValueError):
-        tutor._price_hint(q, "250 TL")
+@pytest.mark.parametrize("source,goal", [
+    ("Boya 350 TL %20. Kalem 140 TL %15. Çanta 600 TL %12.", "Bir tutarın yüzdesini hesaplar."),
+    ("Su donar. Buz erir. Su buharlaşır.", "Hâl değişimlerini ayırt et."),
+])
+def test_no_template_when_generation_fails(monkeypatch, source, goal):
+    client = Mock()
+    client.list_model_names.return_value = ["test"]
+    client.generate_structured.side_effect = OllamaError("offline")
+    monkeypatch.delenv("PAYDA_MODEL", raising=False)
+    monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
+    with pytest.raises(HTTPException) as error:
+        tutor.generate(source, goal)
+    assert error.value.status_code == 503
+    assert "hazır" not in error.value.detail
+    assert client.generate_structured.call_args.kwargs["response_model"] is tutor._Questions

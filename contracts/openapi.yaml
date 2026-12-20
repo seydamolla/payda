@@ -6,6 +6,152 @@ info:
 servers:
 - url: http://127.0.0.1:8231
 paths:
+  /api/v1/capabilities:
+    get:
+      summary: Capabilities
+      operationId: capabilities_api_v1_capabilities_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                  status:
+                    type: integer
+                    title: Status
+                  title:
+                    type: string
+                    title: Title
+                  detail:
+                    type: string
+                    title: Detail
+                  instance:
+                    type: string
+                    title: Instance
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                type: object
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                  status:
+                    type: integer
+                    title: Status
+                  title:
+                    type: string
+                    title: Title
+                  detail:
+                    type: string
+                    title: Detail
+                  instance:
+                    type: string
+                    title: Instance
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                type: object
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                  status:
+                    type: integer
+                    title: Status
+                  title:
+                    type: string
+                    title: Title
+                  detail:
+                    type: string
+                    title: Detail
+                  instance:
+                    type: string
+                    title: Instance
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                type: object
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                  status:
+                    type: integer
+                    title: Status
+                  title:
+                    type: string
+                    title: Title
+                  detail:
+                    type: string
+                    title: Detail
+                  instance:
+                    type: string
+                    title: Instance
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                type: object
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
   /api/v1/health:
     get:
       summary: Health
@@ -2732,19 +2878,18 @@ paths:
                 - instance
                 title: Problem
                 type: object
-  /api/v1/learn/example:
+  /api/v1/learn/topics:
     get:
       tags:
       - Öğrenme atölyesi
-      summary: Example
-      operationId: example_api_v1_learn_example_get
+      summary: Topics
+      operationId: topics_api_v1_learn_topics_get
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Lesson'
+              schema: {}
         '404':
           description: Not Found
           content:
@@ -2899,7 +3044,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Lesson'
+                $ref: '#/components/schemas/Lesson-Output'
         '404':
           description: Not Found
           content:
@@ -3042,18 +3187,29 @@ paths:
       - Öğrenme atölyesi
       summary: Publish
       operationId: publish_api_v1_learn_publish_post
+      parameters:
+      - name: x-generation-key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: X-Generation-Key
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Publish'
-        required: true
       responses:
         '201':
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/PublishedRoom'
         '404':
           description: Not Found
           content:
@@ -3061,26 +3217,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3088,6 +3243,7 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
         '409':
           description: Conflict
           content:
@@ -3095,26 +3251,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3122,6 +3277,7 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
         '422':
           description: Unprocessable Entity
           content:
@@ -3129,26 +3285,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3156,6 +3311,7 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
         '503':
           description: Service Unavailable
           content:
@@ -3163,26 +3319,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3190,6 +3345,7 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
   /api/v1/learn/rooms/{code}/join:
     post:
       tags:
@@ -3352,13 +3508,11 @@ paths:
       summary: Solo
       operationId: solo_api_v1_learn_solo_post
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              anyOf:
-              - $ref: '#/components/schemas/Draft'
-              - type: 'null'
-              title: Body
+              $ref: '#/components/schemas/Draft'
       responses:
         '200':
           description: Successful Response
@@ -3372,26 +3526,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3399,6 +3552,7 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
         '409':
           description: Conflict
           content:
@@ -3406,26 +3560,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3433,6 +3586,7 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
         '422':
           description: Unprocessable Entity
           content:
@@ -3440,26 +3594,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3467,6 +3620,7 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
         '503':
           description: Service Unavailable
           content:
@@ -3474,26 +3628,25 @@ paths:
               schema:
                 properties:
                   type:
-                    type: string
                     title: Type
+                    type: string
                   status:
-                    type: integer
                     title: Status
+                    type: integer
                   title:
-                    type: string
                     title: Title
+                    type: string
                   detail:
-                    type: string
                     title: Detail
-                  instance:
                     type: string
+                  instance:
                     title: Instance
+                    type: string
                   current_rev:
                     anyOf:
                     - type: integer
                     - type: 'null'
                     title: Current Rev
-                type: object
                 required:
                 - type
                 - status
@@ -3501,6 +3654,159 @@ paths:
                 - detail
                 - instance
                 title: Problem
+                type: object
+    delete:
+      tags:
+      - Öğrenme atölyesi
+      summary: Abandon
+      operationId: abandon_api_v1_learn_solo_delete
+      parameters:
+      - name: x-attempt
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+          title: X-Attempt
+      responses:
+        '204':
+          description: Successful Response
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
   /api/v1/learn/answer:
     post:
       tags:
@@ -3676,6 +3982,13 @@ paths:
         schema:
           type: string
           title: Code
+      - name: include_insights
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Insights
       - name: x-owner
         in: header
         required: true
@@ -3987,6 +4300,1013 @@ paths:
                 - instance
                 title: Problem
                 type: object
+  /api/v1/learn/rooms/{code}/history:
+    get:
+      tags:
+      - Öğrenme atölyesi
+      summary: History
+      operationId: history_api_v1_learn_rooms__code__history_get
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Code
+      - name: x-owner
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+          title: X-Owner
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+  /api/v1/learn/ai-assist:
+    post:
+      tags:
+      - Öğrenme atölyesi
+      summary: Ai Assist
+      operationId: ai_assist_api_v1_learn_ai_assist_post
+      parameters:
+      - name: x-attempt
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: X-Attempt
+      - name: x-owner
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: X-Owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiAssistRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+  /api/v1/learn/generations:
+    post:
+      tags:
+      - Atölye üretimi
+      summary: Enqueue
+      operationId: enqueue_api_v1_learn_generations_post
+      parameters:
+      - name: X-Generation-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+          title: X-Generation-Key
+      - name: idempotency-key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Draft'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Generation'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '429':
+          description: Kuyruk dolu
+  /api/v1/learn/generations/{job_id}:
+    get:
+      tags:
+      - Atölye üretimi
+      summary: Status
+      operationId: status_api_v1_learn_generations__job_id__get
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Job Id
+      - name: X-Generation-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+          title: X-Generation-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Generation'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+    delete:
+      tags:
+      - Atölye üretimi
+      summary: Cancel
+      operationId: cancel_api_v1_learn_generations__job_id__delete
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Job Id
+      - name: X-Generation-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+          title: X-Generation-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Generation'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+  /api/v1/learn/generations/{job_id}/sources:
+    get:
+      tags:
+      - Atölye üretimi
+      summary: Sources
+      operationId: sources_api_v1_learn_generations__job_id__sources_get
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Job Id
+      - name: X-Generation-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+          title: X-Generation-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sources'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
   /api/health:
     get:
       summary: Health
@@ -4032,6 +5352,486 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/learn/assign:
+    post:
+      tags:
+      - Öğrenme atölyesi
+      summary: Assign
+      operationId: assign_api_v1_learn_assign_post
+      parameters:
+      - name: x-owner
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+          title: X-Owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Assign'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+  /api/v1/learn/assignments:
+    get:
+      tags:
+      - Öğrenme atölyesi
+      summary: Assignments
+      operationId: assignments_api_v1_learn_assignments_get
+      parameters:
+      - name: x-attempt
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+          title: X-Attempt
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+  /api/v1/learn/assignments/answer:
+    post:
+      tags:
+      - Öğrenme atölyesi
+      summary: Answer Task
+      operationId: answer_task_api_v1_learn_assignments_answer_post
+      parameters:
+      - name: x-attempt
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+          title: X-Attempt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Answer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    title: Type
+                    type: string
+                  status:
+                    title: Status
+                    type: integer
+                  title:
+                    title: Title
+                    type: string
+                  detail:
+                    title: Detail
+                    type: string
+                  instance:
+                    title: Instance
+                    type: string
+                  current_rev:
+                    anyOf:
+                    - type: integer
+                    - type: 'null'
+                    title: Current Rev
+                required:
+                - type
+                - status
+                - title
+                - detail
+                - instance
+                title: Problem
+                type: object
 components:
   schemas:
     Accepted:
@@ -4078,6 +5878,32 @@ components:
       - kind
       - text
       title: AddText
+    AiAssistRequest:
+      properties:
+        action:
+          type: string
+          enum:
+          - explain_simpler
+          - extra_hint
+          - similar_question
+          - class_summary
+          - next_lesson_plan
+          - remedial_question
+          - reteach
+          - reinforcement_test
+          - personal_homework
+          title: Action
+        room_code:
+          anyOf:
+          - type: string
+            maxLength: 16
+          - type: 'null'
+          title: Room Code
+      additionalProperties: false
+      type: object
+      required:
+      - action
+      title: AiAssistRequest
     Artifact:
       properties:
         id:
@@ -4135,41 +5961,6 @@ components:
       - filename
       - created_at
       title: Artifact
-    Block:
-      properties:
-        id:
-          type: string
-          format: uuid
-          title: Id
-        text:
-          type: string
-          maxLength: 50000
-          minLength: 1
-          title: Text
-        order:
-          type: integer
-          minimum: 0.0
-          title: Order
-        included:
-          type: boolean
-          title: Included
-        teacher_confirmed:
-          type: boolean
-          title: Teacher Confirmed
-        source_id:
-          type: string
-          format: uuid
-          title: Source Id
-      additionalProperties: false
-      type: object
-      required:
-      - id
-      - text
-      - order
-      - included
-      - teacher_confirmed
-      - source_id
-      title: Block
     BlockEdit:
       properties:
         id:
@@ -4237,6 +6028,18 @@ components:
         completed:
           type: integer
           title: Completed
+        in_progress:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: In Progress
+        active_steps:
+          anyOf:
+          - additionalProperties:
+              type: integer
+            type: object
+          - type: 'null'
+          title: Active Steps
         initial:
           type: integer
           title: Initial
@@ -4272,6 +6075,64 @@ components:
           - type: integer
           - type: 'null'
           title: Listened
+        selected_options:
+          anyOf:
+          - additionalProperties:
+              additionalProperties:
+                type: string
+              type: object
+            type: object
+          - type: 'null'
+          title: Selected Options
+        untagged_errors:
+          anyOf:
+          - additionalProperties:
+              type: integer
+            type: object
+          - type: 'null'
+          title: Untagged Errors
+        outcomes:
+          anyOf:
+          - $ref: '#/components/schemas/Outcomes'
+          - type: 'null'
+        recovery:
+          anyOf:
+          - $ref: '#/components/schemas/TransferRate'
+          - type: 'null'
+        transfer_by_route:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/TransferRate'
+            type: object
+          - type: 'null'
+          title: Transfer By Route
+        transfer_by_confidence:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/TransferRate'
+            type: object
+          - type: 'null'
+          title: Transfer By Confidence
+        transfer_by_misconception:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/TransferRate'
+            type: object
+          - type: 'null'
+          title: Transfer By Misconception
+        error_history:
+          anyOf:
+          - $ref: '#/components/schemas/ErrorHistory'
+          - type: 'null'
+        assignments:
+          anyOf:
+          - additionalProperties:
+              additionalProperties:
+                type: integer
+              type: object
+            type: object
+          - type: 'null'
+          title: Assignments
       additionalProperties: false
       type: object
       required:
@@ -4376,18 +6237,46 @@ components:
       properties:
         source:
           type: string
-          maxLength: 4500
-          minLength: 3
+          maxLength: 60000
           title: Source
+          default: ''
         goal:
           type: string
           maxLength: 200
           minLength: 3
           title: Goal
+        source_mode:
+          anyOf:
+          - type: string
+            enum:
+            - text
+            - pdf
+            - camera
+            - topic
+          - type: 'null'
+          title: Source Mode
+        subject:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Subject
+        topic:
+          anyOf:
+          - type: string
+            maxLength: 160
+          - type: 'null'
+          title: Topic
+        grade_level:
+          anyOf:
+          - type: integer
+            maximum: 12.0
+            minimum: 1.0
+          - type: 'null'
+          title: Grade Level
       additionalProperties: false
       type: object
       required:
-      - source
       - goal
       title: Draft
     EditRevision:
@@ -4470,6 +6359,91 @@ components:
       - base_rev
       - blocks
       title: EditSource
+    ErrorHistory:
+      properties:
+        total_errors:
+          type: integer
+          title: Total Errors
+        by_step:
+          additionalProperties:
+            $ref: '#/components/schemas/ErrorHistoryStep'
+          type: object
+          title: By Step
+        recent_errors:
+          items:
+            $ref: '#/components/schemas/ErrorHistoryEvent'
+          type: array
+          title: Recent Errors
+      additionalProperties: false
+      type: object
+      required:
+      - total_errors
+      - by_step
+      - recent_errors
+      title: ErrorHistory
+    ErrorHistoryEvent:
+      properties:
+        step:
+          type: string
+          title: Step
+        selected_option:
+          type: string
+          title: Selected Option
+        confidence:
+          type: string
+          title: Confidence
+        tag:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Tag
+        tag_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Tag Label
+        route:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Route
+        listened:
+          type: boolean
+          title: Listened
+        created_at:
+          type: string
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - step
+      - selected_option
+      - confidence
+      - listened
+      - created_at
+      title: ErrorHistoryEvent
+    ErrorHistoryStep:
+      properties:
+        errors:
+          type: integer
+          title: Errors
+        tags:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Tags
+        options:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Options
+      additionalProperties: false
+      type: object
+      required:
+      - errors
+      - tags
+      - options
+      title: ErrorHistoryStep
     Export:
       properties:
         base_rev:
@@ -4599,6 +6573,55 @@ components:
       - learning_goal
       - support_preferences
       title: Generate
+    Generation:
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          title: Job Id
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          title: Status
+        stage:
+          type: string
+          enum:
+          - QUEUED
+          - SOURCE_ANALYSIS
+          - QUESTION_GENERATION
+          - SUPPORT_GENERATION
+          - VALIDATION
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          title: Stage
+        progress:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Progress
+        lesson:
+          anyOf:
+          - $ref: '#/components/schemas/Lesson-Output'
+          - type: 'null'
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+      additionalProperties: false
+      type: object
+      required:
+      - job_id
+      - status
+      - stage
+      - progress
+      title: Generation
     HTTPValidationError:
       properties:
         detail:
@@ -4631,7 +6654,7 @@ components:
           title: Teacher Answer
         source_refs:
           items:
-            $ref: '#/components/schemas/SourceRef'
+            $ref: '#/components/schemas/backend__schemas__SourceRef'
           type: array
           title: Source Refs
         choices:
@@ -4712,19 +6735,29 @@ components:
       - created_at
       - updated_at
       title: Job
-    Lesson:
+    Lesson-Input:
       properties:
+        generation_method:
+          type: string
+          enum:
+          - manual
+          - llm
+          - computed
+          - hybrid
+          - example
+          title: Generation Method
+          default: manual
         skill:
           type: string
           maxLength: 200
           minLength: 1
           title: Skill
         initial:
-          $ref: '#/components/schemas/Question'
+          $ref: '#/components/schemas/Question-Input'
         probe:
-          $ref: '#/components/schemas/Question'
+          $ref: '#/components/schemas/Question-Input'
         transfer:
-          $ref: '#/components/schemas/Question'
+          $ref: '#/components/schemas/Question-Input'
         foundation:
           type: string
           maxLength: 520
@@ -4744,7 +6777,7 @@ components:
           title: Misconceptions
         plain:
           anyOf:
-          - $ref: '#/components/schemas/Question'
+          - $ref: '#/components/schemas/Question-Input'
           - type: 'null'
         reading:
           anyOf:
@@ -4753,6 +6786,117 @@ components:
             minLength: 4
           - type: 'null'
           title: Reading
+        source_id:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Source Id
+        review_reasons:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Review Reasons
+        selected_blocks:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Selected Blocks
+      additionalProperties: false
+      type: object
+      required:
+      - skill
+      - initial
+      - probe
+      - transfer
+      - foundation
+      - strategy
+      title: Lesson
+    Lesson-Output:
+      properties:
+        generation_method:
+          type: string
+          enum:
+          - manual
+          - llm
+          - computed
+          - hybrid
+          - example
+          title: Generation Method
+          default: manual
+        skill:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Skill
+        initial:
+          $ref: '#/components/schemas/Question-Output'
+        probe:
+          $ref: '#/components/schemas/Question-Output'
+        transfer:
+          $ref: '#/components/schemas/Question-Output'
+        foundation:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Foundation
+        strategy:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Strategy
+        misconceptions:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/Misconception'
+            type: object
+          - type: 'null'
+          title: Misconceptions
+        plain:
+          anyOf:
+          - $ref: '#/components/schemas/Question-Output'
+          - type: 'null'
+        reading:
+          anyOf:
+          - type: string
+            maxLength: 520
+            minLength: 4
+          - type: 'null'
+          title: Reading
+        source_id:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Source Id
+        review_reasons:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Review Reasons
+        selected_blocks:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Selected Blocks
       additionalProperties: false
       type: object
       required:
@@ -4775,6 +6919,20 @@ components:
           maxLength: 520
           minLength: 4
           title: Note
+        hint:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Hint
+        follow_up:
+          anyOf:
+          - type: string
+            maxLength: 520
+            minLength: 4
+          - type: 'null'
+          title: Follow Up
       additionalProperties: false
       type: object
       required:
@@ -4793,6 +6951,28 @@ components:
       required:
       - base_rev
       title: Mutation
+    Outcomes:
+      properties:
+        wrong_to_correct:
+          type: integer
+          title: Wrong To Correct
+        wrong_to_wrong:
+          type: integer
+          title: Wrong To Wrong
+        correct_to_correct:
+          type: integer
+          title: Correct To Correct
+        correct_to_wrong:
+          type: integer
+          title: Correct To Wrong
+      additionalProperties: false
+      type: object
+      required:
+      - wrong_to_correct
+      - wrong_to_wrong
+      - correct_to_correct
+      - correct_to_wrong
+      title: Outcomes
     PedagogicalPlan:
       properties:
         skill:
@@ -5004,16 +7184,44 @@ components:
       title: Project
     Publish:
       properties:
+        generation_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Generation Id
+        project_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Project Id
+        project_rev:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Project Rev
         name:
           type: string
           maxLength: 64
           minLength: 1
           title: Name
         lesson:
-          $ref: '#/components/schemas/Lesson'
+          $ref: '#/components/schemas/Lesson-Input'
         approved:
           type: boolean
           title: Approved
+        reviewed:
+          items:
+            type: string
+            enum:
+            - initial
+            - plain
+            - probe
+            - transfer
+          type: array
+          title: Reviewed
       additionalProperties: false
       type: object
       required:
@@ -5021,7 +7229,21 @@ components:
       - lesson
       - approved
       title: Publish
-    Question:
+    PublishedRoom:
+      properties:
+        code:
+          type: string
+          title: Code
+        key:
+          type: string
+          title: Key
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      - key
+      title: PublishedRoom
+    Question-Input:
       properties:
         prompt:
           type: string
@@ -5047,6 +7269,77 @@ components:
           maxLength: 520
           minLength: 4
           title: Explanation
+        source_refs:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/SourceRef-Input'
+            type: array
+          - type: 'null'
+          title: Source Refs
+        concept_id:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Concept Id
+        wrong_tags:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 180
+              minLength: 1
+            type: array
+          - type: 'null'
+          title: Wrong Tags
+      additionalProperties: false
+      type: object
+      required:
+      - prompt
+      - correct
+      - wrong
+      - explanation
+      title: Question
+    Question-Output:
+      properties:
+        prompt:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Prompt
+        correct:
+          type: string
+          maxLength: 180
+          minLength: 1
+          title: Correct
+        wrong:
+          items:
+            type: string
+            maxLength: 180
+            minLength: 1
+          type: array
+          maxItems: 2
+          minItems: 2
+          title: Wrong
+        explanation:
+          type: string
+          maxLength: 520
+          minLength: 4
+          title: Explanation
+        source_refs:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/backend__tutor__SourceRef'
+            type: array
+          - type: 'null'
+          title: Source Refs
+        concept_id:
+          anyOf:
+          - type: string
+            maxLength: 180
+            minLength: 1
+          - type: 'null'
+          title: Concept Id
         wrong_tags:
           anyOf:
           - items:
@@ -5170,7 +7463,7 @@ components:
           title: Kind
         blocks:
           items:
-            $ref: '#/components/schemas/Block'
+            $ref: '#/components/schemas/backend__schemas__Block'
           type: array
           title: Blocks
         created_at:
@@ -5186,26 +7479,44 @@ components:
       - blocks
       - created_at
       title: Source
-    SourceRef:
+    SourceRef-Input:
       properties:
-        source_id:
-          type: string
-          format: uuid
-          title: Source Id
         block_id:
           type: string
-          format: uuid
+          maxLength: 180
+          minLength: 1
           title: Block Id
         excerpt:
           type: string
+          maxLength: 800
+          minLength: 2
           title: Excerpt
       additionalProperties: false
       type: object
       required:
-      - source_id
       - block_id
       - excerpt
       title: SourceRef
+    Sources:
+      properties:
+        blocks:
+          items:
+            $ref: '#/components/schemas/backend__workshop_jobs__Block'
+          type: array
+          title: Blocks
+        by_step:
+          additionalProperties:
+            items:
+              $ref: '#/components/schemas/backend__tutor__SourceRef'
+            type: array
+          type: object
+          title: By Step
+      additionalProperties: false
+      type: object
+      required:
+      - blocks
+      - by_step
+      title: Sources
     Supports:
       properties:
         short_sentences:
@@ -5235,6 +7546,26 @@ components:
       additionalProperties: false
       type: object
       title: Supports
+    TransferRate:
+      properties:
+        eligible:
+          type: integer
+          title: Eligible
+        successful:
+          type: integer
+          title: Successful
+        rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Rate
+      additionalProperties: false
+      type: object
+      required:
+      - eligible
+      - successful
+      - rate
+      title: TransferRate
     ValidationError:
       properties:
         loc:
@@ -5314,4 +7645,127 @@ components:
       - ad
       - count
       title: WrongChoice
+    backend__schemas__Block:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        text:
+          type: string
+          maxLength: 50000
+          minLength: 1
+          title: Text
+        order:
+          type: integer
+          minimum: 0.0
+          title: Order
+        included:
+          type: boolean
+          title: Included
+        teacher_confirmed:
+          type: boolean
+          title: Teacher Confirmed
+        source_id:
+          type: string
+          format: uuid
+          title: Source Id
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - text
+      - order
+      - included
+      - teacher_confirmed
+      - source_id
+      title: Block
+    backend__schemas__SourceRef:
+      properties:
+        source_id:
+          type: string
+          format: uuid
+          title: Source Id
+        block_id:
+          type: string
+          format: uuid
+          title: Block Id
+        excerpt:
+          type: string
+          title: Excerpt
+      additionalProperties: false
+      type: object
+      required:
+      - source_id
+      - block_id
+      - excerpt
+      title: SourceRef
+    backend__tutor__SourceRef:
+      properties:
+        block_id:
+          type: string
+          maxLength: 180
+          minLength: 1
+          title: Block Id
+        excerpt:
+          type: string
+          maxLength: 800
+          minLength: 2
+          title: Excerpt
+      additionalProperties: false
+      type: object
+      required:
+      - block_id
+      - excerpt
+      title: SourceRef
+    backend__workshop_jobs__Block:
+      properties:
+        block_id:
+          type: string
+          title: Block Id
+        text:
+          type: string
+          title: Text
+      additionalProperties: false
+      type: object
+      required:
+      - block_id
+      - text
+      title: Block
+    Answer:
+      properties:
+        id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Id
+        choice:
+          type: integer
+          maximum: 2.0
+          minimum: 0.0
+          title: Choice
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - choice
+      title: Answer
+    Assign:
+      properties:
+        room_code:
+          type: string
+          maxLength: 16
+          minLength: 1
+          title: Room Code
+        draft_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Draft Id
+      additionalProperties: false
+      type: object
+      required:
+      - room_code
+      - draft_id
+      title: Assign
 security: []

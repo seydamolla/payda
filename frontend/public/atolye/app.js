@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id),
   page = $("page"),
   note = $("status");
 const escapeText = (x) =>
-  String(x)
+  String(x ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -20,6 +20,59 @@ const paths = {
   strategy: "Yöntem desteği",
   reading: "Okuma desteği",
 };
+const FALLBACK_TOPICS = [
+  {
+    subject: "Matematik",
+    topics: [
+      "Ardışık yüzde değişimleri",
+      "Oran ve orantı problemleri",
+      "Kesirlerde işlemler",
+      "Birinci dereceden bir bilinmeyenli denklemler",
+      "Üslü ifadeler",
+      "Olasılık ve veri analizi",
+    ],
+  },
+  {
+    subject: "Türkçe",
+    topics: [
+      "Paragrafta ana düşünce",
+      "Cümlede anlam ilişkileri (neden-sonuç, amaç-sonuç)",
+      "Söz sanatları",
+      "Fiilimsiler",
+      "Yazım kuralları ve noktalama işaretleri",
+    ],
+  },
+  {
+    subject: "Fen Bilimleri",
+    topics: [
+      "Kuvvet, hareket ve sürtünme",
+      "Maddenin halleri ve ısı alışverişi",
+      "Hücre ve bölünmeler",
+      "Elektrik devreleri",
+      "Su döngüsü ve ekosistemler",
+    ],
+  },
+  {
+    subject: "Sosyal Bilgiler",
+    topics: [
+      "Harita okuma ve ölçek",
+      "İklim tipleri ve yaşam",
+      "Haklar, sorumluluklar ve demokrasi",
+      "Üretim, dağıtım ve tüketim",
+    ],
+  },
+  {
+    subject: "İngilizce",
+    topics: [
+      "Simple Present vs Present Continuous",
+      "Simple Past Tense",
+      "Comparatives and Superlatives",
+      "Reading Comprehension & Inference",
+    ],
+  },
+];
+let cachedTopics = null;
+
 function isPaired() {
   if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname))
     return true;
@@ -49,6 +102,41 @@ function remember(value) {
     /* Keep the current report accessible in memory. */
   }
 }
+
+let currentSpeech = null;
+function stopReading() {
+  if (!currentSpeech) return;
+  currentSpeech = null;
+  try {
+    window.speechSynthesis?.cancel();
+  } catch {}
+}
+
+let cameraStream = null;
+function stopCamera() {
+  if (!cameraStream) return;
+  for (const track of cameraStream.getTracks()) {
+    try {
+      track.stop();
+    } catch {}
+  }
+  cameraStream = null;
+}
+
+let reportPollTimer = null;
+function stopLiveReport() {
+  if (reportPollTimer != null) {
+    clearInterval(reportPollTimer);
+    reportPollTimer = null;
+  }
+}
+
+window.addEventListener("pagehide", () => {
+  stopReading();
+  stopCamera();
+  stopLiveReport();
+});
+
 let waiting = false;
 let acceptsListened = true;
 async function run(action, message = "İşleniyor…") {
@@ -76,12 +164,15 @@ async function run(action, message = "İşleniyor…") {
     controls.forEach((el) => (el.disabled = false));
   }
 }
+
 async function request(url, options, fallback) {
   const controller = new AbortController();
-  // Extended drafts require separate generation, simplification and verification calls.
   const generating =
-    url.endsWith("/draft") ||
-    (url.endsWith("/solo") && options.body && options.body !== "null");
+    options.method === "POST" &&
+    (url.endsWith("/draft") ||
+      url.endsWith("/solo") ||
+      url.endsWith("/generations") ||
+      (url.endsWith("/ai-assist") && new Headers(options.headers).has("X-Owner")));
   const timeout = setTimeout(
     () => controller.abort(),
     generating ? 420000 : 125000,
@@ -104,21 +195,20 @@ async function request(url, options, fallback) {
         signal: controller.signal,
         cache: "no-store",
         mode: "same-origin",
-        // WebKit sends a null Origin for a same-origin POST under no-referrer.
-        // Supply only this site's root, never the path or pairing fragment.
         referrerPolicy: "same-origin",
         referrer: location.origin + "/",
       });
-      data = response.status === 204 ? null : await response.json();
+      data =
+        response.status === 204
+          ? null
+          : await response.json().catch(() => null);
     } catch {
       throw Error(fallback);
     }
     if (!response.ok) {
-      // Older desktop and QR servers reject extra fields before recording an answer.
-      // Retry only that precise validation failure, never an ambiguous network failure.
       if (
         response.status === 422 &&
-        url.endsWith("/answer") &&
+        url.endsWith("/learn/answer") &&
         acceptsListened
       ) {
         const detail = data?.detail;
@@ -148,7 +238,7 @@ async function request(url, options, fallback) {
         throw Error(
           "Sınıf bulunamadı. Kodu kontrol et veya öğretmeninden güncel kodu iste.",
         );
-      if (url.endsWith("/answer") && [404, 409].includes(response.status))
+      if (url.endsWith("/learn/answer") && [404, 409].includes(response.status))
         throw Error(
           "Bu oturum kapandı veya yanıt daha önce alındı. Öğretmenine danışıp başlangıçtan güncel kodla tekrar katıl.",
         );
@@ -157,18 +247,34 @@ async function request(url, options, fallback) {
         response.status === 422 &&
         data?.detail ===
           "Yüzde hesabını ve seçenekleri kontrol edip yeniden deneyin."
-      )
-        throw Error(
+      ) {
+        const err = Error(
           data.detail +
             " Doğrudan yüzde sorularında doğru yanıtı ve iki yanlış seçeneği 40 TL gibi tutarlar halinde yaz. Sade soruyu da kontrol et.",
         );
-      throw Error(typeof data?.detail === "string" ? data.detail : fallback);
+        err.status = response.status;
+        throw err;
+      }
+      const detail = data?.detail;
+      const err = Error(
+        typeof detail === "string"
+          ? detail
+          : detail?.message || data?.message || fallback,
+      );
+      err.status = response.status;
+      err.findings =
+        detail?.findings ??
+        data?.findings ??
+        (Array.isArray(detail) ? detail : []);
+      throw err;
     }
+    if (data == null && response.status !== 204) throw Error(fallback);
     return data;
   } finally {
     clearTimeout(timeout);
   }
 }
+
 function api(
   path,
   body,
@@ -178,28 +284,37 @@ function api(
   const fallback =
     path === "answer"
       ? "Yanıtın alındığı doğrulanamadı. Seçimlerin korunuyor. Bağlantını kontrol edip Yanıtla düğmesine tekrar bas."
-      : path === "draft"
-        ? "Taslak alınamadı. Notların korunuyor. Bağlantıyı kontrol edip tekrar dene veya hazır örneği seç."
+      : path === "draft" ||
+          path === "generations" ||
+          (path === "solo" && method === "POST")
+        ? "Sorular hazırlanamadı. Notların korunuyor. Bağlantıyı kontrol edip tekrar dene."
         : "Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.";
   return request(
     "/api/v1/learn/" + path,
     {
       method,
       headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     },
     fallback,
   );
 }
+
 function view(title, html) {
   stopReading();
+  stopCamera();
+  stopLiveReport();
   note.textContent = "";
   page.innerHTML = `<nav><button class="link" id="back">← Başlangıç</button><b>${title}</b></nav><section class="sheet">${html}</section>`;
   $("back").onclick = home;
   scrollTo(0, 0);
 }
+
 function home() {
+  workshopJob.clear();
   stopReading();
+  stopCamera();
+  stopLiveReport();
   if (paired) {
     join();
     $("back").textContent = "← Ders kaynakları";
@@ -221,7 +336,7 @@ function home() {
     ],
     [
       "Bireysel çalışma",
-      "Sınıf kodu olmadan kendi ders notlarınla ya da hazır örnekle çalış.",
+      "Sınıf kodu olmadan kendi ders notlarınla çalış.",
       "Çalışmaya başla",
     ],
   ]
@@ -237,12 +352,32 @@ function home() {
   if (room()) $("resume").onclick = () => run(report);
   scrollTo(0, 0);
 }
+
 function join() {
   view(
     "Öğrenci",
     `<h2>Sınıfına katıl</h2><form><label>Etkinlik kodu<input required id="code" aria-describedby="codeHint" maxlength="12" placeholder="Ör. 2C8AF150" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p id="codeHint">Öğretmeninin verdiği 8 karakterli kodu yaz.</p><button>Başla →</button></form>`,
   );
   const field = $("code");
+  let previous;
+  try {
+    previous = sessionStorage.getItem("payda:completed");
+  } catch {}
+  if (previous) {
+    const resume = document.createElement("button");
+    resume.className = "alt";
+    resume.textContent = "Son görevlerimi aç";
+    resume.onclick = () => {
+      view("Öğrenci", assignmentPanel() + '<button id="forgetAttempt">Bu oturumu unut</button>');
+      bindAssignments(previous);
+      $("checkAssignments").click();
+      $("forgetAttempt").onclick = () => {
+        try { sessionStorage.removeItem("payda:completed"); } catch {}
+        join();
+      };
+    };
+    page.querySelector("form").after(resume);
+  }
   field.oninput = () => {
     note.textContent = "";
     field.removeAttribute("aria-invalid");
@@ -264,48 +399,293 @@ function join() {
     );
   };
 }
+
+function normalizeTopics(raw) {
+  if (!raw) return FALLBACK_TOPICS;
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw.subjects)
+      ? raw.subjects
+      : Array.isArray(raw.topics)
+        ? raw.topics
+        : null;
+  if (list && list.length) {
+    if (list.every((item) => item && Array.isArray(item.topics))) {
+      const normalized = list
+        .map((item) => ({
+          subject: String(item.subject || item.name || item.title || "").trim(),
+          topics: item.topics
+            .map((t) =>
+              typeof t === "string"
+                ? t.trim()
+                : String(t?.topic || t?.title || t?.name || "").trim(),
+            )
+            .filter(Boolean),
+        }))
+        .filter((item) => item.subject && item.topics.length);
+      if (normalized.length) return normalized;
+    }
+    const grouped = new Map();
+    for (const item of list) {
+      const subj = String(item?.subject || item?.ders || "").trim();
+      const top = String(item?.topic || item?.title || item?.name || "").trim();
+      if (!subj || !top) continue;
+      if (!grouped.has(subj)) grouped.set(subj, []);
+      if (!grouped.get(subj).includes(top)) grouped.get(subj).push(top);
+    }
+    if (grouped.size)
+      return [...grouped.entries()].map(([subject, topics]) => ({
+        subject,
+        topics,
+      }));
+  }
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    const entries = Object.entries(raw)
+      .filter(([, val]) => Array.isArray(val))
+      .map(([subject, topics]) => ({
+        subject: subject.trim(),
+        topics: topics.map((t) => String(t).trim()).filter(Boolean),
+      }))
+      .filter((item) => item.subject && item.topics.length);
+    if (entries.length) return entries;
+  }
+  return FALLBACK_TOPICS;
+}
+
+async function loadTopics() {
+  if (cachedTopics) return cachedTopics;
+  try {
+    const data = await api("topics", undefined);
+    cachedTopics = normalizeTopics(data);
+  } catch {
+    cachedTopics = FALLBACK_TOPICS;
+  }
+  return cachedTopics;
+}
+
 function source(teacher, previous = {}) {
+  const initialMode =
+    previous.source_mode === "camera"
+      ? "camera"
+      : previous.source_mode === "topic"
+        ? "topic"
+        : "pdf";
   view(
     teacher ? "Öğretmen" : "Bireysel çalışma",
     `<small>01 / KAYNAK</small><h2>Bugün ne çalışıyoruz?</h2>
-    <p>Yapay zekâ ders notlarından yeni sorular üretir. Hazır yüzde örneği sabittir ve model çalıştırmaz. Kişisel bilgi içermeyen ders notları kullan.</p>
+    <p>Yapay zekâ ders notlarından, fotoğraftan veya seçtiğin konudan yeni sorular üretir. Kişisel bilgi içermeyen içerikler kullan.</p>
+    <div class="creationModes" role="group" aria-label="Soru oluşturma seçenekleri">
+      <button type="button" id="modePdf" aria-pressed="${initialMode === "pdf"}">PDF / Belge Yükle</button>
+      <button type="button" id="modeCamera" aria-pressed="${initialMode === "camera"}">Kamera / Fotoğraf (OCR)</button>
+      <button type="button" id="modeTopic" aria-pressed="${initialMode === "topic"}">Konu Seçimi</button>
+    </div>
     <form>
-    <label>Öğrenme hedefi<input required minlength="3" maxlength="200" id="goal" placeholder="Ör. Ardışık yüzde değişimlerini hesaplama"></label>
-    <label class="upload">Dosyadan aktar<input type="file" accept=".pdf,.jpg,.jpeg,.png,.txt,.webp" id="file"><span>PDF, görsel veya TXT · En fazla 10 MB ve 5 sayfa</span></label>
-    <label>Ders notu<textarea required minlength="3" rows="5" id="source" aria-describedby="count" placeholder="Ders metnini buraya yapıştır veya dosyadan aktar."></textarea></label>
-    <div class="row helper"><span id="fileInfo"></span><span id="count"></span></div>
-    <div class="row"><button>Yapay zekâ ile hazırla</button><button type="button" id="example" class="alt">Hazır yüzde örneğini kullan</button></div></form>`,
+      <label>Öğrenme hedefi<input required minlength="3" maxlength="200" id="goal" placeholder="Ör. Ardışık yüzde değişimlerini hesaplama"></label>
+      <div id="panelPdf" class="modePanel">
+        <label class="upload">Dosyadan aktar<input type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp" id="file"><span>PDF, görsel veya TXT · En fazla 10 MB ve 5 sayfa</span></label>
+      </div>
+      <div id="panelCamera" class="modePanel" hidden>
+        <div class="cameraBox">
+          <div class="cameraControls">
+            <button type="button" id="openCamera" class="alt">Kamerayı aç</button>
+            <button type="button" id="capturePhoto" hidden>Fotoğraf çek</button>
+            <button type="button" id="closeCamera" class="alt" hidden>Kamerayı kapat</button>
+          </div>
+          <video id="cameraPreview" playsinline muted hidden></video>
+          <canvas id="cameraCanvas" hidden></canvas>
+          <p id="cameraStatus" class="helper" role="status"></p>
+        </div>
+        <label class="upload">Fotoğraf seç veya kamera ile çek<input type="file" accept="image/*" capture="environment" id="cameraFile"><span>JPG, PNG veya WEBP · OCR ile metin çıkarılır</span></label>
+      </div>
+      <div id="panelTopic" class="modePanel" hidden>
+        <div class="topicGrid">
+          <label>Ders<select id="subjectSelect"></select></label>
+          <label>Konu<select id="topicSelect"></select></label>
+          <label>Özel konu<input id="topicCustom" maxlength="160" placeholder="Listede yoksa kendi konunu yaz"></label>
+          <label>Sınıf (isteğe bağlı)<select id="gradeSelect">
+            <option value="">Seçilmedi</option>
+            ${[4, 5, 6, 7, 8, 9, 10, 11, 12]
+              .map((g) => `<option value="${g}">${g}. Sınıf</option>`)
+              .join("")}
+          </select></label>
+        </div>
+        <p id="topicInfo" class="helper">Konu seçtiğinde ders notu eklemeden doğrudan soru üretebilirsin.</p>
+      </div>
+      <label id="sourceLabel">Ders notu<textarea required minlength="3" rows="5" id="source" aria-describedby="count" placeholder="Ders metnini buraya yapıştır veya dosyadan aktar."></textarea></label>
+      <div class="row helper"><span id="fileInfo"></span><span id="count"></span></div>
+      <p id="lengthIssue" class="reportWarning" hidden role="alert"></p>
+      <button id="createLesson">Yapay zekâ ile hazırla</button>
+    </form>`,
   );
+
   const area = $("source"),
     file = $("file"),
-    goal = $("goal");
+    cameraFile = $("cameraFile"),
+    goal = $("goal"),
+    modePdf = $("modePdf"),
+    modeCamera = $("modeCamera"),
+    modeTopic = $("modeTopic"),
+    panelPdf = $("panelPdf"),
+    panelCamera = $("panelCamera"),
+    panelTopic = $("panelTopic"),
+    openCameraBtn = $("openCamera"),
+    capturePhotoBtn = $("capturePhoto"),
+    closeCameraBtn = $("closeCamera"),
+    cameraPreview = $("cameraPreview"),
+    cameraCanvas = $("cameraCanvas"),
+    cameraStatus = $("cameraStatus"),
+    subjectSelect = $("subjectSelect"),
+    topicSelect = $("topicSelect"),
+    topicCustom = $("topicCustom"),
+    gradeSelect = $("gradeSelect");
+
+  let activeMode = initialMode;
+  let sourceOrigin =
+    previous.source_mode === "pdf" || previous.source_mode === "camera"
+      ? previous.source_mode
+      : null;
+  let pages = previous.pages || [];
+  let topicsData = null;
+  let autoGoalValue = "";
+
   const update = () => {
     const length = Array.from(area.value.trim()).length;
-    $("count").textContent = length + " / 4500 karakter";
+    $("count").textContent = length + " / 60000 karakter";
+    const isTopic = activeMode === "topic";
+    area.required = !isTopic;
     const error =
-      length > 4500
-        ? "Metin uzun. İlgili bölümü seçerek 4500 karaktere kısalt."
-        : length < 3
+      length > 60000
+        ? "Metin uzun. İlgili bölümü seçerek 60000 karaktere kısalt."
+        : !isTopic && length < 3
           ? "En az üç karakterlik bir ders notu gir."
           : "";
     area.setCustomValidity(error);
-    $("count").classList.toggle("invalid", length > 4500);
+    $("lengthIssue").hidden = length <= 4500;
+    $("lengthIssue").textContent =
+      length > 60000
+        ? error + " Fazla karakter sayısı " + (length - 60000) + "."
+        : length > 4500
+          ? "4500 karakterden uzun metinlerde ilgili bölümler yerel embedding modeliyle seçilir. Model kurulu değilse metni kısalt."
+          : "";
+    $("count").classList.toggle("invalid", length > 60000);
   };
-  area.value = previous.source || "";
-  goal.value = previous.goal || "";
-  update();
-  area.oninput = () => {
+
+  function populateTopicsForSubject(selectedTopic) {
+    if (!topicsData) return;
+    const entry =
+      topicsData.find((item) => item.subject === subjectSelect.value) ||
+      topicsData[0];
+    const items = entry?.topics || [];
+    topicSelect.innerHTML = items
+      .map(
+        (t) =>
+          `<option value="${escapeText(t)}"${t === selectedTopic ? " selected" : ""}>${escapeText(t)}</option>`,
+      )
+      .join("");
+  }
+
+  function syncGoalFromTopic() {
+    if (activeMode !== "topic") return;
+    const chosen = topicCustom.value.trim() || topicSelect.value.trim();
+    if (!chosen) return;
+    const current = goal.value.trim();
+    if (!current || current === autoGoalValue) {
+      goal.value = chosen;
+      autoGoalValue = chosen;
+    }
+  }
+
+  async function ensureTopicsLoaded() {
+    if (topicsData) return;
+    $("topicInfo").textContent = "Konular yükleniyor…";
+    topicsData = await loadTopics();
+    subjectSelect.innerHTML = topicsData
+      .map(
+        (item) =>
+          `<option value="${escapeText(item.subject)}"${item.subject === previous.subject ? " selected" : ""}>${escapeText(item.subject)}</option>`,
+      )
+      .join("");
+    populateTopicsForSubject(previous.topic);
+    if (previous.topic && !topicSelect.value) {
+      topicCustom.value = previous.topic;
+    }
+    if (previous.grade_level) {
+      gradeSelect.value = String(previous.grade_level);
+    }
+    $("topicInfo").textContent =
+      "Konu seçtiğinde ders notu eklemeden doğrudan soru üretebilirsin.";
+    syncGoalFromTopic();
+  }
+
+  function resetCameraUi() {
+    stopCamera();
+    cameraPreview.srcObject = null;
+    cameraPreview.hidden = true;
+    capturePhotoBtn.hidden = true;
+    closeCameraBtn.hidden = true;
+    openCameraBtn.hidden = false;
+  }
+
+  function setMode(nextMode) {
+    activeMode = nextMode;
+    if (nextMode !== "camera") resetCameraUi();
+    modePdf.classList.toggle("active", nextMode === "pdf");
+    modeCamera.classList.toggle("active", nextMode === "camera");
+    modeTopic.classList.toggle("active", nextMode === "topic");
+    modePdf.setAttribute("aria-pressed", String(nextMode === "pdf"));
+    modeCamera.setAttribute("aria-pressed", String(nextMode === "camera"));
+    modeTopic.setAttribute("aria-pressed", String(nextMode === "topic"));
+    panelPdf.hidden = nextMode !== "pdf";
+    panelCamera.hidden = nextMode !== "camera";
+    panelTopic.hidden = nextMode !== "topic";
+    $("sourceLabel").firstChild.textContent =
+      nextMode === "topic" ? "Ek ders notu (isteğe bağlı)" : "Ders notu";
+    area.placeholder =
+      nextMode === "topic"
+        ? "İstersen konuyla ilgili kısa bir not ekleyebilirsin."
+        : "Ders metnini buraya yapıştır veya dosyadan aktar.";
     note.textContent = "";
     update();
-  };
-  file.onclick = () => {
-    file.value = "";
-  };
-  file.onchange = () => {
-    const documentFile = file.files[0];
-    if (!documentFile) return;
+    if (nextMode === "topic") void ensureTopicsLoaded();
+  }
 
+  modePdf.onclick = () => setMode("pdf");
+  modeCamera.onclick = () => setMode("camera");
+  modeTopic.onclick = () => setMode("topic");
+
+  subjectSelect.onchange = () => {
+    workshopJob.clear();
+    populateTopicsForSubject();
+    syncGoalFromTopic();
+  };
+  topicSelect.onchange = () => {
+    workshopJob.clear();
+    syncGoalFromTopic();
+  };
+  topicCustom.oninput = () => {
+    workshopJob.clear();
+    syncGoalFromTopic();
+  };
+  gradeSelect.onchange = () => workshopJob.clear();
+
+  function inferGoalFromExtract(data, filename) {
+    const candidate =
+      (typeof data?.title === "string" && data.title.trim()) ||
+      (data?.pages?.[0]?.text || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find((line) => line.length >= 3) ||
+      String(filename || "")
+        .replace(/\.[^.]+$/, "")
+        .replace(/[-_]+/g, " ")
+        .trim();
+    return candidate ? candidate.slice(0, 140) : "";
+  }
+
+  function extractDocument(documentFile, origin, inputEl) {
+    if (!documentFile) return;
     $("fileInfo").textContent = "";
+    if (origin === "camera") cameraStatus.textContent = "";
     run(async () => {
       const fd = new FormData();
       fd.append("file", documentFile);
@@ -322,7 +702,7 @@ function source(teacher, previous = {}) {
           .trim();
         if (!text) throw Error("Okunabilir metin bulunamadı.");
       } catch (e) {
-        file.value = "";
+        if (inputEl) inputEl.value = "";
         throw Error(
           e.message +
             " Ders metnini elle yapıştırabilir veya başka dosya seçebilirsin.",
@@ -333,81 +713,250 @@ function source(teacher, previous = {}) {
         area.value.trim() !== text &&
         !confirm("Ders notu yeni dosyanın metniyle değiştirilsin mi?")
       ) {
-        file.value = "";
+        if (inputEl) inputEl.value = "";
         return;
       }
+      workshopJob.clear();
+      sourceOrigin = origin;
+      pages = data.pages.map(({ number, text: pageText }, i) => ({
+        number: number ?? i + 1,
+        text: pageText,
+      }));
       area.value = text;
+      if (!goal.value.trim()) {
+        const inferred = inferGoalFromExtract(data, documentFile.name);
+        if (inferred.length >= 3) goal.value = inferred;
+      }
       update();
       const warnings = [
-        ...new Set((data.warnings || []).map((w) => w.kind).filter(Boolean)),
+        ...new Set(
+          (data.warnings || [])
+            .map((w) => (typeof w === "string" ? w : w?.kind || w?.message))
+            .filter(Boolean),
+        ),
       ];
-      $("fileInfo").textContent =
+      let info =
         data.pages.length + " sayfa aktarıldı · Metni düzenleyebilirsin.";
       if (warnings.length)
-        $("fileInfo").textContent +=
-          " Kişisel bilgileri kontrol et (" + warnings.join(", ") + ").";
+        info += " Kişisel bilgileri kontrol et (" + warnings.join(", ") + ").";
+      $("fileInfo").textContent = info;
+      if (origin === "camera") cameraStatus.textContent = info;
       if (!area.validity.valid) throw Error(area.validationMessage);
-    }, "Belgeden ders metni çıkarılıyor…");
+    }, origin === "camera" ? "Fotoğraftan OCR ile metin çıkarılıyor…" : "Belgeden ders metni çıkarılıyor…");
+  }
+
+  file.onclick = () => {
+    file.value = "";
   };
-  const fields = () => ({ source: area.value.trim(), goal: goal.value.trim() });
-  const go = async (body) =>
-    teacher
-      ? preview(await api(body ? "draft" : "example", body), !!body, fields())
-      : practice(await api("solo", body ?? null), true);
-  $("example").onclick = () => run(() => go(), "Hazır örnek açılıyor…");
+  file.onchange = () => extractDocument(file.files[0], "pdf", file);
+
+  cameraFile.onclick = () => {
+    cameraFile.value = "";
+  };
+  cameraFile.onchange = () =>
+    extractDocument(cameraFile.files[0], "camera", cameraFile);
+
+  openCameraBtn.onclick = async () => {
+    note.textContent = "";
+    cameraStatus.textContent = "";
+    if (!navigator.mediaDevices?.getUserMedia) {
+      cameraStatus.textContent =
+        "Bu tarayıcıda canlı kamera desteklenmiyor. Aşağıdan fotoğraf seçebilirsin.";
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      cameraStream = stream;
+      cameraPreview.srcObject = stream;
+      cameraPreview.hidden = false;
+      await cameraPreview.play().catch(() => {});
+      openCameraBtn.hidden = true;
+      capturePhotoBtn.hidden = false;
+      closeCameraBtn.hidden = false;
+      cameraStatus.textContent =
+        "Kamera hazır. Sayfayı çerçevele ve Fotoğraf çek düğmesine bas.";
+    } catch (err) {
+      resetCameraUi();
+      const name = err?.name || "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        cameraStatus.textContent =
+          "Kamera izni verilmedi. Tarayıcı ayarlarından izin verebilir veya aşağıdan fotoğraf seçebilirsin.";
+      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        cameraStatus.textContent =
+          "Kullanılabilir kamera bulunamadı. Aşağıdan fotoğraf seçebilirsin.";
+      } else {
+        cameraStatus.textContent =
+          "Kamera açılamadı. Aşağıdan fotoğraf seçerek OCR ile devam edebilirsin.";
+      }
+    }
+  };
+
+  closeCameraBtn.onclick = () => {
+    resetCameraUi();
+    cameraStatus.textContent = "Kamera kapatıldı.";
+  };
+
+  capturePhotoBtn.onclick = async () => {
+    const width = cameraPreview.videoWidth || 1280;
+    const height = cameraPreview.videoHeight || 720;
+    cameraCanvas.width = width;
+    cameraCanvas.height = height;
+    const ctx = cameraCanvas.getContext("2d");
+    if (!ctx) {
+      cameraStatus.textContent =
+        "Görüntü yakalanamadı. Aşağıdan fotoğraf seçebilirsin.";
+      return;
+    }
+    ctx.drawImage(cameraPreview, 0, 0, width, height);
+    const blob = await new Promise((resolve) =>
+      cameraCanvas.toBlob(resolve, "image/jpeg", 0.9),
+    );
+    resetCameraUi();
+    if (!blob) {
+      cameraStatus.textContent =
+        "Fotoğraf oluşturulamadı. Aşağıdan fotoğraf seçebilirsin.";
+      return;
+    }
+    const photoFile = new File([blob], "kamera-sayfa.jpg", {
+      type: "image/jpeg",
+    });
+    extractDocument(photoFile, "camera");
+  };
+
+  area.value = previous.source || "";
+  goal.value = previous.goal || "";
+  goal.oninput = () => {
+    workshopJob.clear();
+    if (goal.value.trim() !== autoGoalValue) autoGoalValue = "";
+  };
+  area.oninput = () => {
+    workshopJob.clear();
+    pages = [];
+    if (activeMode === "pdf") sourceOrigin = null;
+    $("fileInfo").textContent = "";
+    note.textContent = "";
+    update();
+  };
+
+  setMode(initialMode);
+
+  const fields = () => {
+    const sourceText = area.value.trim();
+    const goalText = goal.value.trim();
+    if (activeMode === "topic") {
+      const subject = subjectSelect.value.trim();
+      const topic = topicCustom.value.trim() || topicSelect.value.trim();
+      const grade = gradeSelect.value.trim();
+      return {
+        source_mode: "topic",
+        subject,
+        topic,
+        goal: goalText || topic,
+        ...(grade ? { grade_level: grade } : {}),
+        ...(sourceText ? { source: sourceText } : {}),
+        pages,
+      };
+    }
+    return {
+      source: sourceText,
+      goal: goalText,
+      ...(sourceOrigin ? { source_mode: sourceOrigin } : {}),
+      pages,
+    };
+  };
+
+  const go = async (input) => {
+    if (!teacher) {
+      return practice(
+        await api("solo", workshopJob.buildPayload(input)),
+        true,
+      );
+    }
+    return workshopJob.start(input);
+  };
+
   page.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
-    const body = fields();
-    if (body.goal.length < 3) {
+    const input = fields();
+    if (activeMode === "topic" && (!input.subject || !input.topic)) {
+      note.className = "error";
+      note.textContent = "Lütfen bir ders ve konu seç veya özel konu yaz.";
+      return;
+    }
+    if (input.goal.length < 3) {
       goal.focus();
       note.className = "error";
       note.textContent = "Öğrenme hedefini en az üç karakterle yaz.";
       return;
     }
     run(
-      () => go(body),
+      () => go(input),
       "Model soruları hazırlıyor ve yanıtları kontrol ediyor. Bu işlem birkaç dakika sürebilir.",
     );
   };
 }
-function preview(lesson, ai, previous) {
+
+function preview(lesson, previous, envelope = {}) {
   const questionKeys = ["initial", "probe", "transfer"];
   if (lesson.plain) questionKeys.splice(1, 0, "plain");
   const tags = Object.entries(lesson.misconceptions ?? {});
-  const input = (name, label, value, max = 520) =>
-    `<label>${label}<textarea required maxlength="${max}" name="${name}">${escapeText(value)}</textarea></label>`;
+  const input = (
+    name,
+    label,
+    value,
+    max = 520,
+    optional = name.startsWith("tagHint") || name.startsWith("tagFollowUp"),
+  ) =>
+    `<label>${label}<textarea ${optional ? "" : "required"} maxlength="${max}" name="${name}">${escapeText(value)}</textarea></label>`;
+
+  const extraTagFields = (item, i, id) => {
+    const offers = (key) =>
+      key in item || envelope.supported_fields?.includes(key);
+    const hintField =
+      item.hint || offers("hint") || offers("follow_up")
+        ? input(
+            "tagHint" + i,
+            escapeText(id) + " · İpucu",
+            item.hint ?? "",
+            180,
+            true,
+          )
+        : "";
+    const followField = offers("follow_up")
+      ? input(
+          "tagFollowUp" + i,
+          escapeText(id) + " · Takip sorusu",
+          item.follow_up ?? "",
+          520,
+          true,
+        )
+      : "";
+    return hintField + followField;
+  };
+
   const summary = tags.length
     ? `<section class="tagSummary" aria-labelledby="tagTitle">
          <h3 id="tagTitle">Yanlış seçenek etiketleri</h3>
          <p>Bu etiketler olası yanılgılar için öğretmene öneridir. Öğrenci hakkında kesin bir tanı vermez.</p>
-         ${
-           ai
-             ? tags
-                 .map(
-                   ([id, item], i) =>
-                     input(
-                       "tagName" + i,
-                       escapeText(id) + " · Ad",
-                       item.ad,
-                       180,
-                     ) +
-                     input(
-                       "tagNote" + i,
-                       escapeText(id) + " · Öğretmen notu",
-                       item.note,
-                     ),
-                 )
-                 .join("")
-             : `<dl>${tags
-                 .map(
-                   ([id, item]) =>
-                     `<div><dt>${escapeText(id)}</dt><dd>${escapeText(item.ad)}</dd></div>`,
-                 )
-                 .join("")}</dl>`
-         }
+         ${tags
+           .map(
+             ([id, item], i) =>
+               input("tagName" + i, escapeText(id) + " · Ad", item.ad, 180) +
+               input(
+                 "tagNote" + i,
+                 escapeText(id) + " · Öğretmen notu",
+                 item.note,
+               ) +
+               extraTagFields(item, i, id),
+           )
+           .join("")}
          <p>Her soruda iki farklı etiket seç. Etiketsiz bir soru için iki alanı da boş bırak.</p>
        </section>`
     : "";
+
   function wrongOption(key, text, index) {
     const field = input(key + index, "Diğer seçenek " + (index + 1), text, 180);
     if (!tags.length) return field;
@@ -426,22 +975,23 @@ function preview(lesson, ai, previous) {
       </label>
     </div>`;
   }
+
   view(
     "Öğretmen",
-    `<small>02 / ${ai ? "YAPAY ZEKÂ TASLAĞI" : "HAZIR ÖRNEK"}</small><h2>İncele ve paylaş</h2>
+    `<small>02 / YAPAY ZEKÂ TASLAĞI</small><h2>İncele ve paylaş</h2>
   <p>Sınıf kodu bu etkinliğe özeldir. Yanıtları ve ipuçlarını yayımlamadan önce doğrula.</p>
   <button class="link" id="editSource">← Kaynağa dön</button>
   <form><label>Sınıf adı<input name="room" placeholder="Ör. 8-A" required maxlength="64"></label>
   ${input("skill", "Beceri", lesson.skill, 200)}
   ${lesson.plain ? `<p class="helper">İlk soruyu ve sade soruyu birlikte kontrol et. İkisi de aynı bilgiyi sormalı. Doğru yanıtları ve yanlış seçeneklerin etiketlerini karşılaştır.</p>` : ""}
   <p class="helper">İlk soru, takip sorusu ve yeni uygulama aynı beceriyi ölçmeli. Özellikle sözel sorularda anlamı ve istenen bilgiyi hedefle karşılaştır.</p>
-  ${ai && lesson.skill === "Bir tutarın belirtilen yüzdesini hesaplama" ? '<p class="helper">Yüzde soruları kaynak tutarlarından hesaplandı. Yerel model okuma ve yanılgı önerilerini seçti.</p>' : ""}
   ${summary}
   ${questionKeys
     .map(
-      (key) => `<fieldset><legend>${steps[key]}</legend>
+      (key) => `<fieldset data-step="${key}"><legend>${steps[key]}</legend>
+  ${questionEvidence(lesson, key, previous, envelope)}
   ${input(key, "Soru", lesson[key].prompt)}
-  ${ai ? '<p class="reportWarning" role="status" hidden></p>' : ""}
+  <p class="reportWarning" role="status" hidden></p>
   ${input(key + "correct", "Doğru cevap", lesson[key].correct, 180)}
   ${lesson[key].wrong.map((w, i) => wrongOption(key, w, i)).join("")}
   ${input(key + "exp", "Açıklama", lesson[key].explanation)}</fieldset>`,
@@ -449,46 +999,46 @@ function preview(lesson, ai, previous) {
     .join("")}
   ${input("foundation", "Temel bilgi desteği", lesson.foundation)}${input("strategy", "Yöntem desteği", lesson.strategy)}
   ${lesson.reading != null || lesson.plain ? input("reading", "Okuma desteği", lesson.reading ?? "") : ""}
+  <section id="reviewFindings" class="checks" hidden aria-live="polite"></section>
   <label><input type="checkbox" name="approved" required> Soruları, yanıtları ve açıklamaları kontrol ettim. Her sorunun hedef beceriyle uyumunu doğruladım.</label>
   <p class="helper" id="approvalHint" role="status"></p>
   <button>Onayla ve sınıf kodu oluştur</button></form>`,
   );
+
   $("editSource").onclick = () => {
     if (confirm("Taslak düzenlemeleri bırakılıp ders notuna dönülsün mü?"))
       source(true, previous);
   };
+
   const form = page.querySelector("form");
-  // Keep the model text intact so the teacher can review and edit it.
-  if (ai) {
-    for (const key of questionKeys) {
-      const prompt = form.elements.namedItem(key);
-      const warning = prompt
-        .closest("fieldset")
-        .querySelector(".reportWarning");
-      const review = () => {
-        const extraQuestion = /[?؟][\s\S]*[?؟]/.test(prompt.value);
-        const inlineChoices = /[?؟]\s*(?:\([^)]*[,;]|seçenekler\s*:)/iu.test(
-          prompt.value,
-        );
-        warning.hidden = !extraQuestion && !inlineChoices;
-        warning.textContent = [
-          extraQuestion
-            ? "Metinde birden fazla soru var. Ders hedefiyle ilgili olanı bırak."
-            : "",
-          inlineChoices
-            ? "Seçenekler soru metninde de görünüyor olabilir. Şıkları aşağıdaki alanlardan kontrol et."
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
-      };
-      prompt.addEventListener("input", review);
-      review();
-    }
+  for (const key of questionKeys) {
+    const prompt = form.elements.namedItem(key);
+    const warning = prompt
+      .closest("fieldset")
+      .querySelector(".reportWarning");
+    const review = () => {
+      const extraQuestion = /[?؟][\s\S]*[?؟]/.test(prompt.value);
+      const inlineChoices = /[?؟]\s*(?:\([^)]*[,;]|seçenekler\s*:)/iu.test(
+        prompt.value,
+      );
+      warning.hidden = !extraQuestion && !inlineChoices;
+      warning.textContent = [
+        extraQuestion
+          ? "Metinde birden fazla soru var. Ders hedefiyle ilgili olanı bırak."
+          : "",
+        inlineChoices
+          ? "Seçenekler soru metninde de görünüyor olabilir. Şıkları aşağıdaki alanlardan kontrol et."
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    };
+    prompt.addEventListener("input", review);
+    review();
   }
-  // Each pair is optional. Once one tag is set both must be different.
+
   for (const fieldset of form.querySelectorAll("fieldset")) {
-    const [first, second] = fieldset.querySelectorAll("select");
+    const [first, second] = fieldset.querySelectorAll(".wrongOption select");
     if (!first) continue;
     const validate = () => {
       first.required = !!second.value;
@@ -502,6 +1052,7 @@ function preview(lesson, ai, previous) {
     fieldset.addEventListener("change", validate);
     validate();
   }
+
   const reading = form.elements.namedItem("reading");
   if (reading) reading.minLength = 4;
   if (lesson.plain) {
@@ -511,24 +1062,36 @@ function preview(lesson, ai, previous) {
       if (!twin) continue;
       if (twin.tagName === "SELECT") twin.disabled = true;
       else twin.readOnly = true;
-      const mirror = () => { twin.value = original.value; };
+      const mirror = () => {
+        twin.value = original.value;
+      };
       original.addEventListener("input", mirror);
       original.addEventListener("change", mirror);
       mirror();
     }
   }
+
   const approval = form.elements.namedItem("approved");
+  const checks = publicationChecks(
+    form,
+    questionKeys,
+    lesson,
+    envelope,
+    previous,
+  );
+
   form.oninput = ({ target }) => {
     const changed = /^(initial|probe|transfer)([01])$/.exec(target.name);
     if (changed && tags.length) {
       const select = form.elements.namedItem(changed[1] + "Tag" + changed[2]);
       select.value = "";
       select.dispatchEvent(new Event("change", { bubbles: true }));
-      $("approvalHint").textContent = "Şık değişti. Yanılgı etiketini yeniden seçin veya iki etiketi de kaldırın.";
+      $("approvalHint").textContent =
+        "Şık değişti. Yanılgı etiketini yeniden seçin veya iki etiketi de kaldırın.";
     }
     if (target.name?.startsWith("tagName")) {
       const i = Number(target.name.slice(7));
-      for (const select of form.querySelectorAll("select"))
+      for (const select of form.querySelectorAll(".wrongOption select"))
         select.options[i + 1].textContent = tags[i][0] + " · " + target.value;
     }
     if (target === approval) {
@@ -539,29 +1102,43 @@ function preview(lesson, ai, previous) {
         "Taslak değişti. Yayımlamadan önce tekrar kontrol edip onayla.";
     }
   };
+
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (!checks.allow()) return;
     const f = new FormData(e.target);
     const edited = {
+      ...lesson,
       skill: f.get("skill"),
       strategy: f.get("strategy"),
       foundation: f.get("foundation"),
     };
-    if (lesson.misconceptions != null)
-      edited.misconceptions = ai
-        ? Object.fromEntries(
-            tags.map(([id], i) => [
-              id,
-              {
-                ad: f.get("tagName" + i),
-                note: f.get("tagNote" + i),
-              },
-            ]),
-          )
-        : lesson.misconceptions;
+    if (lesson.misconceptions != null) {
+      edited.misconceptions = Object.fromEntries(
+        tags.map(([id, item], i) => {
+          const entry = {
+            ...item,
+            ad: f.get("tagName" + i),
+            note: f.get("tagNote" + i),
+          };
+          if (f.has("tagHint" + i)) {
+            const h = f.get("tagHint" + i)?.trim();
+            if (h) entry.hint = h;
+            else delete entry.hint;
+          }
+          if (f.has("tagFollowUp" + i)) {
+            const fu = f.get("tagFollowUp" + i)?.trim();
+            if (fu) entry.follow_up = fu;
+            else delete entry.follow_up;
+          }
+          return [id, entry];
+        }),
+      );
+    }
     if (f.has("reading")) edited.reading = f.get("reading");
     for (const k of questionKeys) {
       edited[k] = {
+        ...lesson[k],
         prompt: f.get(k),
         correct: f.get(k + "correct"),
         wrong: [f.get(k + "0"), f.get(k + "1")],
@@ -572,13 +1149,32 @@ function preview(lesson, ai, previous) {
         : lesson[k].wrong_tags;
       if (selected?.length === 2 && selected.every(Boolean))
         edited[k].wrong_tags = selected;
+      else delete edited[k].wrong_tags;
     }
     if (edited.plain) {
-      const { prompt, explanation } = edited.plain;
-      edited.plain = { ...edited.initial, prompt, explanation };
+      edited.plain.correct = edited.initial.correct;
+      edited.plain.wrong = edited.initial.wrong;
+      if (edited.initial.wrong_tags)
+        edited.plain.wrong_tags = edited.initial.wrong_tags;
+      else delete edited.plain.wrong_tags;
+    }
+    if (envelope.generationId) {
+      for (const k of questionKeys) {
+        const refs = checks.references(k);
+        if (refs) edited[k].source_refs = refs;
+      }
     }
     run(async () => {
       const payload = {
+        ...(envelope.generationId
+          ? { generation_id: envelope.generationId }
+          : {}),
+        ...(envelope.project_id && Number.isInteger(envelope.project_rev)
+          ? {
+              project_id: envelope.project_id,
+              project_rev: envelope.project_rev,
+            }
+          : {}),
         lesson: edited,
         name: f.get("room"),
         approved: f.has("approved"),
@@ -586,35 +1182,135 @@ function preview(lesson, ai, previous) {
       const reviewed = [];
       for (;;) {
         try {
-          const r = await api("publish", reviewed.length ? { ...payload, reviewed } : payload);
-          published(r, ai);
+          const r = await api(
+            "publish",
+            reviewed.length ? { ...payload, reviewed } : payload,
+            envelope.headers,
+          );
+          published(r);
           break;
         } catch (error) {
-          const match = error.message.match(/ \[(initial|plain|probe|transfer)\]$/);
-          if (!match || reviewed.includes(match[1])) throw error;
+          const match = error.message.match(
+            / \[(initial|plain|probe|transfer)\]$/,
+          );
+          if (!match || reviewed.includes(match[1])) {
+            checks.server(error);
+            throw error;
+          }
           const q = edited[match[1]];
-          if (!confirm([error.message.slice(0, match.index), q.prompt,
-            "Doğru yanıt " + q.correct, "Diğer seçenekler " + q.wrong.join(" / "),
-            q.explanation, "Bu soruyu ayrıca kontrol edip onaylıyor musun?"].join("\n\n"))) return;
+          if (
+            !confirm(
+              [
+                error.message.slice(0, match.index),
+                q.prompt,
+                "Doğru yanıt " + q.correct,
+                "Diğer seçenekler " + q.wrong.join(" / "),
+                q.explanation,
+                "Bu soruyu ayrıca kontrol edip onaylıyor musun?",
+              ].join("\n\n"),
+            )
+          )
+            return;
           reviewed.push(match[1]);
         }
       }
     }, "Sınıf kodu oluşturuluyor…");
   };
 }
+
 const reportSteps = {
   initial: "İlk soru",
   plain: "Sadeleştirilmiş soru",
   probe: "Tanılayıcı soru",
   transfer: "Pekiştirme sorusu",
 };
+
+function formatRecoveryMetric(d) {
+  const r = d.recovery;
+  if (typeof r === "number" && Number.isFinite(r)) {
+    const pct = r <= 1 ? r * 100 : r;
+    return "%" + Math.round(pct);
+  }
+  if (r && typeof r === "object" && Number.isInteger(r.eligible)) {
+    if (!r.eligible) return "—";
+    return (
+      "%" +
+      Math.round((100 * (r.successful || 0)) / r.eligible) +
+      " (" +
+      (r.successful || 0) +
+      "/" +
+      r.eligible +
+      ")"
+    );
+  }
+  const o = d.outcomes;
+  if (
+    o &&
+    Number.isInteger(o.wrong_to_correct) &&
+    Number.isInteger(o.wrong_to_wrong)
+  ) {
+    const eligible = o.wrong_to_correct + o.wrong_to_wrong;
+    if (!eligible) return "—";
+    return (
+      "%" +
+      Math.round((100 * o.wrong_to_correct) / eligible) +
+      " (" +
+      o.wrong_to_correct +
+      "/" +
+      eligible +
+      ")"
+    );
+  }
+  return "—";
+}
+
+function activeStepsHtml(d) {
+  const active = d.active_steps;
+  if (!active || typeof active !== "object" || Array.isArray(active)) return "";
+  const entries = Object.entries(active);
+  if (!entries.length) return "";
+  return `<section class="activeSteps" aria-label="Şu anki aşama dağılımı">
+    <h3>Şu anki aşama dağılımı</h3>
+    <div class="activeStepList">${entries
+      .map(
+        ([k, count]) =>
+          `<div class="activeStepPill"><span>${escapeText(steps[k] || reportSteps[k] || k)}</span><strong>${escapeText(count)}</strong></div>`,
+      )
+      .join("")}</div>
+  </section>`;
+}
+
+function errorHistoryHtml(d) {
+  const recent = d.error_history?.recent_errors ?? d.error_history;
+  if (!Array.isArray(recent) || !recent.length) return "";
+  const confidenceLabels = {
+    sure: "Emin",
+    unsure: "Kararsız",
+    guess: "Tahmin",
+  };
+  return `<section class="errorHistory" aria-label="Hata geçmişi">
+    <h3>Son hata geçmişi</h3>
+    <ul class="errorHistoryList">${recent
+      .map((item) => {
+        const stepName =
+          reportSteps[item.step] || steps[item.step] || item.step || "Adım";
+        const tag = item.tag || item.misconception_id || item.id || "";
+        const label =
+          item.ad || item.tag_label || item.label || item.selected_option || item.choice || item.option || "";
+        const conf = confidenceLabels[item.confidence] || item.confidence || "";
+        const time = item.timestamp || item.at || item.created_at || "";
+        return `<li><div>${tag ? `<span class="errorHistoryTag">${escapeText(tag)}</span>` : ""}<strong>${escapeText(stepName)}</strong>${label ? " · " + escapeText(label) : ""}</div><span>${escapeText([conf, time].filter(Boolean).join(" · "))}</span></li>`;
+      })
+      .join("")}</ul>
+  </section>`;
+}
+
 function reportExtras(d) {
   const listened = Number.isInteger(d.listened)
     ? `<p class="listenCount"><strong>${d.listened}</strong> tamamlanan oturumda en az bir sorunun sesli okuması başladı.</p>`
     : "";
   const byStep = d.wrong_choices_by_step;
   const groups = [];
-  // A new report omits empty steps. The legacy list repeats initial.
   if (byStep && typeof byStep === "object" && !Array.isArray(byStep)) {
     for (const [key, title] of Object.entries(reportSteps))
       groups.push([title, Array.isArray(byStep[key]) ? byStep[key] : [], key]);
@@ -646,60 +1342,282 @@ function reportExtras(d) {
       .join("")
   );
 }
-async function report() {
-  const { code, key } = room(),
-    path = "rooms/" + encodeURIComponent(code),
-    headers = { "X-Owner": key };
-  const d = await api(path, undefined, headers);
-  view(
-    "Öğretmen",
-    `<div class="row reportHeading"><small>SINIF RAPORU</small><button id="refresh" class="alt">Sonuçları yenile</button></div>
-    <h2>${escapeText(d.name)} · ${escapeText(d.skill)}</h2>
-    ${codeCard(code)}
-    <div class="grid counts">${[
-      ["Başlayan oturum", d.started],
-      ["Tamamlanan oturum", d.completed],
-      ["Son soruda doğru", d.transfer + " / " + d.completed],
-    ]
-      .map(
-        ([label, n]) =>
-          `<div class="metric">${label}<strong>${n}</strong></div>`,
-      )
-      .join("")}</div>
+
+function renderReportLiveBody(d) {
+  const started = Number(d.started) || 0;
+  const completed = Number(d.completed) || 0;
+  const inProgress =
+    Number.isInteger(d.in_progress) ? d.in_progress : Math.max(0, started - completed);
+  const transfer = Number(d.transfer) || 0;
+  const confidentErrors = Number(d.confident_errors) || 0;
+  const routes = d.routes || {};
+  return `<div class="grid counts liveMetrics">${[
+    ["Başlayan", started],
+    ["Şu an çözen", inProgress],
+    ["Tamamlanan", completed],
+    ["Son soruda doğru", transfer + " / " + completed],
+    ["Toparlanma oranı", formatRecoveryMetric(d)],
+    ["Emin yanlış", confidentErrors],
+  ]
+    .map(
+      ([label, n]) =>
+        `<div class="metric">${escapeText(label)}<strong>${escapeText(n)}</strong></div>`,
+    )
+    .join("")}</div>
+    ${activeStepsHtml(d)}
+    ${[["reinforcement_test", "Pekiştirme testi"], ["personal_homework", "Kişisel ödev"]].map(([key, label]) => {
+      const task = d.assignments?.[key];
+      return task ? `<p><strong>${label}</strong> · ${Number(task.completed)} / ${Number(task.assigned)} görev tamamlandı · ${Number(task.correct)} / ${Number(task.answered)} yanıt doğru</p>` : "";
+    }).join("")}
+    ${outcomeReport(d)}
     <h3>Tamamlanan oturumların yolları</h3>
     ${Object.entries(paths)
       .filter(
         ([key]) =>
           key !== "reading" ||
-          d.routes.reading != null ||
+          routes.reading != null ||
           d.listened != null ||
           d.wrong_choices_by_step != null ||
           Array.isArray(d.wrong_choices),
       )
       .map(
         ([k, v]) =>
-          `<div class="row route ${k}">${v}<b id="${k}">${d.routes[k] || 0}</b></div>`,
+          `<div class="row route ${k}">${v}<b id="${k}">${routes[k] || 0}</b></div>`,
       )
       .join("")}
     ${reportExtras(d)}
-    <p>${d.initial} oturumda ilk yanıt doğruydu. ${d.confident_errors} oturumda öğrenci emin olduğunu belirtti ancak yanlış yanıt verdi. Tekrar katılımlar ayrı sayılır.</p>
+    ${errorHistoryHtml(d)}
+    <p>${escapeText(d.initial || 0)} oturumda ilk yanıt doğruydu. ${escapeText(confidentErrors)} oturumda öğrenci emin olduğunu belirtti ancak yanlış yanıt verdi. Tekrar katılımlar ayrı sayılır.</p>`;
+}
+
+function extractAiText(res) {
+  if (typeof res === "string") return res;
+  if (!res || typeof res !== "object") return "";
+  return (
+    res.text ||
+    res.content ||
+    res.summary ||
+    res.plan ||
+    res.message ||
+    res.hint ||
+    res.explanation ||
+    res.answer ||
+    ""
+  );
+}
+
+function renderTeacherAiResult(box, title, action, res) {
+  if (res?.action !== action)
+    throw Error("Yapay zekâ beklenen yanıtı döndürmedi. Tekrar deneyin.");
+  box.hidden = false;
+  box.classList.remove("isError");
+  const nonemptyText = (value) => typeof value === "string" && Boolean(value.trim());
+  if (action === "reteach") {
+    if (!nonemptyText(res.text)) throw Error("Anlatım boş döndü. Tekrar deneyin.");
+    box.innerHTML = `<h4>${escapeText(title)}</h4><p>${escapeText(res.text)}</p>`;
+    return;
+  }
+  const questions = res.questions;
+  const validQuestion = (q) =>
+    q && nonemptyText(q.prompt) && nonemptyText(q.hint) &&
+    Array.isArray(q.options) && q.options.length === 3 &&
+    q.options.every(nonemptyText) &&
+    new Set(q.options.map((opt) => opt.trim().toLocaleLowerCase("tr-TR"))).size === 3 &&
+    Number.isInteger(q.correct_index) && q.correct_index >= 0 && q.correct_index < q.options.length;
+  if (!nonemptyText(res.draft_id) || !Array.isArray(questions) ||
+      !questions.length || !questions.every(validQuestion)) {
+    throw Error("Soru taslağı geçersiz. Yeniden oluşturun.");
+  }
+  const audience = action === "personal_homework"
+    ? "Ödev, gönderdiğiniz anda yanlış yanıtı olan öğrencilere atanır. Daha sonra hata yapanlar için yeniden ödev oluşturun."
+    : "Test mevcut öğrenci oturumlarına atanır.";
+  box.innerHTML = `<h4>${escapeText(title)} · Önizleme</h4><p>${audience}</p>
+    ${questions.map((q, i) => `<article class="assignmentPreview miniPracticeCard">
+      <p><strong>${i + 1}. ${escapeText(q.prompt)}</strong></p>
+      <ul>${q.options.map((o) => `<li>${escapeText(o)}</li>`).join("")}</ul>
+      <p><strong>Doğru yanıt:</strong> ${escapeText(q.options[q.correct_index])}</p>
+      <p><strong>İpucu:</strong> ${escapeText(q.hint)}</p>
+      ${q.focus ? `<p><strong>Odak:</strong> ${escapeText(q.focus)}</p>` : ""}
+    </article>`).join("")}
+    <p>Soruları ve doğru yanıtları kontrol ettikten sonra gönderin.</p>
+    <button type="button" id="approveAssignment">Onayla ve gönder</button>
+    <p id="assignmentSendStatus" role="status"></p>`;
+}
+
+async function report() {
+  const { code, key } = room(),
+    path = "rooms/" + encodeURIComponent(code),
+    insightsPath = path + "?include_insights=true",
+    headers = { "X-Owner": key };
+  const d = await api(insightsPath, undefined, headers);
+  let liveEnabled = true;
+  let reportPollInFlight = false;
+
+  view(
+    "Öğretmen",
+    `<div class="row reportHeading">
+      <small>CANLI SINIF RAPORU</small>
+      <div class="reportActions">
+        <button type="button" id="liveRefreshToggle" class="liveToggle" aria-pressed="true"><span class="liveDot" aria-hidden="true"></span>Canlı yenileme: Açık</button>
+        <button type="button" id="refresh" class="alt">Sonuçları yenile</button>
+      </div>
+    </div>
+    <h2>${escapeText(d.name)} · ${escapeText(d.skill)}</h2>
+    <p class="liveMeta" id="lastUpdated">Son güncelleme: ${escapeText(new Date().toLocaleTimeString("tr-TR"))}</p>
+    ${codeCard(code)}
+    <div id="reportLiveBody">${renderReportLiveBody(d)}</div>
+    <section class="teacherAiPanel" aria-labelledby="teacherAiTitle">
+      <h3 id="teacherAiTitle">Yapay Zekâ Öğretmen Desteği</h3>
+      <p class="helper">Sınıfın yanılgılarına göre anlatım, pekiştirme testi veya kişisel ödev hazırla.</p>
+      <div class="aiAssistActions">
+        <button type="button" id="btnAiReteach">Eksik konuyu tekrar anlat</button>
+        <button type="button" id="btnAiReinforcement">Pekiştirme testi oluştur</button>
+        <button type="button" id="btnAiHomework">Kişisel ödev ver</button>
+      </div>
+      <div id="teacherAiBox" class="aiAssistBox" aria-live="polite" hidden></div>
+    </section>
     ${reportWarning()}
     <button class="danger" id="close">Sınıfı sil</button>`,
   );
+
   bindCopy(code);
-  $("refresh").onclick = () => run(report, "Rapor yenileniyor…");
+
+  const liveBody = $("reportLiveBody");
+  const lastUpdated = $("lastUpdated");
+  const liveToggle = $("liveRefreshToggle");
+
+  async function refreshInPlace(manual = false) {
+    if (!document.body.contains(liveBody)) {
+      return;
+    }
+    if (reportPollInFlight) return;
+    reportPollInFlight = true;
+    try {
+      const fresh = await api(insightsPath, undefined, headers);
+      if (!document.body.contains(liveBody)) {
+        return;
+      }
+      liveBody.innerHTML = renderReportLiveBody(fresh);
+      lastUpdated.textContent =
+        "Son güncelleme: " + new Date().toLocaleTimeString("tr-TR");
+    } catch (err) {
+      if (manual) throw err;
+    } finally {
+      reportPollInFlight = false;
+    }
+  }
+
+  function syncLivePolling() {
+    stopLiveReport();
+    liveToggle.setAttribute("aria-pressed", String(liveEnabled));
+    liveToggle.innerHTML =
+      '<span class="liveDot" aria-hidden="true"></span>' +
+      (liveEnabled ? "Canlı yenileme: Açık" : "Canlı yenileme: Kapalı");
+    if (liveEnabled) {
+      reportPollTimer = setInterval(() => {
+        void refreshInPlace(false);
+      }, 3000);
+    }
+  }
+
+  liveToggle.onclick = () => {
+    liveEnabled = !liveEnabled;
+    syncLivePolling();
+  };
+
+  const refreshButton = $("refresh");
+  refreshButton.onclick = async () => {
+    refreshButton.disabled = true;
+    note.textContent = "";
+    try {
+      await refreshInPlace(true);
+    } catch (err) {
+      if (refreshButton.isConnected) {
+        note.className = "error";
+        note.textContent = err.message;
+      }
+    } finally {
+      refreshButton.disabled = false;
+    }
+  };
+
+  const teacherButtons = [
+    [$("btnAiReteach"), "reteach", "Eksik konuyu tekrar anlat"],
+    [$("btnAiReinforcement"), "reinforcement_test", "Pekiştirme testi oluştur"],
+    [$("btnAiHomework"), "personal_homework", "Kişisel ödev ver"],
+  ];
+  const teacherAiBox = $("teacherAiBox");
+  let teacherBusy = false;
+  const setTeacherAiBusy = (busy) => {
+    teacherBusy = busy;
+    teacherAiBox.setAttribute("aria-busy", String(busy));
+    for (const [btn] of teacherButtons) btn.disabled = busy;
+  };
+  for (const [btn, action, title] of teacherButtons) {
+    btn.onclick = async () => {
+      if (teacherBusy) return;
+      setTeacherAiBusy(true);
+      teacherAiBox.hidden = false;
+      teacherAiBox.classList.remove("isError");
+      teacherAiBox.innerHTML = `<p>${escapeText(title)} hazırlanıyor…</p>`;
+      try {
+        const res = await api(
+          "ai-assist",
+          { action, room_code: code },
+          headers,
+        );
+        if (!teacherAiBox.isConnected) return;
+        renderTeacherAiResult(teacherAiBox, title, action, res);
+        const approve = teacherAiBox.querySelector("#approveAssignment");
+        if (approve) {
+          const status = teacherAiBox.querySelector("#assignmentSendStatus");
+          let assigned = false;
+          approve.onclick = async () => {
+            if (teacherBusy || assigned) return;
+            setTeacherAiBusy(true);
+            approve.disabled = true;
+            status.textContent = "Görevler atanıyor…";
+            try {
+              const result = await api("assign", { room_code: code, draft_id: res.draft_id }, headers);
+              assigned = true;
+              status.textContent = `${result.assigned} oturuma gönderildi.`;
+            } catch (err) {
+              status.textContent = err.message;
+            } finally {
+              approve.disabled = assigned;
+              setTeacherAiBusy(false);
+            }
+          };
+        }
+      } catch (err) {
+        if (!teacherAiBox.isConnected) return;
+        teacherAiBox.hidden = false;
+        teacherAiBox.classList.add("isError");
+        teacherAiBox.innerHTML = `<p>${escapeText(err?.message || "Yapay zekâ öğretmen desteği şu anda kullanılamıyor.")}</p>`;
+      } finally {
+        setTeacherAiBusy(false);
+      }
+    };
+  }
+
   $("close").onclick = () => {
-    if (confirm("Etkinlik ve oturum sonuçları silinsin mi?"))
+    if (confirm("Etkinlik ve oturum sonuçları silinsin mi?")) {
+      stopLiveReport();
       run(async () => {
         await api(path, undefined, headers, "DELETE");
         remember(null);
         home();
       });
+    }
   };
+
+  syncLivePolling();
 }
+
 function codeCard(code) {
   return `<div class="notice row"><div>Etkinlik kodu<b class="code" id="code">${escapeText(code)}</b></div><button id="copy">Kodu kopyala</button></div>`;
 }
+
 function bindCopy(code) {
   $("copy").onclick = () =>
     run(async () => {
@@ -713,6 +1631,7 @@ function bindCopy(code) {
       }
     });
 }
+
 function reportWarning() {
   let saved = false;
   try {
@@ -727,11 +1646,12 @@ function reportWarning() {
       : "Tarayıcı rapor anahtarını saklayamadı. Raporu kaybetmemek için bu sekmeyi yenileme veya kapatma."
   }</p>`;
 }
-function published(result, ai) {
+
+function published(result) {
   remember(result);
   view(
     "Öğretmen",
-    `<small>03 / YAYIN · ${ai ? "YAPAY ZEKÂ TASLAĞI" : "HAZIR ÖRNEK"}</small><h2>Etkinlik sınıfa açıldı</h2>
+    `<small>03 / YAYIN · YAPAY ZEKÂ TASLAĞI</small><h2>Etkinlik sınıfa açıldı</h2>
     ${codeCard(result.code)}
     <p>Öğrenciler atölyede “Kodla katıl” seçeneğine bu kodu girer.</p>
     ${reportWarning()}
@@ -740,19 +1660,227 @@ function published(result, ai) {
   bindCopy(result.code);
   $("openReport").onclick = () => run(report, "Rapor açılıyor…");
 }
-let currentSpeech = null;
-function stopReading() {
-  if (!currentSpeech) return;
-  currentSpeech = null;
-  window.speechSynthesis.cancel();
+
+function renderStudentAiResult(box, action, res) {
+  box.hidden = false;
+  box.classList.remove("isError");
+  const titles = {
+    explain_simpler: "Daha basit anlatım",
+    extra_hint: "Ek ipucu",
+    similar_question: "Benzer alıştırma sorusu",
+  };
+  const title = escapeText(res?.title || titles[action] || "Yapay zekâ desteği");
+
+  if (action === "similar_question" && res?.question && typeof res.question === "object") {
+    const q = res.question;
+    let options = [];
+    let correctIndex = -1;
+    if (Array.isArray(q.options) && q.options.length) {
+      options = q.options.map((o) => String(o));
+      if (Number.isInteger(q.correct_index)) {
+        correctIndex = q.correct_index;
+      } else if (typeof q.correct === "string") {
+        correctIndex = options.indexOf(q.correct);
+      } else if (typeof q.answer === "string") {
+        correctIndex = options.indexOf(q.answer);
+      }
+    } else if (q.correct) {
+      options = [String(q.correct), ...(Array.isArray(q.wrong) ? q.wrong.map(String) : [])];
+      correctIndex = 0;
+    }
+    box.innerHTML = `<div class="miniPracticeCard">
+      <h4>${title}</h4>
+      <p><strong>${escapeText(q.prompt || "")}</strong></p>
+      <div class="miniPracticeOptions">${options
+        .map(
+          (opt, idx) =>
+            `<button type="button" class="miniOption" data-idx="${idx}">${escapeText(opt)}</button>`,
+        )
+        .join("")}</div>
+      <div class="miniFeedback" hidden></div>
+    </div>`;
+    const feedbackEl = box.querySelector(".miniFeedback");
+    const buttons = [...box.querySelectorAll(".miniOption")];
+    buttons.forEach((btn) => {
+      btn.onclick = () => {
+        const picked = Number(btn.dataset.idx);
+        buttons.forEach((b) => {
+          b.disabled = true;
+          const bIdx = Number(b.dataset.idx);
+          if (correctIndex >= 0 && bIdx === correctIndex) b.classList.add("isCorrect");
+        });
+        const isCorrect = correctIndex >= 0 && picked === correctIndex;
+        if (correctIndex >= 0 && !isCorrect) btn.classList.add("isWrong");
+        feedbackEl.hidden = false;
+        const explanation = q.explanation ? " " + escapeText(q.explanation) : "";
+        feedbackEl.innerHTML =
+          correctIndex >= 0
+            ? (isCorrect
+                ? "<strong>Doğru!</strong>"
+                : "<strong>Tekrar kontrol et.</strong> Doğru yanıt: " +
+                  escapeText(options[correctIndex])) + explanation
+            : (q.explanation
+                ? escapeText(q.explanation)
+                : "Seçimin kaydedildi. Adımları kontrol edebilirsin.");
+      };
+    });
+    return;
+  }
+
+  const text = extractAiText(res);
+  const items = Array.isArray(res?.steps) ? res.steps : [];
+  let html = `<h4>${title}</h4>`;
+  if (text) html += `<p>${escapeText(text)}</p>`;
+  if (items.length) {
+    html +=
+      "<ol>" + items.map((s) => `<li>${escapeText(s)}</li>`).join("") + "</ol>";
+  }
+  if (!text && !items.length) {
+    html += `<p>Yapay zekâ desteği şu an metin döndürmedi. Tekrar deneyebilirsin.</p>`;
+  }
+  box.innerHTML = html;
 }
-window.addEventListener("pagehide", stopReading);
+
+function bindStudentAiButtons(attemptId) {
+  const box = $("aiAssistBox");
+  if (!box || !attemptId) return;
+  const actions = [
+    ["btnAiSimpler", "explain_simpler", "Daha basit anlatım hazırlanıyor…"],
+    ["btnAiHint", "extra_hint", "Ek ipucu hazırlanıyor…"],
+    ["btnAiPractice", "similar_question", "Benzer alıştırma sorusu hazırlanıyor…"],
+  ];
+  const buttons = actions.map(([id]) => $(id)).filter(Boolean);
+  const setBusy = (busy) => {
+    for (const btn of buttons) btn.disabled = busy;
+  };
+  for (const [id, action, loadingMsg] of actions) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.onclick = async () => {
+      setBusy(true);
+      box.hidden = false;
+      box.classList.remove("isError");
+      box.innerHTML = `<p>${escapeText(loadingMsg)}</p>`;
+      try {
+        const res = await api(
+          "ai-assist",
+          { action },
+          { "X-Attempt": attemptId },
+        );
+        if (box.isConnected) renderStudentAiResult(box, action, res);
+      } catch (err) {
+        if (!box.isConnected) return;
+        box.hidden = false;
+        box.classList.add("isError");
+        box.innerHTML = `<p>${escapeText(err?.message || "Yapay zekâ desteği şu anda kullanılamıyor. Soruya devam edebilirsin.")}</p>`;
+      } finally {
+        setBusy(false);
+      }
+    };
+  }
+}
+
+function assignmentPanel() {
+  return `<section class="teacherAiPanel" aria-labelledby="assignmentsTitle">
+    <h3 id="assignmentsTitle">Sana özel görevler</h3>
+    <p class="helper">Öğretmeninin gönderdiği test ve ödevleri kontrol et. Bu sekmeyi kapatırsan görevlerine erişimin sona erer.</p>
+    <button type="button" id="checkAssignments" class="alt">Görevlerimi kontrol et</button>
+    <p id="assignmentStatus" role="status"></p>
+    <div id="assignmentList" aria-live="polite"></div>
+  </section>`;
+}
+
+function bindAssignments(attemptId) {
+  const check = $("checkAssignments");
+  const list = $("assignmentList");
+  const status = $("assignmentStatus");
+  const headers = { "X-Attempt": attemptId };
+  let busy = false;
+  let items = [];
+
+  function setBusy(value) {
+    busy = value;
+    check.disabled = value;
+    list.setAttribute("aria-busy", String(value));
+    for (const btn of list.querySelectorAll(".miniOption"))
+      btn.disabled = value || btn.dataset.answered === "true";
+  }
+
+  function renderItems() {
+    list.innerHTML = items.length ? items.map((item, index) => `
+      <article class="assignmentPreview miniPracticeCard">
+        <h4><span>${escapeText(item.title)}</span>${item.level ? ` · <span class="assignmentLevel">${escapeText(item.level)}</span>` : ""}</h4>
+        <p><strong>${escapeText(item.prompt)}</strong></p>
+        ${item.hint ? `<p><strong>İpucu:</strong> ${escapeText(item.hint)}</p>` : ""}
+        <div class="miniPracticeOptions">${item.options.map((option, choice) =>
+          `<button type="button" class="miniOption" data-item="${index}" data-choice="${choice}" data-answered="${Boolean(item.answered)}" ${item.answered || busy ? "disabled" : ""}>${escapeText(option)}</button>`,
+        ).join("")}</div>
+        ${item.answered ? `<div class="miniFeedback">${item.correct === true ? "Doğru!" : item.correct === false ? "Yanlış. İpucunu yeniden incele." : "Yanıtın kaydedildi."}</div>` : ""}
+      </article>`).join("") : "<p>Henüz görev atanmadı.</p>";
+    for (const button of list.querySelectorAll(".miniOption"))
+      button.onclick = () => submitAnswer(items[Number(button.dataset.item)], Number(button.dataset.choice));
+  }
+
+  async function loadItems() {
+    const result = await api("assignments", undefined, headers);
+    if (!list.isConnected) return;
+    items = result.items;
+    renderItems();
+  }
+
+  async function submitAnswer(item, choice) {
+    if (busy || item.answered) return;
+    setBusy(true);
+    status.textContent = "Yanıt gönderiliyor…";
+    try {
+      const result = await api("assignments/answer", { id: item.id, choice }, headers);
+      if (!list.isConnected) return;
+      item.answered = true;
+      item.correct = result.correct;
+      renderItems();
+      await loadItems();
+      status.textContent = "";
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  check.onclick = async () => {
+    if (busy) return;
+    setBusy(true);
+    status.textContent = "Görevlerin kontrol ediliyor…";
+    try {
+      await loadItems();
+      status.textContent = "";
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      setBusy(false);
+    }
+  };
+}
 
 function practice(d, solo = false) {
   const f = d.feedback;
+  const needsSupport = f && (!f.correct || f.support || f.hint);
   const feedback = f
-    ? `<div class="notice"><h3>${f.correct ? "Doğru yanıt" : "Bir kez daha bakalım"}</h3>${escapeText(f.note)}${f.support ? `<div class="support ${f.route}"><small>YANITLARINA GÖRE ÖNERİ</small><b>${paths[f.route]}</b><br>${escapeText(f.support)}</div>` : ""}</div>`
+    ? `<section id="personalHintPanel" class="notice personalHintScreen ${needsSupport ? "needsSupport" : "positiveFeedback"}" aria-labelledby="personalHintTitle">
+        <small>SANA ÖZEL İPUCU VE ÖĞRENME DESTEĞİ</small>
+        <h3 id="personalHintTitle">${f.correct ? "Doğru yanıt" : "Bir kez daha bakalım"}</h3>
+        ${f.note ? `<p class="feedbackNote">${escapeText(f.note)}</p>` : ""}
+        ${f.hint ? `<aside class="personalHint"><small>SANA ÖZEL İPUCU</small><p>${escapeText(f.hint)}</p></aside>` : ""}
+        ${f.support ? `<div class="support ${escapeText(f.route || "")}"><small>YANITLARINA GÖRE ÖNERİ</small><b>${escapeText(paths[f.route] || f.route || "")}</b><br>${escapeText(f.support)}</div>` : ""}
+        ${d.step !== "done" ? `<div class="aiAssistActions" role="group" aria-label="Yapay zekâ öğrenme desteği">
+          <button type="button" id="btnAiSimpler">Daha basit anlat</button>
+          <button type="button" id="btnAiHint">Ek ipucu ver</button>
+          <button type="button" id="btnAiPractice">Benzer soru üret</button>
+        </div>
+        <div id="aiAssistBox" class="aiAssistBox" aria-live="polite" hidden></div>` : ""}
+      </section>`
     : "";
+
   if (d.step === "done") {
     view(
       "Sonuç",
@@ -763,11 +1891,18 @@ function practice(d, solo = false) {
           `<p class="row">${steps[k]} <b>${v ? "Doğru" : "Yanlış"}</b></p>`,
       )
       .join("")}
-    <p>${escapeText(d.suggestion)} Bu kısa çalışma tek başına kalıcı öğrenmeyi göstermez.</p><button id="again">Başlangıca dön</button>`,
+    <p>${escapeText(d.suggestion)} Bu kısa çalışma tek başına kalıcı öğrenmeyi göstermez.</p>
+    ${!solo ? assignmentPanel() : ""}
+    <button id="again">Başlangıca dön</button>`,
     );
+    if (!solo) {
+      try { sessionStorage.setItem("payda:completed", d.id); } catch {}
+      bindAssignments(d.id);
+    }
     $("again").onclick = home;
     return;
   }
+
   let listened = false;
   const canListen =
     typeof window.speechSynthesis?.speak === "function" &&
@@ -787,12 +1922,15 @@ function practice(d, solo = false) {
     <form id="answerForm">${d.question.options.map((o, i) => `<label class="pick"><input required type="radio" name="option" value="${i}">${escapeText(o)}</label>`).join("")}
     <label>Yanıtından ne kadar eminsin?<select required name="confidence"><option value="">Seç</option><option value="sure">Eminim</option><option value="unsure">Kararsızım</option><option value="guess">Tahmin ettim</option></select></label><button>Yanıtla →</button></form>`,
   );
+  bindStudentAiButtons(d.id);
+
   if (solo) {
     $("back").textContent = "← Çalışmayı bırak ve sil";
-    $("back").onclick = () => run(async () => {
-      await api("solo", undefined, { "X-Attempt": d.id }, "DELETE");
-      home();
-    });
+    $("back").onclick = () =>
+      run(async () => {
+        await api("solo", undefined, { "X-Attempt": d.id }, "DELETE");
+        home();
+      });
   }
   if (canListen) {
     $("listen").onclick = () => {
@@ -846,5 +1984,6 @@ function practice(d, solo = false) {
     );
   };
 }
+
 $("brand").onclick = home;
-home();
+if (paired || !workshopJob.restore()) home();

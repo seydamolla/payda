@@ -145,7 +145,7 @@ export function Review({
   const findings = m.content.findings.filter((f) => f.status === "OPEN");
   const origin =
     m.origin === "example"
-      ? "Hazır örnek · 2 sabit soruyla başlar"
+      ? "Örnek kaynak"
       : m.origin === "manual"
         ? "Öğretmen içeriği"
         : m.origin === "queue"

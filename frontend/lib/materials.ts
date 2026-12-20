@@ -50,28 +50,6 @@ export function createMaterial(source: Source): Material {
     secondNote: "",
     items: [],
   };
-  if (sample) {
-    variant.intro = "Suyun doğadaki yolculuğunu düşünerek soruları yanıtlayın.";
-    variant.items = [
-      {
-        ...newItem(),
-        prompt: "Denizlerdeki suyun buharlaşmasını sağlayan nedir?",
-        teacher_answer: "Güneşin suyu ısıtması.",
-        choices: [
-          "Rüzgârın durması",
-          "Güneşin suyu ısıtması",
-          "Bulutların birleşmesi",
-        ],
-        source_refs: [{ source_id: id, block_id: "p1-b2" }],
-      },
-      {
-        ...newItem(),
-        prompt: "Yağmurla yeryüzüne dönen su nereye ulaşır?",
-        teacher_answer: "Yeniden denizlere ulaşır.",
-        source_refs: [{ source_id: id, block_id: "p1-b3" }],
-      },
-    ];
-  }
   const content = { variants: [variant], findings: [] };
   return {
     ...source,
@@ -89,7 +67,6 @@ export function createMaterial(source: Source): Material {
       : defaultLesson,
     content,
     origin: sample ? "example" : "manual",
-    original: sample ? content : undefined,
   };
 }
 

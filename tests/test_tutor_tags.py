@@ -7,12 +7,13 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from tests.lesson_fixture import example
 from backend import tutor
 
 
 @pytest.fixture
 def data():
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson.update(misconceptions=None, plain=None, reading=None)
     for key in ("initial", "probe", "transfer"):
         lesson[key]["wrong_tags"] = None
@@ -21,7 +22,7 @@ def data():
 
 @pytest.fixture
 def simple(data):
-    data["plain"] = dict(data["initial"], prompt=tutor.example().plain.prompt)
+    data["plain"] = dict(data["initial"], prompt=example().plain.prompt)
     data["reading"] = "Soruyu kısa bölümler halinde oku."
     return data
 
@@ -106,7 +107,7 @@ def test_successive_rejects_incorrect_key_or_equivalent_distractor(data, key):
 
 
 def test_decimal_and_unrecognized_patterns():
-    question = tutor.example().initial
+    question = example().initial
     question.prompt = "300 TL için zam %15, ardından indirim %10. Son fiyat kaç TL?"
     question.correct = "310,50 TL"
     assert tutor._successive(question) == Decimal("310.50")
@@ -117,7 +118,7 @@ def test_decimal_and_unrecognized_patterns():
 
 
 def test_only_uncomputed_question_sent_for_review():
-    lesson = tutor.example()
+    lesson = example()
     lesson.probe = tutor.Question(
         prompt="Kırmızının eş anlamlısı nedir?", correct="Al",
         wrong=["Mavi", "Yeşil"], explanation="Al sözcüğü kırmızı anlamına gelir.",
@@ -149,7 +150,7 @@ def test_draft_does_not_request_teacher_fields():
 
 
 def test_example_valid_and_support_preserved():
-    lesson = tutor.example()
+    lesson = example()
     tutor.check_lesson(lesson)
     assert set(lesson.misconceptions) == {"Y1", "Y2", "Y3"}
     assert lesson.initial.wrong_tags == lesson.plain.wrong_tags == ["Y1", "Y2"]
@@ -170,7 +171,7 @@ def test_example_valid_and_support_preserved():
 
 @pytest.mark.parametrize("correct", ["96 TL", "96,00 TL", "96.0 tl", "96"])
 def test_generated_keys_must_differ_but_legacy_lessons_still_open(correct):
-    lesson = tutor.example()
+    lesson = example()
     lesson.probe = tutor.Question(
         prompt="480 TL’nin %20’si kaç TL?", correct=correct,
         wrong=["80 TL", "100 TL"], explanation="480 × 20 / 100 = 96 TL.",
@@ -196,7 +197,7 @@ def test_percent_placement_does_not_distinguish_generated_answers():
     ("1.000 TL", "1.000,00 TL"),
 ])
 def test_grouped_and_prefixed_currency_duplicates_rejected(left, right):
-    lesson = tutor.example()
+    lesson = example()
     lesson.initial.correct = left
     lesson.probe.correct = right
     with pytest.raises(ValueError, match="farklı"):
@@ -243,7 +244,7 @@ def test_successive_rejects_grouped_thousand_as_one():
     ("1.000 TL", "Sonuç 1000,5 TL çıkar.", False),
 ])
 def test_check_lesson_transfer_leak_currency_variants(transfer_correct, strategy_text, should_block):
-    lesson = tutor.example()
+    lesson = example()
     lesson.plain = lesson.reading = None
     lesson.transfer = tutor.Question(
         prompt="Test transfer sorusu nedir?",
@@ -266,7 +267,7 @@ def test_check_lesson_transfer_leak_currency_variants(transfer_correct, strategy
     ("1.000,50 TL", "800 + 100,50 = 900,50 TL", True),
 ])
 def test_check_lesson_equation_currency_variants(correct, explanation, should_block):
-    lesson = tutor.example()
+    lesson = example()
     lesson.plain = lesson.reading = None
     lesson.transfer = tutor.Question(
         prompt="Özel toplama sorusu nedir?",
@@ -283,7 +284,7 @@ def test_check_lesson_equation_currency_variants(correct, explanation, should_bl
 
 
 def test_check_lesson_distinguishes_discount_from_final_price():
-    lesson = tutor.example()
+    lesson = example()
     lesson.plain = lesson.reading = None
     lesson.initial.prompt = "100 TL ürüne %20 zam sonra %20 indirim yapılıyor. İndirim kaç TL?"
     lesson.initial.wrong = ["100 TL", "24 TL"]
@@ -295,7 +296,7 @@ def test_check_lesson_distinguishes_discount_from_final_price():
 
 
 def test_ready_lesson_without_reading_module_extension(monkeypatch):
-    lesson = tutor.example()
+    lesson = example()
     expected = [tutor._reading_ease(q.prompt) for q in (lesson.initial, lesson.plain)]
     monkeypatch.delattr(tutor.readability, "reading_ease", raising=False)
     assert [tutor._reading_ease(q.prompt) for q in (lesson.initial, lesson.plain)] == expected
@@ -304,7 +305,7 @@ def test_ready_lesson_without_reading_module_extension(monkeypatch):
 
 @pytest.mark.parametrize("prefix", ["1. ", "1) ", "Soru 1: ", ""])
 def test_numbered_questions_preserve_quantities(prefix):
-    initial = tutor.example().initial
+    initial = example().initial
     initial.prompt = prefix + "200 TL tutarındaki paranın %20 oranındaki kısmı kaç TL olur?"
     tutor._clean_question(initial)
     client = Mock()
@@ -314,7 +315,7 @@ def test_numbered_questions_preserve_quantities(prefix):
 
 @pytest.mark.parametrize("prompt", ["1. sınıf kaç öğrenci?", "2. gün ne oldu?", "1.25 TL ne kadar?", "3.12.2023 hangi gün?"])
 def test_ordinals_and_decimals_are_not_numbering(prompt):
-    q = tutor.example().initial
+    q = example().initial
     q.prompt = prompt
     tutor._clean_question(q)
     assert q.prompt == prompt

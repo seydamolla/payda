@@ -6,6 +6,7 @@ import re
 from fractions import Fraction
 from pathlib import Path
 
+from tests.lesson_fixture import example
 from backend import tutor
 from backend.quality.models import Activity, Context
 from backend.quality.readability import analyze, reading_ease
@@ -82,7 +83,7 @@ def test_percentage_misconceptions_math_and_contract():
 
     assert lesson["initial"]["wrong"] == ["100 TL", "80 TL"]
     assert lesson["initial"]["wrong_tags"] == ["Y1", "Y2"]
-    assert lesson["plain"] == tutor.example().plain.model_dump()
+    assert lesson["plain"] == example().plain.model_dump()
     assert lesson["plain"]["correct"] == lesson["initial"]["correct"] == "96 TL"
     assert lesson["plain"]["wrong"] == lesson["initial"]["wrong"]
     assert lesson["plain"]["wrong_tags"] == ["Y1", "Y2"]

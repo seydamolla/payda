@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 
+from tests.lesson_fixture import example
 from backend.quality import numeric_checker
 
 
@@ -71,7 +72,7 @@ def test_wrong_answer_unit_requires_review():
 def test_fractional_price_agrees_with_workshop(key):
     from backend import tutor
 
-    lesson = tutor.example()
+    lesson = example()
     lesson.plain = lesson.reading = None
     lesson.initial.prompt = "200 TL'lik bir ürüne önce %12.5 zam, sonra %10.5 indirim. Son fiyat kaç TL?"
     lesson.initial.correct = key

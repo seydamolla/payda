@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
+from tests.lesson_fixture import example
 from backend import learning, tutor
 from backend.ai.content_generator import _excerpt, _unsupported_blocks
 from backend.ai.model_manager import select_local_model
@@ -95,7 +96,7 @@ def test_schema_sent_once_and_qwen_aliases(monkeypatch):
 @pytest.mark.parametrize("length", [180, 181, 200])
 def test_goal_and_published_skill_have_same_limit(length):
     draft = learning.Draft(source="Kaynak", goal="a" * length)
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson["skill"] = draft.goal
     assert tutor.Lesson.model_validate(lesson).skill == draft.goal
     with pytest.raises(ValidationError):

@@ -19,6 +19,7 @@ from backend.ai import (
     SourceBlockInput,
     find_forbidden_terms,
 )
+from backend.quality.grounding import _anchors, relevant
 
 from .schemas import (
     CheckSummaryModel,
@@ -197,20 +198,34 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
                 code = "INVALID_SOURCE_REF"
                 message = "Sorunun kaynak bağlantısı veya alıntısı doğrulanamadı."
             else:
-                item_tokens = _grounding_tokens(f"{item.prompt} {item.teacher_answer or ''}")
-                cited_tokens = _grounding_tokens(
-                    " ".join(confirmed[(ref.source_id, ref.block_id)] for ref in item.source_refs)
-                )
-                if item_tokens and cited_tokens and item_tokens.isdisjoint(cited_tokens):
-                    pending_review += 1
-                    _add_finding(
-                        "WEAK_SOURCE_REF",
-                        "Soru metni ile bağlanan kaynak bloğu arasında ortak kavram veya sayı bulunamadı; kaynak eşleşmesini kontrol edin.",
-                        "warning",
-                        item_id=item.id,
-                        variant_kind=variant.kind,
+                item_text = f"{item.prompt} {item.teacher_answer or ''}"
+                if len(item.source_refs) > 1 and any(
+                    _anchors(evidence) and not relevant(item_text, evidence)
+                    for ref in item.source_refs
+                    for evidence in (ref.excerpt if ref.excerpt is not None else confirmed[ref.source_id, ref.block_id],)
+                ):
+                    code = "INVALID_SOURCE_REF"
+                    message = "Sorunun kaynak bağlantısı, alıntısı veya içerik ilişkisi doğrulanamadı."
+                else:
+                    cited_text = " ".join(
+                        ref.excerpt if ref.excerpt is not None else confirmed[(ref.source_id, ref.block_id)]
+                        for ref in item.source_refs
                     )
-                continue
+                    item_tokens = _grounding_tokens(item_text)
+                    cited_tokens = _grounding_tokens(cited_text)
+                    if (
+                        (item_tokens and cited_tokens and item_tokens.isdisjoint(cited_tokens))
+                        or (_anchors(item_text) and _anchors(cited_text) and not relevant(item_text, cited_text))
+                    ):
+                        pending_review += 1
+                        _add_finding(
+                            "WEAK_SOURCE_REF",
+                            "Soru metni ile bağlanan kaynak bloğu arasında ortak kavram veya sayı bulunamadı; kaynak eşleşmesini kontrol edin.",
+                            "warning",
+                            item_id=item.id,
+                            variant_kind=variant.kind,
+                        )
+                    continue
             invalid_refs += 1
             _add_finding(code, message, "blocking", item_id=item.id, variant_kind=variant.kind)
     if count_mismatches == 0:

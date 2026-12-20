@@ -12,7 +12,7 @@ from time import monotonic, sleep, time
 
 import qrcode
 import uvicorn
-from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -52,11 +52,30 @@ def lan_address() -> str:
 def phone_app(address: str, token: str, deadline: float, workshop: APIRouter | None = None) -> FastAPI:
     phone = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     phone.include_router(documents)
-    # Use the same database as the teacher. Expose only these two student actions.
+    # Only paired student actions, never teacher generation or publication.
     if workshop is not None:
+        from .learning import AiAssistRequest
+        from .tutor import ASSIST_STUDENT_ACTIONS
+
+        allowed = {
+            "/learn/rooms/{code}/join": "POST", "/learn/answer": "POST",
+            "/learn/assignments": "GET", "/learn/assignments/answer": "POST",
+        }
         for route in workshop.routes:
-            if route.path in {"/learn/rooms/{code}/join", "/learn/answer"} and "POST" in route.methods:
-                phone.add_api_route("/api/v1" + route.path, route.endpoint, methods=["POST"])
+            if route.path == "/learn/ai-assist":
+                assist = route.endpoint
+
+                @phone.post("/api/v1/learn/ai-assist")
+                async def student_assist(
+                    body: AiAssistRequest, x_attempt: str | None = Header(default=None, max_length=100)
+                ):
+                    if body.action not in ASSIST_STUDENT_ACTIONS or not x_attempt:
+                        raise HTTPException(403, "Yalnızca öğrenci desteği kullanılabilir.")
+                    return await assist(body, x_attempt=x_attempt, x_owner=None)
+
+            method = allowed.get(route.path)
+            if method and method in route.methods:
+                phone.add_api_route("/api/v1" + route.path, route.endpoint, methods=[method])
         assets = WEB.parent / "public" / "atolye"
         if assets.is_dir():
             phone.mount("/atolye", StaticFiles(directory=assets, html=True))

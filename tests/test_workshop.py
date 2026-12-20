@@ -2,8 +2,13 @@ import pytest
 from fastapi.testclient import TestClient
 from backend.main import create_app
 from backend import tutor
+from tests.lesson_fixture import example
 
 R="/api/v1/learn"
+SOLO_DRAFT = {
+    "source": "Ardışık yüzde değişimlerinde her yeni yüzde bir önceki ara tutara uygulanır. 100 TL önce %20 artınca 120 TL, sonra %20 azalınca 96 TL olur.",
+    "goal": "Ardışık yüzde değişimleri",
+}
 
 @pytest.fixture
 def browser(tmp_path):
@@ -12,7 +17,7 @@ def browser(tmp_path):
 
 def publish(c):
     # These tests explicitly cover lessons published before the reading extension.
-    lesson = c.get(R + "/example").json()
+    lesson = example().model_dump()
     for field in ("plain", "reading", "misconceptions"):
         lesson.pop(field, None)
     for step in ("initial", "probe", "transfer"):
@@ -24,6 +29,62 @@ def publish(c):
 
 def answer(c,d,text,confidence="sure"):
     return c.post(R+"/answer",headers={"x-attempt":d["id"]},json=dict(step=d["step"],choice=d["question"]["options"].index(text),confidence=confidence))
+
+def test_example_endpoint_removed(browser):
+    assert browser.get(R + "/example").status_code == 404
+
+
+@pytest.mark.parametrize("payload", [None, {}, {"source": "   ", "goal": "Yüzde"}, {"source": "Yüzde işlemleri"}])
+def test_solo_requires_source_and_goal(browser, payload):
+    assert browser.post(R + "/solo", json=payload).status_code == 422
+
+
+def test_publish_rejects_example_lesson(browser):
+    lesson = example().model_dump()
+    lesson["generation_method"] = "example"
+    assert browser.post(R + "/publish", json=dict(name="8-A", approved=True, lesson=lesson)).status_code == 422
+
+
+def test_existing_example_classroom_can_still_be_joined(browser, tmp_path):
+    import json
+    import sqlite3
+
+    room = publish(browser)
+    with sqlite3.connect(tmp_path / "workshop.db") as conn:
+        stored = conn.execute("SELECT lesson FROM classrooms WHERE code = ?", (room["code"],)).fetchone()
+        lesson = json.loads(stored[0])
+        lesson["generation_method"] = "example"
+        conn.execute("UPDATE classrooms SET lesson = ? WHERE code = ?", (json.dumps(lesson), room["code"]))
+    response = browser.post(R + "/rooms/" + room["code"] + "/join")
+    assert response.status_code == 200
+    assert response.json()["question"]["prompt"] == lesson["initial"]["prompt"]
+
+
+@pytest.fixture
+def solo_generation(monkeypatch):
+    def generate(source, goal):
+        assert source == SOLO_DRAFT["source"]
+        assert goal == SOLO_DRAFT["goal"]
+        lesson = example()
+        lesson.generation_method = "llm"
+        return lesson
+
+    monkeypatch.setattr(tutor, "generate", generate)
+
+
+def test_solo_generation_failure_creates_no_attempt(browser, monkeypatch, tmp_path):
+    import sqlite3
+    from fastapi import HTTPException
+
+    def unavailable(source, goal):
+        raise HTTPException(503, "Yerel model kullanılamıyor.")
+
+    monkeypatch.setattr(tutor, "generate", unavailable)
+    response = browser.post(R + "/solo", json=SOLO_DRAFT)
+    assert response.status_code == 503
+    with sqlite3.connect(tmp_path / "workshop.db") as conn:
+        assert conn.execute("SELECT count(*) FROM practice").fetchone()[0] == 0
+
 
 def test_classroom(browser):
     c=browser
@@ -51,33 +112,34 @@ def test_classroom(browser):
     assert c.post(path+"/join").status_code==404
 
 @pytest.mark.parametrize("confidence,step",[("sure","transfer"),("guess","probe"),("unsure","probe")])
-def test_solo(browser,confidence,step):
-    d=browser.post(R+"/solo").json()
+def test_solo(browser,solo_generation,confidence,step):
+    d=browser.post(R+"/solo",json=SOLO_DRAFT).json()
     assert answer(browser,d,"96 TL",confidence).json()["step"]==step
 
 def test_gate(browser):
-    lesson=tutor.example().model_dump()
+    lesson=example().model_dump()
     data=dict(name="8A",approved=False,lesson=lesson)
     assert browser.post(R+"/publish",json=data).status_code==409
     data["approved"]=True
     lesson["strategy"]="Son sorunun cevabı: 198 TL"
     assert browser.post(R+"/publish",json=data).status_code==422
-    data["lesson"]=tutor.example().model_dump()
+    data["lesson"]=example().model_dump()
     data["lesson"]["transfer"].update(correct="A",wrong=["B","C"])
     assert browser.post(R+"/publish",json=data).status_code==422
 
-def test_document_and_ai(browser,monkeypatch):
+def test_document_and_ai(browser,solo_generation):
     c=browser
-    text="Oran ve yüzde işlemleri"
+    text=SOLO_DRAFT["source"]
     assert c.post("/api/documents/extract",data={"text":text}).json()["pages"][0]["text"]==text
-    monkeypatch.setattr(tutor,"generate",lambda source,goal:tutor.example())
-    assert c.post(R+"/draft",json=dict(source=text,goal="Yüzde")).is_success
-    assert "correct" not in c.post(R+"/solo",json=dict(source=text,goal="Yüzde")).json()["question"]
+    draft = c.post(R+"/draft",json=SOLO_DRAFT)
+    assert draft.status_code == 200
+    assert draft.json()["generation_method"] == "llm"
+    assert "correct" not in c.post(R+"/solo",json=SOLO_DRAFT).json()["question"]
     assert c.get("/atolye/").is_success
 
 
 def _make_state():
-    lesson = tutor.example()
+    lesson = example()
     questions = {}
     for step in ("initial", "probe", "transfer"):
         q = getattr(lesson, step)
@@ -101,7 +163,7 @@ def _make_state():
 
 def test_two_students_same_wrong_answer_branch_with_supports_and_mixed_report(browser):
     c = browser
-    ex = tutor.example()
+    ex = example()
     r = publish(c)
     path = R + "/rooms/" + r["code"]
     owner = {"x-owner": r["key"]}
@@ -200,10 +262,10 @@ def test_direct_path_skips_probe_end_to_end(browser):
         ("guess", "15 TL", "foundation"),
     ],
 )
-def test_correct_low_confidence_enters_probe_and_completes_transfer(browser, init_conf, probe_choice, expected_route):
+def test_correct_low_confidence_enters_probe_and_completes_transfer(browser, solo_generation, init_conf, probe_choice, expected_route):
     c = browser
-    ex = tutor.example()
-    first = c.post(R + "/solo").json()
+    ex = example()
+    first = c.post(R + "/solo", json=SOLO_DRAFT).json()
     probe = answer(c, first, "96 TL", init_conf).json()
     assert probe["step"] == "probe"
     transfer = answer(c, probe, probe_choice, "unsure").json()
@@ -223,7 +285,7 @@ def test_correct_low_confidence_enters_probe_and_completes_transfer(browser, ini
     assert answer(c, transfer, "198 TL", "sure").status_code == 404
 
 
-def test_advance_step_guards_and_invalid_payloads(browser):
+def test_advance_step_guards_and_invalid_payloads(browser, solo_generation):
     from fastapi import HTTPException
     from backend.learning import Reply, advance
 
@@ -249,7 +311,7 @@ def test_advance_step_guards_and_invalid_payloads(browser):
     assert exc3.value.status_code == 409
 
     # API payload validation: invalid choice or confidence -> 422
-    first = browser.post(R + "/solo").json()
+    first = browser.post(R + "/solo", json=SOLO_DRAFT).json()
     for bad_payload in (
         {"step": "initial", "choice": -1, "confidence": "sure"},
         {"step": "initial", "choice": 3, "confidence": "sure"},
@@ -263,7 +325,7 @@ def test_advance_step_guards_and_invalid_payloads(browser):
 def test_example_support_texts_quality_and_no_transfer_leak():
     import re
 
-    ex = tutor.example()
+    ex = example()
     assert ex.foundation.strip() and ex.strategy.strip()
     assert ex.foundation.casefold() != ex.strategy.casefold()
     assert "yüzde" in ex.foundation.casefold()
@@ -289,7 +351,7 @@ def test_example_support_texts_quality_and_no_transfer_leak():
 
 @pytest.mark.parametrize("field", ["initial", "probe"])
 def test_publish_rejects_transfer_answer_in_earlier_explanation(browser, field):
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson[field]["explanation"] += " Benzer örnekte 198 TL bulunur."
     response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson})
     assert response.status_code == 422
@@ -297,7 +359,7 @@ def test_publish_rejects_transfer_answer_in_earlier_explanation(browser, field):
 
 
 def test_publish_rejects_identical_support(browser):
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson["strategy"] = lesson["foundation"]
     response = browser.post(R + "/publish", json={"name": "8-A", "approved": True, "lesson": lesson})
     assert response.status_code == 422
@@ -306,7 +368,7 @@ def test_publish_rejects_identical_support(browser):
 
 @pytest.mark.parametrize("correct,status", [("348 TL", 422), ("310,50 TL", 201)])
 def test_publish_compares_currency_key_with_worked_equation(browser, correct, status):
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson["initial"] = {
         "prompt": "300 TL'ye %15 zam ve yeni fiyata %10 indirim yapılırsa fiyat kaç TL?",
         "correct": correct,
@@ -612,7 +674,7 @@ def test_current_example_step_totals_include_partial_attempt(browser):
 
 
 def _reading_room_from_example(client):
-    lesson = client.get(R + "/example").json()
+    lesson = example().model_dump()
     response = client.post(R + "/publish", json={
         "name": "8-A", "approved": True, "lesson": lesson
     })
@@ -642,7 +704,7 @@ def test_all_routes_share_one_report(browser):
 
 @pytest.mark.parametrize("prefix,ending", [("", "Son fiyat kaç TL?"), ("Bir mağazada ", "Son fiyat kaç TL?"), ("", "Ne kadar ödenir?")])
 def test_reworded_prices(browser, prefix, ending):
-    data = tutor.example().model_dump()
+    data = example().model_dump()
     data.update(plain=None, reading=None)
     q = data["initial"]
     q["prompt"] = prefix + q["prompt"].replace("Son fiyat kaç TL?", ending)
@@ -652,7 +714,7 @@ def test_reworded_prices(browser, prefix, ending):
 
 
 def test_review_unparsed_price(browser):
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson.update(plain=None, reading=None)
     lesson["initial"]["prompt"] = "Etiket fiyatı bugün 100 TL. %20 zam ve %20 indirim ile ne öderim?"
     payload = dict(name="A", lesson=lesson, approved=True)
@@ -667,28 +729,34 @@ def test_review_unparsed_price(browser):
     dict(prompt="100 USD. Önce %20 zam. Yeni fiyata %20 indirim. Son fiyat kaç USD?"),
 ])
 def test_plain_cannot_change_task(browser, update):
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson["plain"].update(update)
     assert browser.post(R + "/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 422
 
 
 @pytest.mark.parametrize("step", ["initial", "probe", "transfer"])
 def test_reject_unrelated_skill(browser, step):
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     lesson.update(plain=None, reading=None)
     lesson[step].update(prompt="Türkiye’nin başkenti hangi şehirdir?", correct="Ankara",
                         wrong=["Bursa", "İzmir"], explanation="Başkent Ankara’dır.")
     assert browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 422
 
 
-def test_same_skill_different_context(browser):
-    lesson = tutor.example().model_dump()
+def test_same_skill_different_context(browser, solo_generation):
+    draft = browser.post(R + "/draft", json=SOLO_DRAFT)
+    assert draft.status_code == 200
+    lesson = draft.json()
     lesson["transfer"]["prompt"] = lesson["transfer"]["prompt"].replace("çanta", "bilet")
-    assert browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True)).status_code == 201
+    published = browser.post(R+"/publish", json=dict(name="A", lesson=lesson, approved=True))
+    assert published.status_code == 201
+    attempt = browser.post(R + "/rooms/" + published.json()["code"] + "/join").json()
+    transfer = _reading_answer(browser, attempt, lesson["initial"]["correct"])
+    assert transfer["question"]["prompt"] == lesson["transfer"]["prompt"]
 
 
 def test_report_uses_published_option_and_counts_untagged(browser):
-    lesson = tutor.example().model_dump()
+    lesson = example().model_dump()
     for step in ("initial", "plain"):
         lesson[step]["wrong"][0] = "120 TL"
     lesson["misconceptions"]["Y1"]["ad"] = "100 TL — İşlem sırası (öneri)"
@@ -704,7 +772,7 @@ def test_report_uses_published_option_and_counts_untagged(browser):
     assert stats["untagged_errors"] == {"probe": 1}
 
 
-def test_solo_expiry_migration_and_abandon(tmp_path, monkeypatch):
+def test_solo_expiry_migration_and_abandon(tmp_path, monkeypatch, solo_generation):
     import sqlite3
     from backend import learning
     path = tmp_path / "old.sqlite"
@@ -717,8 +785,8 @@ def test_solo_expiry_migration_and_abandon(tmp_path, monkeypatch):
     with TestClient(create_app(path), base_url="http://localhost") as c:
         room = publish(c)
         student = c.post(R+"/rooms/"+room["code"]+"/join").json()
-        idle = c.post(R+"/solo").json()
-        active = c.post(R+"/solo").json()
+        idle = c.post(R+"/solo",json=SOLO_DRAFT).json()
+        active = c.post(R+"/solo",json=SOLO_DRAFT).json()
         clock[0] += 40
         active = answer(c, active, "100 TL").json()
         clock[0] += 30

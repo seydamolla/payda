@@ -17,15 +17,9 @@ const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
   try {
     await p.goto(url);
     await click("Karşılaştırma");
-    await p.getByText(/Hazır örnek · 2 sabit/).waitFor();
-    const original = () =>
-      p
-        .getByText("Denizlerdeki suyun buharlaşmasını sağlayan nedir?", {
-          exact: true,
-        })
-        .waitFor();
+    await p.getByText("Örnek kaynak", { exact: true }).waitFor();
+    const original = () => p.getByText(/Bu kaynak için henüz soru yok/).waitFor();
     await original();
-    await p.getByText("Soru 1 / 2", { exact: true }).waitFor();
     const generate = "**/api/v1/projects/*/generate";
     if (!process.env.PAYDA_LIVE) {
       for (const status of [409, 422]) {
@@ -105,7 +99,7 @@ const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
         await original();
       }
       console.log(
-        "PASS 409/422, cancel, timeout, model unavailable preserve questions",
+        "PASS 409/422, cancel, timeout, model unavailable leave the source without generated questions",
       );
       await click("Kaynaklara dön");
       await p.getByText("Örnek metinle dene").click();
@@ -128,7 +122,7 @@ const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
         0,
       );
       console.log(
-        "PASS exact water example only, edited source has no preset questions",
+        "PASS both original and edited sources have no preset questions",
       );
       return;
     }

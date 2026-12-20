@@ -2,22 +2,12 @@
 
 [Eski sürümün iki oturumlu kaydı](atolye-prova.mp4) · [Atölyeyi aç](http://127.0.0.1:8231/atolye/)
 
-## Hazır yüzde örneği
+## Kaynaktan ders üretimi
 
-1. Ortak sunucuyu `start.ps1` ile çalıştır. Öğretmen ekranında **Hazır yüzde örneğini kullan** seçeneğini aç. 8-A adını gir, soruları incele, onayla ve yayımla. Kod her yayında yenilenir. Videodaki prova sınıfı silindi.
+1. Yerel Ollama modelini ve `start.ps1` ile sunucuyu çalıştır. Öğretmen ekranında kaynak metni ve hedefi gir. **Yapay zekâ ile hazırla** düğmesine bas. Taslağı incele ve onayla. Model yanıt vermezse hazır derse geçilmez.
 2. Öğretmen sekmesini açık tut. Ayrı tarayıcı oturumlarında kodla katıl. Telefon için ana sayfadaki **Telefonda aç** üzerinden QR ile eşleş. Aynı sekmede **Öğrenme atölyesi** bağlantısına dokun. Öğrenci kodunu gir. QR eşleşmesi ağ erişimi, etkinlik kodu ise sınıfa katılım içindir.
-3. Üç oturumda da **Eminim** seç. Tablodaki cevapları seçenek metnine göre işaretle. Seçeneklerin sırası değişir.
-4. Üç katılımı başlat. İlk oturum bitince raporda üç başlayan ve bir tamamlanan oturum görmelisin. Üçü de bitince raporu yenile. Yöntem, temel bilgi ve okuma desteğinde birer oturum, son soruda üç doğru olmalı. Prova sonunda sınıfı sil.
-
-Güncel örnekte sade soru ilk soruyla aynı tutarı ve oranları kullanır. Sade soru 60 TL ile başlıyorsa eski örnek açıktır. O sürümde ilk iki oturumda 60 TL, üçüncüde 45 TL seçin.
-
-| Oturum | İlk soru | Sade soru | Ön bilgi kontrolü | Destek | Yeni örnek |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 100 TL | 80 TL | 30 TL | Yöntem | 198 TL |
-| 2 | 100 TL | 80 TL | 15 TL | Temel bilgi | 198 TL |
-| 3 | 100 TL | 96 TL | Atlanır | Okuma | 198 TL |
-
-Kayıt, hazır örnekle gerçek yerel API üzerinde çalışan iki ayrı tarayıcı oturumunu gösterir. Destek, o anki yanıtlara dayalı bir öneridir. Raporun birimi oturumdur. Telefon kontrolleri Chrome ve WebKit cihaz profilleriyle yapıldı.
+3. Üç oturumda ilk soruyu yanlış yanıtla. Birinde sade soruyu doğru yanıtla. Diğer ikisinde sade soruyu yanlış yanıtlayıp ön bilgi sorusunu birinde doğru, diğerinde yanlış yanıtla.
+4. Raporda okuma, yöntem ve temel bilgi yollarını kontrol et. Prova sonunda sınıfı sil.
 
 ## Model taslağını yayımlamadan önce
 
@@ -37,7 +27,7 @@ Yerel `qwen3:4b-instruct` ile aynı kaynakta iki tarayıcı isteği 42,2 ve 32,5
 | 100 TL, %10 zam ve %5 indirim | 104,50 TL | 105 | 99 |
 | 300 TL, %15 zam ve %10 indirim | 310,50 TL | 331,5 | 348 |
 
-İkinci taslakta son açıklama 310,5 sonucunu içerirken cevap anahtarı 348 idi. Öğretmen ekranında sorular, anahtarlar, açıklamalar ve destekler düzeltildi. Düzeltilen taslak yayımlandı ve rapor açıldı. Talha’nın model doğrulaması tamamlanana kadar sunum için hazır örnek önerilir. Şeyda’nın birleşik provasında güncel rapor alanlarını ve Hasan’ın son karar kurallarını tekrar denetleyin.
+İkinci taslakta son açıklama 310,5 sonucunu içerirken cevap anahtarı 348 idi. Öğretmen ekranında sorular, anahtarlar, açıklamalar ve destekler düzeltildi. Düzeltilen taslak yayımlandı ve rapor açıldı. Şeyda’nın birleşik provasında güncel rapor alanlarını ve Hasan’ın son karar kurallarını tekrar denetleyin.
 
 ## Tekrar çalıştırma
 
@@ -51,7 +41,7 @@ node tests/queue.cjs
 python -m tests.mobile
 ```
 
-`PAYDA_PYTHON` PDF testi için Python yolunu, `PAYDA_BASE_URL` ana web adresini ve `PAYDA_WORKSHOP` atölye adresini değiştirir. `PAYDA_SHOTS` ile ekran görüntülerinin klasörünü belirle. `PAYDA_RECORD` klasör yolu verildiğinde hazır örneğin üç ham tarayıcı kaydı ve zamanları saklanır. Gerçek öğrenci verisi kullanma.
+`PAYDA_PYTHON` PDF testi için Python yolunu, `PAYDA_BASE_URL` ana web adresini ve `PAYDA_WORKSHOP` atölye adresini değiştirir. `PAYDA_SHOTS` ile ekran görüntülerinin klasörünü belirle. `PAYDA_RECORD` klasör yolu verildiğinde test senaryosunun üç ham tarayıcı kaydı ve zamanları saklanır. Gerçek öğrenci verisi kullanma.
 
 - `tests/workshop.cjs` 360 ve 1280 pikselde öğretmen onayı, katılım, ses olayları, rapor ve silmeyi sınar. Genişletilmiş taslak için örnek yanıt kullanılır. Ses olayları tarayıcıda canlandırılır. Dört aşamalı rapor testi gerçek sınıf API’sini kullanır.
 - Canlı genişletilmiş taslağı denemek için Ollama ve yeni atölye API’siyle çalışan geçici bir test sunucusu kullan. PowerShell’de `$env:PAYDA_LIVE = "extended"` ayarından sonra `node tests/workshop.cjs` çalıştır. Test üç örnek yüzde sorusundan taslak ister. Form uyarı gösterirse test, bilinen matematik sorularındaki öğretmen düzeltmesini canlandırır. Etiketleri ve seçenek sırasını denetler, öğretmen notu ile okuma desteğini değiştirir ve test sınıfı açar. Öğrenci ilk soruyu yanlış, sade soruyu doğru yanıtlar. Test okuma desteğini ve raporu kontrol edip sınıfı siler. Model doğrulaması başarısız olursa test hata verir. Diğer testlere dönmek için `Remove-Item Env:PAYDA_LIVE` kullan.

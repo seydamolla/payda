@@ -593,3 +593,475 @@ legend {
     min-height: 44px;
   }
 }
+
+.origin,
+.evidence summary,
+.jobSteps .now {
+  color: #076c64;
+  font-weight: 700;
+}
+.origin {
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+}
+.evidence,
+.checks,
+.personalHint,
+.jobSteps,
+.results dl {
+  background: #edf7f5;
+  padding: 14px 18px;
+  border-radius: 12px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.evidence summary {
+  cursor: pointer;
+}
+.evidence blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid #258778;
+  white-space: pre-line;
+  max-height: 14rem;
+  overflow: auto;
+}
+.checks {
+  background: #fff7df;
+}
+.checks h3,
+.results dd {
+  margin: 0;
+}
+.checks .link {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.5;
+  padding: 8px 0;
+  color: #734205;
+}
+.needsReview {
+  border-color: #ac670d;
+}
+.needsReview[aria-invalid="true"] {
+  border: 2px solid #a52830;
+  background: #fff7f6;
+}
+.personalHint {
+  border-left: 4px solid #076c64;
+}
+.personalHint small {
+  display: block;
+}
+.jobSteps {
+  list-style-position: inside;
+  line-height: 2.1;
+}
+.jobSteps .passed {
+  color: #486666;
+}
+.jobSteps .passed::after {
+  content: " ✓";
+}
+.results dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 12px 24px;
+}
+.results dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  border-bottom: 1px solid #c8e2df;
+  padding: 4px 0;
+}
+.results dd {
+  font-weight: 700;
+  text-align: right;
+}
+.evidence [hidden] {
+  display: none;
+}
+fieldset select[name$="Source"] {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+/* Creation mode switcher (PDF / Camera / Topic) */
+.creationModes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+  padding: 6px;
+  background: #eaf4f2;
+  border-radius: 14px;
+  border: 1px solid #cce0dd;
+}
+.creationModes button {
+  background: transparent;
+  color: #1c4452;
+  padding: 11px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: center;
+  line-height: 1.3;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.creationModes button:hover:not(:disabled) {
+  background: #d9eeea;
+  filter: none;
+}
+.creationModes button.active,
+.creationModes button[aria-pressed="true"] {
+  background: #006d62;
+  color: #ffffff;
+  box-shadow: 0 3px 10px #00504826;
+}
+.modePanel {
+  background: #f6fbfa;
+  border: 1px solid #d6e6e4;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+.modePanel[hidden] {
+  display: none;
+}
+.modePanel > label:first-child {
+  margin-top: 0;
+}
+.modePanel > label:last-child {
+  margin-bottom: 0;
+}
+.cameraBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.cameraControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#cameraPreview {
+  width: 100%;
+  max-height: 300px;
+  border-radius: 12px;
+  background: #102a33;
+  object-fit: cover;
+}
+.topicGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.topicGrid label {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Student personalized hint screen & AI assist */
+.personalHintScreen {
+  border: 1px solid #b9ddd7;
+  background: #f2fbf8;
+  border-radius: 16px;
+  padding: 20px;
+  margin-block: 16px;
+  white-space: normal;
+}
+.personalHintScreen.needsSupport {
+  border-color: #e6bd78;
+  background: #fffaf0;
+}
+.personalHintScreen.needsSupport > small {
+  color: #8f4f05;
+}
+.personalHintScreen.positiveFeedback {
+  border-color: #89d2be;
+  background: #eefaf5;
+}
+.personalHintScreen .feedbackNote {
+  color: #1d3c4d;
+  margin: 6px 0 12px;
+  white-space: pre-wrap;
+}
+.personalHint p {
+  margin: 0;
+  color: #103b43;
+  font-weight: 550;
+}
+.aiAssistActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.aiAssistActions button {
+  flex: 1 1 160px;
+  background: #ffffff;
+  color: #085c54;
+  border: 1px solid #96cdc3;
+  padding: 10px 14px;
+  font-size: 14px;
+  min-height: 44px;
+}
+.aiAssistActions button:hover:not(:disabled) {
+  background: #e1f5f0;
+  filter: none;
+}
+.aiAssistBox {
+  margin-top: 14px;
+  padding: 15px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #c5dfdb;
+  color: #132f43;
+}
+.aiAssistBox[hidden] {
+  display: none;
+}
+.aiAssistBox h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: #075f56;
+}
+.aiAssistBox p {
+  margin: 0 0 10px;
+  color: #203d4e;
+  white-space: pre-wrap;
+}
+.aiAssistBox p:last-child {
+  margin-bottom: 0;
+}
+.aiAssistBox.isError {
+  background: #fff3ed;
+  border-color: #e3b09c;
+  color: #8b2814;
+}
+.aiAssistBox.isError p {
+  color: #8b2814;
+}
+.miniPracticeCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.miniPracticeOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.miniOption {
+  width: 100%;
+  text-align: left;
+  background: #f4faf9;
+  color: #123443;
+  border: 1px solid #bfd7d5;
+  padding: 10px 14px;
+  font-weight: 500;
+}
+.miniOption:hover:not(:disabled) {
+  background: #e3f4f0;
+  filter: none;
+}
+.miniOption.isCorrect {
+  background: #d7f6e7;
+  border-color: #0c7e62;
+  color: #074f3d;
+  font-weight: 650;
+}
+.miniOption.isWrong {
+  background: #fdeae5;
+  border-color: #c24b35;
+  color: #8b2814;
+}
+.miniFeedback {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #edf7f5;
+  font-size: 14px;
+}
+
+/* Live teacher dashboard */
+.reportActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.liveToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #e9f2f2;
+  color: #18434f;
+  border: 1px solid #bfd6d6;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.liveToggle[aria-pressed="true"] {
+  background: #dff6ee;
+  color: #065b4f;
+  border-color: #6bc4ad;
+}
+.liveDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8aa3a8;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.liveToggle[aria-pressed="true"] .liveDot {
+  background: #0ea46c;
+  box-shadow: 0 0 0 3px #0ea46c33;
+  animation: livePulse 1.8s ease-in-out infinite;
+}
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liveToggle[aria-pressed="true"] .liveDot {
+    animation: none;
+  }
+}
+.liveMeta {
+  font-size: 13px;
+  color: #486172;
+  margin: -4px 0 12px;
+}
+.liveMetrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.activeSteps,
+.errorHistory,
+.teacherAiPanel {
+  border: 1px solid #d6e3e2;
+  border-radius: 16px;
+  padding: 18px;
+  margin: 18px 0;
+  background: #ffffff;
+}
+.teacherAiPanel {
+  background: #f5fbfa;
+}
+.assignmentPreview {
+  background: white;
+  border: 1px solid #c5dfdb;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.assignmentPreview h4,
+.assignmentPreview p,
+.assignmentPreview ul {
+  margin: 0;
+}
+.assignmentPreview ul {
+  padding-left: 22px;
+}
+.assignmentLevel {
+  color: #486172;
+  font-weight: 500;
+}
+#assignmentStatus,
+#assignmentSendStatus {
+  margin: 10px 0 0;
+}
+#assignmentStatus:empty,
+#assignmentSendStatus:empty {
+  display: none;
+}
+.activeStepList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.activeStepPill {
+  background: #eef7f6;
+  border: 1px solid #cde2df;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.activeStepPill strong {
+  color: #00675c;
+  font-size: 19px;
+}
+.errorHistoryList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.errorHistoryList li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fbf8f2;
+  border: 1px solid #ebdcb8;
+  font-size: 14px;
+}
+.errorHistoryTag {
+  display: inline-block;
+  font-weight: 700;
+  font-size: 12px;
+  color: #7d4506;
+  background: #ffebc2;
+  padding: 2px 8px;
+  border-radius: 6px;
+  margin-right: 6px;
+}
+
+@media (max-width: 680px) {
+  .creationModes {
+    grid-template-columns: 1fr;
+  }
+  .topicGrid {
+    grid-template-columns: 1fr;
+  }
+  .liveMetrics {
+    grid-template-columns: 1fr;
+  }
+  .reportActions {
+    width: 100%;
+  }
+  .reportActions button {
+    flex: 1 1 auto;
+  }
+  .aiAssistActions {
+    flex-direction: column;
+  }
+  .aiAssistActions button {
+    width: 100%;
+    flex: none;
+  }
+  .personalHintScreen {
+    padding: 14px;
+  }
+  .activeSteps,
+  .errorHistory,
+  .teacherAiPanel {
+    padding: 14px;
+  }
+}

@@ -23,11 +23,24 @@ def executable() -> str:
     return "tesseract"
 
 
+def _data_dir(command: str) -> str:
+    configured = os.environ.get("TESSDATA_PREFIX", "")
+    local = os.environ.get("LOCALAPPDATA")
+    if configured or not local or (Path(command).parent / "tessdata" / "tur.traineddata").is_file():
+        return configured
+    user_data = Path(local) / "Tesseract-OCR" / "tessdata"
+    return str(user_data) if (user_data / "tur.traineddata").is_file() else ""
+
+
 def run_ocr(args: list[str], source: bytes, timeout: float) -> str:
+    command = executable()
+    env = {**os.environ, "OMP_THREAD_LIMIT": "2"}
+    if prefix := _data_dir(command):
+        env["TESSDATA_PREFIX"] = prefix
     try:
         process = subprocess.run(
-            [executable(), *args], input=source, capture_output=True,
-            env={**os.environ, "OMP_THREAD_LIMIT": "2"}, timeout=timeout,
+            [command, *args], input=source, capture_output=True,
+            env=env, timeout=timeout,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired:
@@ -48,7 +61,8 @@ def languages(command: str, prefix: str) -> str:
 
 
 def ocr_languages() -> str:
-    return languages(executable(), os.environ.get("TESSDATA_PREFIX", ""))
+    command = executable()
+    return languages(command, _data_dir(command))
 
 
 def read_image(image: Image.Image, deadline: float) -> str:

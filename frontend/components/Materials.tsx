@@ -135,11 +135,10 @@ export function Materials({
   );
   if (studio.screen === "tahta") {
     const m = studio.material;
-    if (m.approvedAt || (m.revision === 0 && m.origin === "example"))
+    if (m.approvedAt && m.content.variants[0]?.items.length)
       return (
         <main>
           <Board
-            example={!m.revision}
             variant={m.content.variants[0]}
             wide={m.lesson.supports.wide_spacing}
             onClose={onClose}
@@ -161,16 +160,6 @@ export function Materials({
           </p>
           <button className="primary" onClick={() => open(m)}>
             Karşılaştırmaya git <ArrowRight />
-          </button>
-          <button
-            onClick={() =>
-              navigate({
-                screen: "tahta",
-                material: createMaterial(waterSource),
-              })
-            }
-          >
-            Örnek tahtayı aç
           </button>
         </section>
       </main>

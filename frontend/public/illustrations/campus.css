@@ -1,0 +1,617 @@
+/* Shared by the exported React app and the standalone workshop. */
+body:has(.materials, #page) {
+  --sky: #dcf7e6;
+  --wash: #f7fcf9;
+  --ridge: 62% 61%;
+  background: linear-gradient(120deg, var(--wash), #effaf7);
+  min-height: 100svh;
+  isolation: isolate;
+}
+body:has(.materials, #page)::before,
+.student::before,
+body:has(.teacherIntro)::before {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  height: min(70vh, 650px);
+  pointer-events: none;
+  z-index: -1;
+  background: url(/illustrations/kampus.webp) var(--ridge, 70% 60%) / cover
+    no-repeat;
+  mask-image: linear-gradient(transparent, black 90%);
+  opacity: 0.18;
+}
+.student {
+  position: relative;
+  isolation: isolate;
+}
+body:has(.teacherIntro) {
+  isolation: isolate;
+}
+.student::before,
+body:has(.teacherIntro)::before {
+  opacity: 0.17;
+  height: min(58vh, 600px);
+}
+body:has(.materials[data-scene="ders-ayarlari"], #page[data-scene="text"]) {
+  --sky: #fff4d8;
+  --wash: #fffdf6;
+  --ridge: 46% 70%;
+}
+body:has(
+  .materials[data-scene="karsilastirma"],
+  #page[data-scene="pdf"],
+  .reportHeading
+) {
+  --sky: #def7ff;
+  --wash: #f2fafe;
+  --ridge: 64% 48%;
+}
+body:has(.materials[data-scene="tahta"], #page[data-scene="camera"]) {
+  --sky: #e4edfc;
+  --ridge: 80% 32%;
+}
+@media (max-width: 740px) {
+  body:has(.materials, #page, .teacherIntro)::before,
+  .student::before {
+    background-position: 83% center;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-quiet]) body:has(.materials, #page, .teacherIntro)::before,
+  html:not([data-quiet]) .student::before {
+    animation: landscapeLight 24s ease-in-out infinite alternate;
+    transform-origin: 68% 65%;
+  }
+}
+body:has(.joinScene) {
+  --ridge: 55% 70%;
+}
+body:has(.joinScene)::before {
+  opacity: 0.29;
+  height: 88vh;
+}
+body:has(#page) header {
+  border-bottom-color: #cddfd6;
+}
+body:has(#page) footer {
+  text-align: center;
+  text-shadow: 0 1px 3px white;
+  color: #264e40;
+}
+:is(.materials, #page) :is(h1, h2) em {
+  font-family: "Lora Variable", Georgia, serif;
+  font-weight: 550;
+  letter-spacing: -0.05em;
+  color: #11724b;
+}
+.materials .mlTitle,
+.materials .boardGate,
+#page:not(:has(.joinScene)) > nav,
+#page .hero,
+#page .joinScene {
+  --view: 92% 56%;
+  --zoom: 150%;
+  --cover: linear-gradient(
+    90deg,
+    var(--sky) 5%,
+    color-mix(in srgb, var(--sky), transparent 5%) 40%,
+    transparent 70%
+  );
+  --flight: fly;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--sky);
+  border-radius: 24px;
+  box-shadow:
+    0 3px 0 #133b2812,
+    0 10px 25px #2255380a;
+}
+.materials .mlTitle::before,
+.materials .boardGate::before,
+#page:not(:has(.joinScene)) > nav::before,
+#page .hero::before,
+#page .joinScene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+  background:
+    var(--cover),
+    url(/illustrations/kampus.webp) var(--view) / var(--zoom) auto no-repeat;
+}
+.materials .mlTitle::after,
+.materials .boardGate::after,
+#page:not(:has(.joinScene)) > nav::after,
+#page .hero::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  width: 39px;
+  height: 22px;
+  left: 66%;
+  top: 31%;
+  background: linear-gradient(158deg, #fff 48%, #acd2d6 49% 59%, #fffbea 60%);
+  clip-path: polygon(0 36%, 100% 0, 80% 100%, 61% 69%, 47% 86%, 46% 64%);
+  rotate: -12deg;
+}
+.materials .mlTitle {
+  padding: 24px 28px;
+  min-height: 164px;
+  align-items: center;
+}
+.materials .mlTitle > div:first-child {
+  max-width: 55%;
+}
+.materials .mlTitle p {
+  color: #274b3d;
+  max-width: 42ch;
+}
+.materials .mlTitle h1 {
+  color: #103b2a;
+  letter-spacing: -0.045em;
+}
+.materials .mlTitle > button {
+  box-shadow: 0 4px 14px #143b2f24;
+  border-radius: 13px;
+}
+.materials[data-scene="ders-ayarlari"] .mlTitle {
+  --view: 29% 68%;
+  --zoom: 199%;
+}
+.materials[data-scene="karsilastirma"] .mlTitle {
+  --view: 41% 56%;
+  --zoom: 215%;
+}
+.materials[data-scene="karsilastirma"] .mlTitle::after,
+#page[data-scene="pdf"] > nav::after {
+  left: 68%;
+  top: 64%;
+  width: 38px;
+  height: 2px;
+  clip-path: none;
+  box-shadow:
+    0 0 6px white,
+    12px 7px white,
+    -20px 15px white,
+    42px 11px #ffffffe0;
+  background: white;
+  rotate: 0deg;
+  border-radius: 50%;
+  --flight: reflection;
+}
+.materials[data-scene="materyallerim"] .mlTitle {
+  --view: 85% 34%;
+  --zoom: 185%;
+}
+.materials[data-scene="materyallerim"] .mlTitle::after,
+#page[data-scene="topic"] > nav::after {
+  left: 72%;
+  top: 12%;
+  width: 19px;
+  height: 11px;
+  clip-path: none;
+  background: linear-gradient(
+    150deg,
+    #d6ee60,
+    #9ac334 48%,
+    #e4f088 50%,
+    #517f20 53%
+  );
+  border-radius: 100% 0;
+  --flight: sailing;
+}
+.materials .boardGate {
+  --view: 67% 35%;
+  --zoom: 155%;
+  --cover: linear-gradient(transparent 5%, var(--sky) 43%, white 90%);
+  padding: 148px 24px 45px;
+}
+.materials .boardGate::after {
+  top: 12%;
+  left: 61%;
+}
+.materials .boardGate h1 {
+  font-size: clamp(29px, 4vw, 44px);
+  color: #123b2a;
+  margin: 0 auto 10px;
+}
+dialog.mlBoard[open] {
+  background:
+    linear-gradient(105deg, #072c27fb, #073332e6),
+    url(/illustrations/kampus.webp) 78% 36% / cover;
+}
+.mlBoard[open] :is(.mlAnswerOption, button) {
+  background: #205348;
+}
+#page:not(:has(.joinScene)) > nav {
+  padding: 16px 20px;
+  min-height: 92px;
+  --view: 83% 54%;
+  --zoom: 144%;
+  --cover: linear-gradient(90deg, var(--sky) 4%, transparent 62%);
+}
+#page > nav b {
+  background: #ffffffed;
+  color: #164d37;
+  font-size: 14px;
+  padding: 8px 14px;
+  border-radius: 99px;
+}
+#page:not(:has(.joinScene)) > nav::after {
+  left: 52%;
+  top: 31%;
+}
+#page[data-scene="topic"] > nav {
+  --view: 87% 48%;
+  --zoom: 130%;
+}
+#page[data-scene="text"] > nav {
+  --view: 36% 69%;
+  --zoom: 181%;
+}
+#page[data-scene="camera"] > nav {
+  --view: 80% 36%;
+  --zoom: 170%;
+}
+#page[data-scene="pdf"] > nav {
+  --view: 57% 56%;
+  --zoom: 188%;
+}
+#page:has(.reportHeading) > nav {
+  --view: 40% 69%;
+  --zoom: 220%;
+}
+#page:has(.questionHeading) > nav {
+  --view: 78% 40%;
+  min-height: 64px;
+}
+#page:has(.questionHeading) > nav::after {
+  display: none;
+}
+#page:has(.code) > nav {
+  --view: 32% 66%;
+  --zoom: 178%;
+}
+#page:has(#forgetAttempt) > nav {
+  --view: 72% 30%;
+  --zoom: 158%;
+}
+#page .hero {
+  --zoom: 112%;
+  --view: 84% 54%;
+}
+#page .hero::after {
+  left: 59%;
+  top: 20%;
+}
+#page .joinScene {
+  --view: 55% 58%;
+  --zoom: 356%;
+  --cover: linear-gradient(160deg, #e3fbefb8, #cffae039 65%, #d9ffe6aa);
+  border-radius: 21px;
+}
+#page .satellite {
+  opacity: 0.56;
+}
+#page .joinArt {
+  filter: drop-shadow(0 0 12px #fff) drop-shadow(0 8px 14px #1354324d);
+}
+#page .sheet:not(:has(.joinScene)),
+.materials .surface {
+  border-radius: 21px;
+  box-shadow:
+    0 3px 1px #2343310b,
+    0 12px 30px #16392208;
+}
+#page .sheet :is(small, h2):first-child {
+  color: #185137;
+}
+#page .creationModes button,
+.mlFilters :is(input, select) {
+  box-shadow: 0 2px 0 #113c2a12;
+}
+@keyframes fly {
+  from {
+    transform: translate3d(280%, 105%, 0) rotate(-20deg) scale(0.62);
+    opacity: 0;
+  }
+  36% {
+    transform: translate3d(112%, -49%, 0) rotate(5deg);
+  }
+  74% {
+    transform: translate3d(44%, 40%, 0) rotate(-13deg);
+  }
+  90% {
+    opacity: 0.95;
+  }
+  to {
+    transform: translateX(-88%);
+    opacity: 0;
+  }
+}
+@keyframes sailing {
+  0% {
+    transform: translate(90px, -40px) rotate(-70deg);
+  }
+  32% {
+    transform: translate(28px, 27px) rotateY(53deg) rotate(80deg);
+  }
+  60% {
+    transform: translate(63px, 35px) rotate(172deg);
+  }
+  100% {
+    transform: translate(-66px, 140px) rotate(323deg);
+    opacity: 0;
+  }
+}
+@keyframes reflection {
+  0%,
+  50%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0.5);
+  }
+  22%,
+  79% {
+    opacity: 0.92;
+    transform: scaleX(1.5);
+  }
+}
+@keyframes approach {
+  from {
+    transform: scale(1.072);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes surfaceIn {
+  from {
+    opacity: 0.1;
+    transform: perspective(1000px) translateY(9px) rotateX(-3deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-quiet])
+    :is(
+      .materials .mlTitle,
+      .materials .boardGate,
+      #page:not(:has(.joinScene)) > nav,
+      #page .hero,
+      #page .joinScene
+    )::before {
+    animation: approach 12s ease-in-out infinite alternate;
+  }
+  html:not([data-quiet])
+    :is(
+      .materials .mlTitle,
+      .materials .boardGate,
+      #page:not(:has(.joinScene)) > nav,
+      #page .hero
+    )::after {
+    animation: var(--flight) 9s ease-in-out infinite;
+  }
+  html:not([data-quiet])
+    :is(
+      .materials .mlBox,
+      .materials .mlEmpty,
+      .materials .mlActions,
+      .mlBoard .mlSlide,
+      #page .card,
+      #page .sheet:not(:has(.joinScene)),
+      .student .catalog a
+    ) {
+    animation: surfaceIn 0.32s ease-out;
+  }
+  #page .card {
+    transition:
+      transform 0.3s,
+      box-shadow 0.3s;
+  }
+  #page .card:enabled:hover {
+    transform: perspective(740px) rotateX(4deg) translateY(-6px);
+    box-shadow: 0 12px 22px #17382512;
+  }
+}
+@media (max-width: 740px) {
+  .materials .mlTitle {
+    --cover: linear-gradient(
+      95deg,
+      var(--sky) 18%,
+      color-mix(in srgb, var(--sky), transparent 13%) 52%,
+      transparent 94%
+    );
+    padding: 20px;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .materials .mlTitle > div:first-child {
+    max-width: 78%;
+  }
+  .materials .mlTitle::after {
+    left: 84%;
+    width: 28px;
+  }
+  .materials .mlTitle p {
+    font-size: 14px;
+  }
+  .materials .boardGate {
+    --zoom: 288%;
+    padding-top: 110px;
+  }
+  #page .hero {
+    padding: 24px 22px 135px;
+    --zoom: 154%;
+    --view: 100% 100%;
+    --cover: linear-gradient(
+      var(--sky) calc(100% - 156px),
+      transparent calc(100% - 85px)
+    );
+  }
+  #page .hero > div {
+    width: 100%;
+  }
+  #page .hero::after {
+    top: 62%;
+    left: 31%;
+  }
+  #page:not(:has(.joinScene)) > nav {
+    padding: 12px;
+    min-height: 78px;
+  }
+  #page .joinScene {
+    --zoom: 224%;
+    --view: 48% 66%;
+  }
+  #page > nav b {
+    font-size: 13px;
+    padding: 7px 10px;
+  }
+  #page > nav #back {
+    font-size: 14px;
+  }
+  .teacherIntro.heading > div:first-child {
+    width: 100%;
+  }
+  .teacherLinks a.button {
+    justify-content: center;
+    text-align: center;
+  }
+}
+@media (max-width: 475px) {
+  .materials .mlTitle::before {
+    background-size:
+      cover,
+      auto 125%;
+  }
+  .materials .boardGate::before {
+    background-position:
+      center,
+      69% 0;
+  }
+  #page .hero::before {
+    background-position:
+      center,
+      right bottom;
+    background-size:
+      cover,
+      auto 194px;
+  }
+}
+
+.sceneToggle {
+  position: fixed;
+  z-index: 5;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: 12px;
+}
+.sceneToggle button.motionControl {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: #ffffffea;
+  color: #194c37;
+  box-shadow: 0 4px 12px #17482e17;
+  border-radius: 50%;
+  border: 1px solid #d8e9dd;
+}
+.sceneToggle svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.sceneToggle:has(button:empty) button:after {
+  content: "";
+  width: 6px;
+  height: 14px;
+  box-sizing: content-box;
+  border-inline: 4px solid;
+  border-radius: 2px;
+}
+html[data-quiet] .sceneToggle button:empty:after {
+  background: currentColor;
+  width: 13px;
+  border: none;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+body:has(.mlBoard[open], #answerForm, #status:not(:empty), .reportHeading)
+  .sceneToggle,
+.sceneToggle button[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sceneToggle {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-quiet])
+    body:has(.materials, #page):not(
+      :has(.questionHeading, .reportHeading, #status:not(:empty))
+    )::before {
+    animation: landscapeLight 20s ease-in-out infinite alternate;
+  }
+  html:not([data-quiet]) #page .satellite {
+    animation: saturn 36s linear infinite;
+  }
+  html:not([data-quiet]) #page .satellite:nth-child(2) {
+    animation-direction: reverse;
+  }
+}
+@keyframes saturn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes landscapeLight {
+  to {
+    transform: scale(1.035) translateX(-0.65%);
+  }
+}
+#page:has(.questionHeading, .reportHeading, #answerForm) > nav::before,
+#page:has(.questionHeading, .reportHeading, #answerForm) > nav::after {
+  animation: none !important;
+}
+.materials .boardGate::after {
+  clip-path: polygon(
+    0 11%,
+    32% 26%,
+    49% 56%,
+    66% 26%,
+    100% 8%,
+    67% 46%,
+    50% 85%,
+    29% 45%
+  );
+  background: #2d5a6680;
+  width: 23px;
+  height: 10px;
+}
+@media (max-width: 740px) {
+  .sceneToggle {
+    position: static;
+    display: flex;
+    justify-content: center;
+    margin: 0 auto 12px;
+  }
+  body:has(.materials) .sceneToggle {
+    margin-top: -36px;
+  }
+  body:has(.joinScene) main {
+    min-height: calc(100svh - 202px);
+  }
+  .teacherIntro.heading .teacherLinks {
+    width: 100%;
+  }
+  #page .joinArt {
+    height: 79%;
+    width: 86%;
+  }
+}

@@ -1,0 +1,595 @@
+.orbit {
+  position: relative;
+  min-width: 0;
+}
+.orbitWindow {
+  overflow: clip;
+  padding: 18px 0 27px;
+  margin-top: -14px;
+}
+.track {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  perspective: 1100px;
+  height: clamp(166px, 14vw, 204px);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.orbitSlot {
+  position: absolute;
+  width: 20.1%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+.orbitSlot button {
+  touch-action: pan-y pinch-zoom;
+}
+.orbit .orbitSlot button,
+.student .courses .orbitSlot button {
+  --edge: color-mix(in srgb, var(--tone), #344449 15%);
+  width: 100%;
+  height: 100%;
+  position: relative;
+  border: 1px solid #ffffffb5;
+  border-radius: 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  background:
+    radial-gradient(circle at 72% 25%, #ffffff63, transparent 40%),
+    linear-gradient(140deg, var(--highlight), var(--tone));
+  box-shadow:
+    inset 0 2px 3px #fffc,
+    0 3px 0 var(--edge),
+    0 11px 16px -8px #0b362c2b;
+  transition:
+    transform 0.27s ease,
+    box-shadow 0.27s;
+  color: #15322d;
+}
+.orbitSlot button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-paused="false"] .orbit .orbitSlot button:enabled:hover {
+    transform: translateY(-5px) perspective(640px) rotateY(var(--yaw, 0deg))
+      rotateX(var(--pitch, 0deg));
+    box-shadow:
+      inset 0 2px 3px #fffc,
+      0 4px 0 var(--edge),
+      0 16px 22px -10px #164a4040;
+  }
+}
+.track .openCourse {
+  background: #ffffff8a;
+}
+.orbitSlot button:enabled:hover .openCourse {
+  background: #146a49;
+  color: white;
+}
+.track .subjectArt,
+.orbitArt {
+  animation: buoy 3.6s ease-in-out infinite alternate;
+}
+.orbitSlot:nth-child(even) :is(.subjectArt, .orbitArt) {
+  animation-delay: -2.5s;
+}
+@keyframes buoy {
+  from {
+    translate: 0 2%;
+  }
+  to {
+    translate: 0 -4%;
+  }
+}
+.orbit .orbitNav,
+.orbitNav > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.orbit .orbitNav {
+  margin-top: -7px;
+}
+.orbitNav > div {
+  gap: 7px;
+}
+.orbitNav i {
+  width: 7px;
+  height: 7px;
+  border-radius: 20px;
+  background: #bdd4c8;
+  transition:
+    width 0.4s,
+    background 0.3s;
+}
+.orbitNav .lit {
+  width: 21px;
+  background: #218055;
+}
+.orbit .orbitNav button {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  padding: 0;
+  border: 1px solid #d4e4db;
+  background: #ffffffd9;
+  color: #1e5e43;
+  box-shadow: 0 2px 0 #d9eae1;
+}
+.orbit .orbitNav button:hover {
+  background: #e2f6e8;
+}
+.orbitNav button svg {
+  width: 19px;
+  height: 19px;
+}
+.studioTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 14px;
+}
+.studioTop h2 {
+  font-size: clamp(21px, 2vw, 26px);
+  letter-spacing: -0.04em;
+}
+.studioTop .lessonChoice {
+  max-width: 55%;
+}
+.studioTop .lessonChoice span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 680;
+}
+.studioTop .lessonChoice svg {
+  color: #16724c;
+  width: 18px;
+}
+.studioTools {
+  margin: 24px 0;
+}
+.studioTools .track {
+  height: clamp(157px, 13vw, 180px);
+}
+.studioTools .orbitSlot {
+  width: 24%;
+}
+.studioTools .orbitSlot button {
+  padding: 17px 20px;
+}
+[data-tool="setup"] {
+  --tone: #b1ebd4;
+  --highlight: #e4fbeb;
+}
+[data-tool="compare"] {
+  --tone: #bbdbff;
+  --highlight: #e9f5ff;
+}
+[data-tool="chalk"] {
+  --tone: #d1c2fd;
+  --highlight: #f4eeff;
+}
+[data-tool="folder"] {
+  --tone: #ffda93;
+  --highlight: #fff6de;
+}
+.orbitArt {
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  margin-left: -51px;
+  height: 102px;
+  width: 102px;
+  filter: drop-shadow(2px 8px 5px #24373830);
+  transform: perspective(360px) rotateX(14deg) rotateY(-21deg) rotateZ(7deg);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.32, 1);
+}
+.orbitSlot button:hover .orbitArt {
+  transform: perspective(350px) rotateX(4deg) rotateY(12deg) rotateZ(-5deg)
+    scale(1.07);
+}
+.orbitArt i,
+.orbitArt:before,
+.orbitArt:after {
+  position: absolute;
+  display: block;
+}
+[data-tool="setup"] .orbitArt:before {
+  content: "";
+  inset: 10px;
+  border-radius: 19px;
+  background: linear-gradient(135deg, #57dcb0, #1ba786 65%, #147560);
+  box-shadow:
+    inset 2px 3px 5px #b0ffe2,
+    0 5px #107060,
+    -5px 4px #0c8c6f;
+}
+[data-tool="setup"] i {
+  top: 28%;
+  left: 24%;
+  width: 54%;
+  height: 7px;
+  border-radius: 7px;
+  background: #086754;
+  box-shadow:
+    inset 0 2px 3px #033835,
+    0 1px #a0eed1;
+}
+[data-tool="setup"] i:nth-child(2) {
+  top: 49%;
+}
+[data-tool="setup"] i:last-child {
+  top: 70%;
+}
+[data-tool="setup"] i:after {
+  content: "";
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  top: -6px;
+  left: 5%;
+  background: radial-gradient(circle at 40% 30%, white, #f1f7fb 60%, #aaaeb1);
+  box-shadow: -2px 3px 3px #06353677;
+  border-radius: 50%;
+}
+[data-tool="setup"] i:nth-child(2):after {
+  left: 65%;
+  background: radial-gradient(circle at 40% 20%, #fff59f, #ffb537 60%, #e68407);
+}
+[data-tool="compare"] i {
+  height: 75%;
+  width: 54%;
+  left: 4%;
+  top: 10%;
+  border-radius: 11px;
+  transform: rotate(-10deg);
+  background: linear-gradient(140deg, #72bcff, #3264de);
+  box-shadow:
+    inset 2px 2px 4px #cbeeff,
+    -3px 4px #215da8,
+    0 5px 6px #2459a566;
+}
+[data-tool="compare"] i:nth-child(2) {
+  top: 20%;
+  left: 44%;
+  transform: rotate(8deg);
+  background: linear-gradient(140deg, #fff, #e1efff);
+  box-shadow:
+    inset 2px 2px 3px white,
+    -3px 4px #86a8d7,
+    -4px 5px 10px #234ba359;
+}
+[data-tool="compare"] i:before {
+  content: "";
+  position: absolute;
+  top: 30%;
+  left: 16%;
+  width: 68%;
+  height: 6px;
+  border-radius: 6px;
+  background: white;
+  box-shadow:
+    0 13px white,
+    0 26px white;
+}
+[data-tool="compare"] i:nth-child(2):before {
+  background: #578fe8;
+  box-shadow:
+    0 13px #578fe8,
+    0 26px #578fe8;
+}
+[data-tool="compare"] i:last-child {
+  display: none;
+}
+[data-tool="chalk"] i:first-child {
+  inset: 13% 0 21%;
+  border-radius: 13px;
+  background: linear-gradient(140deg, #36536d, #14283d);
+  border: 6px solid #9276e7;
+  box-shadow:
+    inset 1px 2px 3px #13133b,
+    -3px 3px #6045b4,
+    0 4px #5435aa;
+}
+[data-tool="chalk"] i:nth-child(2) {
+  inset: 80% 42% 9%;
+  background: #7649ce;
+}
+[data-tool="chalk"] i:nth-child(3) {
+  inset: 89% 25% 5%;
+  background: #af91fb;
+  border-radius: 10px;
+  box-shadow: -1px 3px #6045b4;
+}
+.orbit .orbitArt svg {
+  position: absolute;
+  top: 30%;
+  left: 36%;
+  width: 32%;
+  height: 32%;
+  color: #ffcf53;
+  fill: #ffcf53;
+  filter: drop-shadow(0 3px #ca712d);
+}
+[data-tool="folder"] i:first-child {
+  inset: 23% 7% 11% 0;
+  background: #ef8d15;
+  border-radius: 10px;
+}
+[data-tool="folder"] i:first-child:before {
+  content: "";
+  position: absolute;
+  top: -11%;
+  left: 0;
+  width: 48%;
+  height: 30%;
+  background: #ef8d15;
+  border-radius: 10px;
+}
+[data-tool="folder"] i:nth-child(2) {
+  inset: 23% 10% 14% 9%;
+  background: #fff;
+  border-radius: 7px;
+  transform: rotate(-6deg);
+  box-shadow:
+    0 4px #d7e6f2,
+    0 7px white;
+}
+[data-tool="folder"] i:last-child {
+  inset: 37% 0 10% 6%;
+  border-radius: 9px;
+  transform: skew(-11deg);
+  background: linear-gradient(140deg, #ffe780, #ffb626 70%);
+  box-shadow:
+    inset 2px 3px 4px #ffefae,
+    -3px 3px #ec9217,
+    0 4px #de8012;
+}
+@media (max-width: 900px), (max-width: 1000px) and (max-height: 510px) {
+  .orbitSlot,
+  .studioTools .orbitSlot {
+    width: min(61%, 255px);
+  }
+  .track,
+  .studioTools .track {
+    height: 183px;
+  }
+  .student .courses .orbitSlot button {
+    padding: 16px;
+    gap: 3px;
+  }
+  .courses .orbitSlot .subjectArt {
+    width: 104px;
+    top: 10%;
+    right: 7%;
+  }
+  .orbit .subjectName {
+    font-size: 19px;
+  }
+  .orbitWindow {
+    mask-image: linear-gradient(90deg, transparent, black 5% 95%, transparent);
+  }
+  .studioTop {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .studioTop .lessonChoice {
+    max-width: 100%;
+  }
+  .studioTop .lessonChoice span {
+    font-size: 13px;
+    padding: 0;
+  }
+  .studioTop .lessonChoice select {
+    font-size: 16px;
+  }
+  .studioTools .orbitSlot button {
+    padding: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .orbit .subjectName {
+    font-size: 16px;
+  }
+  .orbitSlot,
+  .studioTools .orbitSlot {
+    width: 67%;
+  }
+  .studioTools .orbitSlot button,
+  .student .courses .orbitSlot button {
+    padding: 12px;
+  }
+}
+
+.student .courses .orbit .orbitSlot button {
+  box-shadow:
+    inset 0 2px 3px #fffc,
+    0 3px 0 var(--edge),
+    0 11px 16px -8px #0b362c2b;
+}
+@media (max-width: 900px), (max-width: 1000px) and (max-height: 510px) {
+  .orbit:not(.cardGrid)
+    .orbitSlot:not([data-offset="0"])
+    :is(.topicCount, .subjectName, .openCourse) {
+    opacity: 0;
+  }
+  .orbit:not(.cardGrid) .orbitSlot .subjectArt,
+  .orbit:not(.cardGrid) .orbitSlot .orbitArt {
+    left: 50%;
+    right: auto;
+    margin-left: -51px;
+    top: 15%;
+  }
+  .orbit:not(.cardGrid) .orbitSlot .subjectArt {
+    width: 98px;
+    margin-left: -49px;
+  }
+  .orbit:not(.cardGrid) .topicCount {
+    top: 9px;
+    left: 10px;
+  }
+  .orbit .orbitNav .viewToggle {
+    width: auto;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 760;
+    padding: 0 14px;
+    border-radius: 16px;
+    min-height: 44px;
+  }
+  .orbitNav .viewToggle svg {
+    width: 17px;
+    height: 17px;
+  }
+  .cardGrid .orbitWindow {
+    margin: 0;
+    padding: 0 0 12px;
+    mask-image: none;
+    overflow: visible;
+  }
+  .cardGrid .track,
+  .studioTools .cardGrid .track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    height: auto;
+    perspective: none;
+    touch-action: auto;
+  }
+  .cardGrid .orbitSlot,
+  .studioTools .cardGrid .orbitSlot {
+    position: relative;
+    width: 100%;
+    height: 112px;
+  }
+  .cardGrid .orbitSlot button,
+  .student .courses .cardGrid .orbitSlot button {
+    min-height: 0;
+    padding: 11px 13px;
+    border-radius: 19px;
+    gap: 2px;
+    touch-action: manipulation;
+    align-items: center;
+  }
+  .cardGrid .orbitSlot button:active {
+    transform: scale(0.97);
+  }
+  .cardGrid .orbitSlot .subjectName {
+    font-size: clamp(14px, 3.9vw, 18px);
+    line-height: 1.2;
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    white-space: nowrap;
+  }
+  .cardGrid .orbitSlot .openCourse {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 22px;
+    height: 22px;
+  }
+  .cardGrid .openCourse svg {
+    width: 15px;
+    height: 15px;
+  }
+  .student .cardGrid .orbitSlot .subjectArt {
+    width: 67px;
+    top: 6px;
+    right: 7px;
+    left: auto;
+  }
+  .cardGrid .orbitSlot .topicCount {
+    top: 11px;
+    left: 10px;
+    font-size: 11px;
+    white-space: nowrap;
+    padding: 5px 7px;
+  }
+  .cardGrid .orbitSlot .topicCount svg {
+    display: none;
+  }
+  .cardGrid .orbitSlot:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+    height: 80px;
+  }
+  .student .cardGrid .orbitSlot:last-child:nth-child(odd) .subjectArt {
+    right: 15%;
+    top: 5px;
+  }
+  .cardGrid .orbitSlot:last-child:nth-child(odd) .openCourse {
+    bottom: 29px;
+  }
+  .cardGrid .orbitSlot .orbitArt {
+    left: 50%;
+    margin-left: -51px;
+    top: -14px;
+    scale: 0.67;
+  }
+  .cardGrid .orbitNav {
+    margin: 2px auto 0;
+  }
+  .orbit .orbitNav {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .studioTools .lessonChoice select {
+    width: 100%;
+  }
+  .studioTools .studioTop {
+    margin-bottom: 16px;
+  }
+  .orbit.cardGrid .orbitSlot .subjectName {
+    color: #15332a;
+  }
+}
+@media (min-width: 621px) and (max-width: 900px),
+  (min-width: 621px) and (max-width: 1000px) and (max-height: 510px) {
+  .studioTools .cardGrid .track {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .courses .cardGrid .track {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .courses .cardGrid .orbitSlot {
+    grid-column: span 2;
+  }
+  .courses .cardGrid .orbitSlot:nth-last-child(-n + 2) {
+    grid-column: span 3;
+    height: 112px;
+  }
+  .cardGrid .orbitSlot .subjectName {
+    font-size: 16px;
+  }
+  .studioTools .cardGrid .orbitSlot .openCourse {
+    display: none;
+  }
+}
+@media (max-width: 375px) {
+  .cardGrid .orbitSlot .openCourse {
+    display: none;
+  }
+  .orbit .orbitNav {
+    gap: 5px;
+  }
+  .orbit .orbitNav .viewToggle {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .studioTools .orbitSlot button {
+    padding: 14px;
+  }
+  .studioTools .subjectName {
+    font-size: 17px;
+  }
+}

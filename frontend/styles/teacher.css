@@ -1,0 +1,1030 @@
+/* Teacher navigation and the source workspace */
+.teacherBar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  background: rgb(250 254 251 / 87%);
+  backdrop-filter: blur(17px) saturate(130%);
+  border-bottom: 1px solid #1e64471c;
+  box-shadow: 0 3px 20px #0e513405;
+}
+.teacherBar .shell,
+.teacherMenu,
+.teacherAccount,
+.teacherBar .roleSwitch,
+.teacherHome .sourceHead,
+.continueWork h2,
+.workFilter,
+.workRow {
+  display: flex;
+  align-items: center;
+}
+.teacherBar .shell,
+.sourceHead {
+  justify-content: space-between;
+  gap: 12px;
+}
+.teacherBar .brand {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 31px;
+  letter-spacing: -1.4px;
+  color: #103f2e;
+}
+.teacherBar .brand svg {
+  width: 39px;
+  height: 39px;
+}
+.teacherMenu {
+  gap: 6px;
+}
+.teacherMenu :is(button, a) {
+  border: 0;
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  background: transparent;
+  color: #415d50;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.teacherMenu :is(button, a):hover,
+.teacherMenu [aria-current="page"] {
+  background: #e1f5e8;
+  color: #116844;
+}
+.teacherAccount {
+  gap: 10px;
+}
+.teacherAccount .connection {
+  font-size: 12px;
+  color: #78571d;
+  padding: 0 5px;
+  background: none;
+  border: 0;
+}
+.connection i {
+  height: 9px;
+  width: 9px;
+  background: #f8b844;
+  box-shadow: 0 0 0 4px #f8b84429;
+  border-radius: 50%;
+}
+.teacherAccount .connection[data-ready="true"] {
+  color: #206649;
+}
+.connection[data-ready="true"] i {
+  background: #1cb474;
+  box-shadow: 0 0 0 4px #2bc4851f;
+}
+.teacherAccount .phoneLink,
+.teacherAccount .roleSwitch {
+  border-radius: 13px;
+  border-color: #cbe3d4;
+  min-height: 42px;
+  color: #125337;
+  white-space: nowrap;
+}
+.teacherAccount .phoneLink {
+  width: 43px;
+  padding: 0;
+}
+.teacherAccount .phoneLink span {
+  display: none;
+}
+.teacherAccount .roleSwitch {
+  background: #eefaf1;
+  font-size: 13px;
+  padding: 0 12px;
+}
+.teacherAccount .roleSwitch:hover {
+  background: #d9f6e4;
+}
+.roleSwitch svg:last-child {
+  width: 15px;
+}
+.teacherDock {
+  display: none;
+}
+.teacherBar .brand small {
+  font-size: 12px;
+  font-weight: 750;
+  color: #346d54;
+  letter-spacing: 0;
+  padding: 5px 9px;
+  background: #e8f6ed;
+  border-radius: 10px;
+  margin-left: 3px;
+}
+@media (max-width: 1110px) {
+  .teacherBar .brand small {
+    display: none;
+  }
+}
+body:has(.teacherBar) .mlCompare > section:first-child {
+  top: 93px;
+}
+.sourceChoices button[data-dragging="true"] {
+  background: #d8f7e3;
+  border: 1px dashed var(--accent);
+}
+.sourceChoices button:hover .sourceSymbol {
+  transform: translateY(-3px) rotate(-5deg);
+}
+.sourceChoices .sourceSymbol {
+  transition: transform 0.22s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sourceChoices button:hover .sourceSymbol {
+    transform: none;
+  }
+}
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  .teacherHome[data-paused="false"]
+    [data-tool="setup"]
+    .orbitArt
+    i:first-child:after {
+    animation: adjustDial 12s infinite ease-in-out;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="compare"]
+    .orbitArt
+    i:nth-child(2) {
+    animation: compareSheet 12s 3s infinite ease-in-out;
+  }
+  .teacherHome[data-paused="false"] [data-tool="chalk"] .chalkDrawing path {
+    animation: sketchBoat 12s 6s infinite;
+    stroke-dasharray: 1;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="folder"]
+    .orbitArt
+    i:nth-child(2) {
+    animation: openFolder 12s 9s infinite ease-in-out;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="folder"]
+    .orbitArt
+    i:last-child {
+    transform-origin: bottom;
+    animation: folderCover 12s 9s infinite ease-in-out;
+  }
+}
+@keyframes adjustDial {
+  0%,
+  22%,
+  100% {
+    left: 5%;
+  }
+  11% {
+    left: 60%;
+  }
+}
+@keyframes compareSheet {
+  0%,
+  22%,
+  100% {
+    translate: 0;
+  }
+  11% {
+    translate: 12px -8px;
+  }
+}
+@keyframes sketchBoat {
+  0%,
+  22%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+  6% {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes openFolder {
+  0%,
+  22%,
+  100% {
+    translate: 0;
+  }
+  11% {
+    translate: 3px -14px;
+  }
+}
+@keyframes folderCover {
+  0%,
+  22%,
+  100% {
+    transform: skew(-11deg);
+  }
+  11% {
+    transform: perspective(130px) rotateX(-38deg) skew(-11deg);
+  }
+}
+html:has(.teacherBar) {
+  scroll-padding-top: 90px;
+}
+.teacherHome .teacherIntro.heading {
+  margin: 26px 0;
+  padding: 32px 36px;
+  background: linear-gradient(108deg, #e5f9e9, #d7f4e2);
+  border-radius: 25px;
+}
+.teacherHome .teacherIntro.heading h1 {
+  font-size: clamp(32px, 3.35vw, 46px);
+  line-height: 1.12;
+  letter-spacing: -0.053em;
+  color: #123b2a;
+}
+.teacherHome .teacherIntro.heading p {
+  max-width: 41ch;
+  font-size: 16px;
+  line-height: 1.5;
+  margin-top: 12px;
+  color: #3d6051;
+}
+.teacherHome .teacherIntro.heading .teacherLinks {
+  margin-top: 21px;
+}
+.teacherHome .teacherLinks .button {
+  padding: 0 18px;
+  min-height: 49px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.teacherHome .teacherIntro campus-picture {
+  width: 63%;
+  mask-image: linear-gradient(90deg, transparent 2%, #0002 12%, #000 42%);
+  --focal-y: 70%;
+  --focal-x: 53%;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .teacherHome[data-paused="false"] .teacherIntro campus-picture {
+    transform: translate3d(var(--shift-x, 0), var(--shift-y, 0), 0) scale(1.045);
+    transition: transform 0.48s ease-out;
+  }
+}
+.teacherHome .studioTools {
+  margin: 24px 0 29px;
+}
+.teacherHome .studioTop {
+  margin: 0 0 16px;
+}
+.teacherHome .studioTop h2,
+.teacherHome .sourceHead h2,
+.continueWork h2 {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.3;
+}
+.studioTools .orbit .orbitSlot button {
+  box-shadow:
+    inset 0 1px 2px #fffd,
+    0 2px 0 #24463216,
+    0 8px 21px -12px #28564430;
+  border-radius: 22px;
+}
+.studioTools [data-tool="setup"] {
+  --tone: #c4f1df;
+  --highlight: #e5f9ef;
+}
+.studioTools [data-tool="compare"] {
+  --tone: #d1e6fc;
+  --highlight: #ecf5ff;
+}
+.studioTools [data-tool="chalk"] {
+  --tone: #e0d6fa;
+  --highlight: #f5f0ff;
+}
+.studioTools [data-tool="folder"] {
+  --tone: #ffe4ac;
+  --highlight: #fff6df;
+}
+.studioTools .orbit:not(.cardGrid) .track {
+  height: 183px;
+}
+.studioTools .orbitSlot .subjectName,
+.studioTools .toolDesc {
+  position: absolute;
+  left: 18px;
+  bottom: 33px;
+}
+.studioTools .orbitSlot .subjectName {
+  font-weight: 800;
+  font-size: 19px;
+}
+.studioTools .toolDesc {
+  bottom: 14px;
+  font-size: 13px;
+  color: #40574f;
+  font-weight: 570;
+  line-height: 1.25;
+}
+.studioTools .orbitSlot .openCourse {
+  position: absolute;
+  right: 15px;
+  bottom: 20px;
+}
+.studioTools .orbitSlot .orbitArt {
+  top: 4%;
+  filter: drop-shadow(2px 6px 5px #24373826);
+}
+.studioTools .orbit .orbitNav button.autoOrbit {
+  width: auto;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 18px;
+  font-size: 12px;
+  border: 0;
+  background: #f5faf7d9;
+  box-shadow: none;
+}
+.orbitNav .autoOrbit i {
+  background: #b7cdbe;
+  width: 24px;
+  height: 14px;
+  padding: 2px;
+}
+.autoOrbit i:before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: white;
+  border-radius: 50%;
+}
+.autoOrbit[aria-pressed="true"] i {
+  background: #13754a;
+}
+.autoOrbit[aria-pressed="true"] i:before {
+  transform: translateX(10px);
+}
+.orbit .orbitArt svg.chalkDrawing {
+  top: 24%;
+  left: 10%;
+  width: 80%;
+  height: 42%;
+  fill: none;
+  color: #ffefb2;
+  filter: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .teacherHome[data-paused="false"]
+    [data-tool="setup"]:is(:hover, :focus-visible)
+    .orbitArt
+    i:after {
+    animation: slideKnob 1.5s ease-in-out infinite alternate;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="setup"]:is(:hover, :focus-visible)
+    .orbitArt
+    i:nth-child(2):after {
+    animation-name: slideBack;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="setup"]:is(:hover, :focus-visible)
+    .orbitArt
+    i:nth-child(3):after {
+    animation-delay: 0.25s;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="compare"]:is(:hover, :focus-visible)
+    i:first-child {
+    translate: -11px -3px;
+    rotate: -7deg;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="compare"]:is(:hover, :focus-visible)
+    i:nth-child(2) {
+    translate: 10px 1px;
+    rotate: 6deg;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="chalk"]:is(:hover, :focus-visible)
+    path {
+    stroke-dasharray: 1;
+    animation: chalkTrace 2.5s ease-in-out infinite;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="folder"]:is(:hover, :focus-visible)
+    i:nth-child(2) {
+    translate: 1px -15px;
+    rotate: 10deg;
+  }
+  .teacherHome[data-paused="false"]
+    [data-tool="folder"]:is(:hover, :focus-visible)
+    i:last-child {
+    transform-origin: bottom;
+    transform: perspective(140px) rotateX(-38deg) skew(-12deg);
+  }
+  .teacherHome[data-paused="false"] .orbitArt i {
+    transition:
+      translate 0.42s,
+      rotate 0.42s,
+      transform 0.42s;
+  }
+  .teacherHome[data-paused="false"] .entry:not([hidden]) {
+    animation: openSource 0.32s ease-out;
+  }
+}
+@keyframes slideKnob {
+  to {
+    left: 62%;
+  }
+}
+@keyframes slideBack {
+  to {
+    left: 9%;
+  }
+}
+@keyframes chalkTrace {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  70%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes openSource {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.teacherHome .workspace {
+  grid-template-columns: minmax(0, 1.55fr) minmax(341px, 1fr);
+  gap: 24px;
+}
+.teacherHome .sourceHead,
+.continueWork h2 {
+  min-height: 34px;
+  margin-bottom: 14px;
+}
+.teacherHome .sourceChoices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.sourceChoices button {
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 5px;
+  border-radius: 19px;
+  box-shadow: 0 5px 16px #204a3007;
+  background: #ffffffed;
+  transition:
+    background 0.25s,
+    border-color 0.25s;
+}
+.sourceChoices button b {
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.sourceChoices button small {
+  font-size: 13px;
+  font-weight: 520;
+  color: #496357;
+}
+.sourceChoices button:is(:hover, [aria-expanded="true"]) {
+  border-color: #6cbc96;
+  background: #f1fff7;
+}
+.sourceSymbol {
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  height: 49px;
+  width: 49px;
+  background: #dbf6e7;
+  color: #12794c;
+  margin-bottom: 8px;
+  box-shadow: inset 0 -3px #1546260a;
+}
+.sourceSymbol svg {
+  width: 25px;
+  height: 25px;
+}
+[data-source="camera"] .sourceSymbol {
+  background: #e0edff;
+  color: #2857ac;
+}
+[data-source="text"] .sourceSymbol {
+  background: #eee5ff;
+  color: #7841b0;
+}
+.teacherHome .entry {
+  margin-top: 14px;
+  padding: 18px;
+}
+.teacherHome .entry[hidden] {
+  display: none;
+}
+.teacherHome .drop,
+.teacherHome .camera:not(.streaming) {
+  min-height: 172px;
+  padding: 16px;
+}
+.teacherHome .drop .sourceArt {
+  display: none;
+}
+.teacherHome .drop p {
+  margin: 6px 0 12px;
+}
+.teacherHome .privacy {
+  margin-top: 16px;
+}
+.continueShelf.shelf {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: none;
+}
+.continueWork h2 {
+  gap: 9px;
+}
+.continueWork h2 svg {
+  width: 21px;
+  color: #167953;
+  flex: none;
+}
+.continueWork .sample {
+  min-height: 141px;
+  border-radius: 19px;
+  margin: 0;
+  background: linear-gradient(125deg, #fffcf0, #fff2cd);
+}
+.continueShelf > section:not(.continueWork),
+.workRow,
+.lastSettings,
+.resumeActivity,
+.workFilter,
+.continueWork > p {
+  background: #ffffffed;
+  border: 1px solid #dfece2;
+  border-radius: 15px;
+  margin-top: 8px;
+}
+.continueShelf > section:not(.continueWork),
+.continueWork > p {
+  padding: 4px 16px 10px;
+}
+.workFilter {
+  padding: 4px;
+  gap: 2px;
+}
+.workFilter button {
+  border: 0;
+  flex: 1;
+  min-height: 36px;
+  padding: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: transparent;
+}
+.workFilter button[aria-pressed="true"] {
+  background: #e2f6e9;
+  color: #116b45;
+}
+.workRow {
+  display: flex;
+  min-width: 0;
+  padding: 0 8px 0 12px;
+}
+.workRow .draft {
+  border: 0;
+  background: none;
+}
+.lastSettings,
+.resumeActivity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+  width: 100%;
+  color: #136346;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 12px;
+  text-decoration: none;
+}
+.lastSettings span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lastSettings svg:last-child,
+.resumeActivity svg:last-child {
+  margin-left: auto;
+}
+.starLesson[aria-pressed="true"] svg {
+  fill: #ffc554;
+  color: #ad6c04;
+}
+.mlCard .starLesson {
+  margin-left: auto;
+}
+
+@media (max-width: 1080px) {
+  .teacherMenu {
+    gap: 0;
+  }
+  .teacherMenu :is(button, a) {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .teacherBar .shell {
+    width: 94%;
+  }
+  .teacherAccount {
+    gap: 6px;
+  }
+  .teacherAccount .connection span {
+    display: none;
+  }
+  .teacherAccount .connection {
+    width: 32px;
+  }
+  .teacherHome .teacherIntro.heading {
+    padding: 26px 24px;
+  }
+  .teacherHome .teacherLinks .button {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+  .teacherHome .workspace {
+    grid-template-columns: minmax(0, 1fr) 345px;
+    gap: 16px;
+  }
+  .teacherHome .sourceChoices {
+    gap: 8px;
+  }
+  .sourceChoices button small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 900px), (max-width: 1000px) and (max-height: 510px) {
+  .teacherMenu {
+    display: none;
+  }
+  .teacherBar .shell {
+    min-height: 62px;
+  }
+  .teacherBar .brand {
+    font-size: 26px;
+  }
+  .teacherBar .brand svg {
+    width: 33px;
+    height: 33px;
+  }
+  .teacherBar .roleSwitch {
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .teacherHome .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .teacherHome .teacherIntro.heading p {
+    font-size: 14px;
+  }
+  .teacherHome .teacherIntro.heading h1 {
+    font-size: 31px;
+  }
+  .teacherDock {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 36;
+    background: #fbfffcf2;
+    backdrop-filter: blur(18px);
+    border-top: 1px solid #d3e5d9;
+    box-shadow: 0 -5px 28px #153b2710;
+    padding: 5px max(env(safe-area-inset-right), 10px)
+      calc(5px + env(safe-area-inset-bottom))
+      max(env(safe-area-inset-left), 10px);
+  }
+  .teacherDock button {
+    background: none;
+    border: 0;
+    color: #4c6357;
+    font-size: 11px;
+    flex-direction: column;
+    border-radius: 13px;
+    gap: 4px;
+    min-height: 52px;
+    padding: 3px;
+  }
+  .teacherDock button svg {
+    width: 21px;
+    height: 21px;
+  }
+  .teacherDock [aria-current] {
+    background: #e2f6e9;
+    color: #08683d;
+  }
+  .teacherDock [data-dest="create"] svg {
+    background: #14784b;
+    color: #fff;
+    width: 27px;
+    height: 24px;
+    padding: 2px;
+    border-radius: 9px;
+  }
+  body:has(.teacherDock) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  html:has(.teacherBar) {
+    scroll-padding: 72px 0 85px;
+  }
+  body:has(.teacherDock) .sceneToggle {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .teacherHome .studioTools {
+    margin: 18px 0;
+  }
+  .teacherHome .studioTop h2,
+  .teacherHome .sourceHead h2,
+  .continueWork h2 {
+    font-size: 20px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot {
+    height: 135px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .subjectName {
+    left: 12px;
+    bottom: 31px;
+    font-size: 16px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .toolDesc {
+    bottom: 11px;
+    left: 12px;
+    font-size: 12px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .openCourse {
+    top: 10px;
+    right: 10px;
+  }
+  .teacherHome .studioTools .orbit:not(.cardGrid) .orbitArt {
+    top: 1%;
+  }
+  .studioTools
+    .orbit:not(.cardGrid)
+    .orbitSlot:not([data-offset="0"])
+    .toolDesc {
+    opacity: 0;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .orbitArt {
+    top: -11px;
+  }
+  .continueWork .sample {
+    min-height: 88px;
+  }
+  .teacherHome .privacy {
+    font-size: 12px;
+  }
+  .teacherHome .teacherIntro.heading .teacherLinks {
+    margin-top: 13px;
+  }
+}
+@media (max-width: 740px) {
+  .teacherHome .teacherIntro.heading {
+    padding: 18px 16px clamp(122px, 34vw, 191px);
+    margin: 14px 0;
+  }
+  .teacherHome .teacherIntro.heading h1 {
+    font-size: clamp(24px, 6.6vw, 35px);
+  }
+  .teacherHome .teacherIntro.heading p {
+    margin: 7px 0 0;
+    line-height: 1.35;
+    display: block;
+    font-size: 13px;
+  }
+  .teacherHome .teacherIntro.heading .teacherLinks {
+    width: 100%;
+    gap: 7px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .teacherHome .teacherIntro.heading .teacherLinks .button {
+    font-size: 13px;
+    padding: 3px 5px;
+    min-height: 45px;
+  }
+  .teacherHome .teacherIntro.heading .teacherLinks svg {
+    display: none;
+  }
+  .teacherHome .teacherIntro.heading campus-picture {
+    width: 100%;
+    height: clamp(148px, 42vw, 230px);
+    mask-image: linear-gradient(transparent 1%, black 28%);
+  }
+  .teacherHome .sourceChoices button {
+    padding: 12px 5px;
+  }
+  .sourceChoices button b {
+    font-size: 13px;
+  }
+  .sourceChoices button small {
+    font-size: 11px;
+    max-width: 14ch;
+  }
+  .sourceSymbol {
+    height: 38px;
+    width: 38px;
+    border-radius: 12px;
+    margin-bottom: 3px;
+  }
+  .sourceSymbol svg {
+    width: 21px;
+    height: 21px;
+  }
+  .teacherHome .entry {
+    padding: 12px;
+  }
+  .teacherHome .studioTools .studioTop {
+    margin-bottom: 12px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .subjectName {
+    font-size: 15px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .openCourse {
+    height: 20px;
+    width: 20px;
+    top: 8px;
+    right: 7px;
+  }
+}
+@media (max-width: 450px) {
+  .teacherBar .roleSwitch svg:last-child {
+    display: none;
+  }
+  .teacherBar .brand {
+    font-size: 23px;
+    gap: 4px;
+  }
+  .teacherBar .shell {
+    gap: 3px;
+  }
+  .teacherAccount {
+    gap: 3px;
+  }
+  .teacherAccount .phoneLink {
+    min-width: 36px;
+    width: 36px;
+    height: 40px;
+    min-height: 40px;
+  }
+  .teacherAccount .connection {
+    width: 31px;
+  }
+  .teacherHome .studioTools .studioTop .lessonChoice span {
+    font-size: 11px;
+  }
+  .teacherHome .studioTools .lessonChoice {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .teacherHome .studioTop h2 {
+    font-size: 18px;
+  }
+  .teacherHome .studioTools .studioTop {
+    gap: 6px;
+  }
+}
+@media (max-width: 365px) {
+  .teacherAccount .roleSwitch svg {
+    display: none;
+  }
+  .teacherHome .teacherIntro.heading {
+    padding-inline: 12px;
+  }
+  .teacherHome .teacherIntro.heading .teacherLinks .button,
+  .teacherHome .sourceChoices b {
+    font-size: 12px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .subjectName {
+    font-size: 14px;
+  }
+  .teacherHome .studioTools .cardGrid .orbitSlot .toolDesc {
+    font-size: 11px;
+  }
+  .teacherHome .studioTools .studioTop .lessonChoice svg {
+    display: none;
+  }
+  .workFilter button {
+    font-size: 11px;
+  }
+}
+@media (max-height: 510px) and (min-width: 530px) and (max-width: 1000px) {
+  .teacherDock {
+    padding-block: 2px calc(2px + env(safe-area-inset-bottom));
+  }
+  .teacherDock button {
+    flex-direction: row;
+    min-height: 40px;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .teacherDock button svg {
+    width: 18px;
+    height: 18px;
+  }
+  .teacherBar .shell {
+    min-height: 46px;
+  }
+  html:has(.teacherBar) {
+    scroll-padding: 54px 0 54px;
+  }
+  body:has(.teacherDock) {
+    padding-bottom: calc(48px + env(safe-area-inset-bottom));
+  }
+  .teacherHome.shell .teacherIntro.heading {
+    margin: 6px 0;
+    padding: 7px 14px;
+    min-height: 88px;
+  }
+  .teacherHome.shell .teacherIntro.heading h1 {
+    font-size: clamp(20px, 3.6vw, 26px);
+  }
+  .teacherHome.shell .teacherIntro.heading p {
+    display: none;
+  }
+  .teacherHome.shell .teacherIntro.heading campus-picture {
+    inset: 0 0 0 auto;
+    width: 55%;
+    height: auto;
+    mask-image: linear-gradient(90deg, transparent, black 36%);
+  }
+  .teacherHome.shell .teacherIntro.heading .teacherLinks {
+    margin-top: 5px;
+    max-width: 300px;
+    display: flex;
+    width: auto;
+  }
+  .teacherHome.shell .teacherIntro.heading .teacherLinks .button {
+    font-size: 12px;
+    min-height: 44px;
+    padding: 0 6px;
+    white-space: nowrap;
+    width: auto;
+  }
+  .teacherHome.shell .teacherIntro.heading .teacherLinks svg {
+    display: none;
+  }
+  .teacherHome.shell .studioTools {
+    margin: 7px 0;
+  }
+  .teacherHome.shell .studioTools .studioTop {
+    margin: 6px 0;
+  }
+  .teacherHome.shell .studioTools .studioTop h2 {
+    font-size: 17px;
+  }
+  .teacherHome.shell .studioTools .studioTop .lessonChoice {
+    max-width: 54%;
+  }
+  .teacherHome.shell .studioTools .studioTop select {
+    min-height: 34px;
+    padding-block: 3px;
+    font-size: 13px;
+  }
+  .teacherHome.shell .studioTools .cardGrid .orbitSlot {
+    height: clamp(84px, 25vh, 110px);
+  }
+  .teacherHome.shell .studioTools .cardGrid .orbitSlot .orbitArt {
+    top: calc(50% - 69px);
+    scale: 0.45;
+  }
+  .teacherHome.shell .studioTools .cardGrid .orbitSlot .subjectName {
+    bottom: 21px;
+    left: 8px;
+    font-size: clamp(12px, 2vw, 15px);
+  }
+  .teacherHome.shell .studioTools .cardGrid .orbitSlot .toolDesc {
+    bottom: 5px;
+    left: 8px;
+    font-size: 11px;
+  }
+  .teacherHome.shell .studioTools .cardGrid .orbitSlot .openCourse {
+    display: none;
+  }
+  .teacherHome.shell .studioTools .cardGrid .track {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .teacherHome .studioTools .orbit:not(.cardGrid) .track {
+    height: 153px;
+  }
+  .teacherHome .studioTools .orbit:not(.cardGrid) .orbitArt {
+    scale: 0.78;
+    top: -4%;
+  }
+}

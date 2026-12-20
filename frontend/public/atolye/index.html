@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>PAYDA · Öğrenme atölyesi</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="/illustrations/campus.css" />
+    <link rel="stylesheet" href="/illustrations/mobile.css" />
+    <script defer src="/illustrations/scenes.js"></script>
     <script defer src="generation.js"></script>
     <script defer src="review.js"></script>
     <script defer src="app.js"></script>
@@ -12,14 +15,34 @@
   <body>
     <header>
       <button id="brand" type="button">
-        <span aria-hidden="true">◒</span> Payda
+        <svg viewBox="0 0 44 44" width="36" height="36" aria-hidden="true">
+          <path
+            fill="#126542"
+            d="M1 15q0-4 4-3l13 5q4 2 4 6v18L4 34q-3-1-3-5Z"
+          />
+          <path
+            fill="#21a66a"
+            d="M43 15q0-4-4-3l-13 5q-4 2-4 6v18l18-7q3-1 3-5Z"
+          />
+          <path
+            fill="#7ecf62"
+            stroke="white"
+            stroke-width="2"
+            d="M22 36C18 25 8 24 8 14V3c11 4 14 10 14 17Z"
+          />
+          <circle cx="30" cy="7" r="5" fill="#ffb83e" />
+        </svg>
+        Payda
       </button>
-      <a href="/">Ders kaynakları ↗</a>
+      <div class="areaLinks">
+        <a href="/">Dersler</a><a href="/atolye/">Atölye</a><a href="/?alan=ogretmen">Öğretmen alanı ↗</a>
+      </div>
     </header>
     <main>
       <div id="page"></div>
       <div id="status" role="status" aria-atomic="true"></div>
     </main>
+    <div class="sceneToggle"><button type="button" class="motionControl" hidden></button></div>
     <footer>
       PAYDA &nbsp; / &nbsp; Bulutta işleme (Groq, Gemini ve varsa OpenRouter) &nbsp; · &nbsp; Gerçek öğrenci bilgisi
       girmeyin.

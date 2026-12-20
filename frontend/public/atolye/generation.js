@@ -242,7 +242,9 @@ const workshopJob = (() => {
       prior?.input?.source === input.source &&
       prior?.input?.goal === input.goal &&
       prior?.input?.source_mode === input.source_mode &&
-      prior?.input?.topic === input.topic;
+      prior?.input?.topic === input.topic &&
+      prior?.input?.subject === input.subject &&
+      prior?.input?.grade_level === input.grade_level;
     const submission = {
       input,
       owner: (same && prior.owner) || makeId(),

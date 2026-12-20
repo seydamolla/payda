@@ -63,7 +63,7 @@ Depo zaten bilgisayarınızdaysa [sunucu anahtarlarını](#model) tanımlayıp k
 | Yerel adres | Ne zaman kullanılır? |
 | --- | --- |
 | [Öğrenme atölyesi](http://127.0.0.1:8231/atolye/) | Sınıf açma, öğrenci katılımı, bireysel çalışma ve rapor |
-| [Materyal editörü](http://127.0.0.1:8231/) | Belge yükleme, materyal karşılaştırma, düzenleme ve çıktı |
+| [Materyal editörü](http://127.0.0.1:8231/?alan=ogretmen) | Belge yükleme, materyal karşılaştırma, düzenleme ve çıktı |
 | [API belgesi](http://127.0.0.1:8231/docs) | İstek ve yanıt şemalarını inceleme |
 | [Sağlık kontrolü](http://127.0.0.1:8231/api/v1/health) | Web servisinin ve veritabanı bağlantısının kontrolü |
 
@@ -81,6 +81,15 @@ npm.cmd --prefix frontend run build
 ```
 
 </details>
+
+## Web arayüzü
+
+- [Öğrenci ana sayfası](http://127.0.0.1:8231/) dersleri ve sınıf filtrelerini `/api/v1/learn/topics` üzerinden alır. Konu seçimi, öğrenme hedefini atölyeye taşır. Kendi konunuzu da girebilirsiniz.
+- [Öğretmen alanı](http://127.0.0.1:8231/?alan=ogretmen) kaynaklar, taslaklar ve materyaller içindir. **Etkinlik hazırla** ile sınıf çalışması oluşturulur.
+- 1–12. sınıf seçenekleri örnek etkinlikler sunar. Konu kataloğu tam bir müfredat değildir. Alan seçimi hesap doğrulaması sağlamaz.
+- Sistem Tesseract kurulumuna alternatif olarak Windows sanal ortamında `.venv/Tesseract-OCR/tesseract.exe` ve `.venv/Tesseract-OCR/tessdata/tur.traineddata` kullanılabilir.
+
+Yerel üretim sunucusu açıkken, Playwright ve Chrome kurulu bir test ortamında `node tests/student.cjs` ile ana sayfa geçişlerini kontrol edebilirsiniz. Farklı bir port için `PAYDA_BASE_URL` ayarlayın.
 
 <a id="model"></a>
 ## Groq ve Gemini ile üretim

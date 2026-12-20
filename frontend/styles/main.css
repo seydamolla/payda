@@ -7,23 +7,23 @@
 :root {
   --font-display: "Manrope Variable", system-ui, sans-serif;
   --font-body: var(--font-display);
-  --paper: #f5f8fa;
+  --paper: #f8faf8;
   --surface: #fff;
-  --ink: #162e45;
-  --muted: #536982;
-  --line: #dfe7ee;
-  --soft: #eef5f6;
-  --accent: #00796f;
-  --active: #005b56;
+  --ink: #152f27;
+  --muted: #52665f;
+  --line: #dfe9e2;
+  --soft: #eef6f0;
+  --accent: #14784b;
+  --active: #0c5a38;
   --error-bg: #fff0eb;
-  --tint: #dcf8f0;
-  --mint-haze: #e1f5f1;
-  --sky-haze: #eaeffb;
+  --tint: #dcf6e3;
+  --mint-haze: #f5faf6;
+  --sky-haze: #f5faf6;
   --card-shadow: #253b562a;
-  --drop-center: #effbf8;
-  --drop-edge: #f6fcfb;
-  --drop-dash: #89c9c1;
-  --drop-hover: #52aea2;
+  --drop-center: #f2fbf4;
+  --drop-edge: #f9fcfa;
+  --drop-dash: #93c9a7;
+  --drop-hover: #5cb77d;
   --sample-start: #fff7df;
   --sample-end: #fffbef;
   --sample-rule: #f4e3b9;
@@ -35,7 +35,7 @@
   --phone-rule: #b6dcd5;
   --folder-ink: #536cb5;
   --button-shadow: #008f8080;
-  --button-hover-shadow: #00796f70;
+  --button-hover-shadow: #14784b70;
   --focus-halo: #119e9212;
   --dialog-shadow: #163c5138;
   --backdrop: #132e4566;
@@ -179,7 +179,7 @@ header .shell {
   font-weight: 700;
   color: var(--muted);
 }
-.identity > span + span {
+.identity > .brand + span {
   padding-left: var(--space-20);
   border-left: 1px solid var(--line);
 }
@@ -335,35 +335,27 @@ small,
   padding: var(--space-sm) var(--space-32);
   font-size: 15px;
 }
-.scholar {
-  width: min(256px, 96%);
+.sourceArt {
+  background: url(/illustrations/dersler.webp) 100% 100% / 300% 200% no-repeat;
+  width: 112px;
+  aspect-ratio: 1;
   margin-bottom: var(--space-md);
-  overflow: visible;
+  filter: drop-shadow(0 6px 6px #13553615);
 }
-.scholar .plane,
+.sourceArt,
 .sampleArt,
 .sample > svg:last-child {
   transition: transform 0.36s var(--ease-out);
 }
-.drop:is(:hover, .drag) .plane {
-  transform: translate(8px, -5px);
+.drop:is(:hover, .drag) .sourceArt {
+  transform: translateY(-4px) rotate(-5deg);
 }
-.drop.drag .scholar {
-  transform: translateY(-4px);
+.studentLink {
+  text-decoration: none;
 }
-.scholar .eyes {
-  transform-origin: 158px 70px;
-  animation: blink 5s 1;
-}
-@keyframes blink {
-  0%,
-  36%,
-  40%,
-  100% {
-    transform: scaleY(1);
-  }
-  38% {
-    transform: scaleY(0.1);
+@media (max-width: 1020px) {
+  .studentLink {
+    display: none;
   }
 }
 
@@ -637,7 +629,7 @@ button:focus-visible .rotate {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
   }
-  .identity > span + span {
+  .identity > .brand + span {
     display: none;
   }
   .heading {
@@ -862,7 +854,7 @@ dialog small {
   color: var(--amber);
 }
 @media (max-width: 1020px) {
-  .identity > span + span {
+  .identity > .brand + span {
     display: none;
   }
   .shelf {
@@ -912,8 +904,8 @@ dialog small {
   .privacy {
     margin: var(--space-sm) var(--space-2xs);
   }
-  .scholar {
-    width: min(220px, 95%);
+  .sourceArt {
+    width: 88px;
     margin-bottom: var(--space-sm);
   }
   .workspace {
@@ -1090,5 +1082,69 @@ dialog small {
   .result .tools button {
     width: 100%;
     flex: 1 1 100%;
+  }
+}
+
+.teacherIntro {
+  border-radius: 22px;
+  background:
+    linear-gradient(90deg, #e2f9e8 0%, #e1f9e6e8 40%, transparent 67%),
+    url(/illustrations/kampus.webp) center 62% / cover;
+  min-height: 213px;
+  padding: clamp(18px, 3vw, 34px);
+  margin: 28px 0 22px;
+}
+.teacherIntro h1 {
+  color: #14472f;
+  font-size: clamp(26px, 3vw, 35px);
+}
+.teacherIntro p {
+  color: #365a46;
+}
+.teacherLinks {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.teacherIntro > div {
+  max-width: 55%;
+}
+@media (max-width: 950px) {
+  .teacherIntro > div {
+    max-width: 66%;
+  }
+  .teacherIntro {
+    background-position: 70% 66%;
+  }
+}
+@media (max-width: 740px) {
+  .teacherIntro > div {
+    max-width: 100%;
+  }
+  .teacherIntro {
+    background: linear-gradient(100deg, #e3f9df, #c6f3d8);
+    min-height: 0;
+  }
+}
+.teacherLinks a {
+  text-decoration: none;
+  border-radius: 12px;
+}
+@media (max-width: 600px) {
+  .teacherLinks {
+    width: 100%;
+    gap: 6px;
+  }
+  .teacherLinks button {
+    width: 100%;
+  }
+  .teacherLinks .button {
+    flex: 1;
+    padding: 8px 5px;
+    font-size: 13px;
+  }
+  .teacherLinks .button svg {
+    display: none;
   }
 }

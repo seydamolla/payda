@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
-  FolderOpen,
   Camera as CameraIcon,
   Check,
   ChevronRight,
@@ -20,16 +19,19 @@ import {
   Trash2,
   Type,
   Upload,
-  Wifi,
-  WifiOff,
   X,
 } from "lucide-react";
-import { Mark, Scholar, FolderArt, SampleArt } from "../components/Art";
-import { PhoneLink, NetworkNotice } from "../components/PhoneLink";
+import { StudentHome } from "../components/StudentHome";
+import { isDesktopServer, sessionHeaders } from "../lib/session";
+import { Mark, SampleArt } from "../components/Art";
+import { TeacherNav, type Destination } from "../components/TeacherNav";
+import { ContinueWork, useTeacherLibrary } from "../components/ContinueWork";
+import { NetworkNotice } from "../components/PhoneLink";
 import { preparePhoto } from "../lib/photo";
 import { ImageEditor } from "../components/ImageEditor";
 import { Materials } from "../components/Materials";
 import { PdfPreview } from "../components/PdfPreview";
+import { useMotion, MotionButton } from "../components/Scenery";
 import { LessonShortcuts } from "../components/LessonShortcuts";
 import { useStudio, library } from "../hooks/useStudio";
 import {
@@ -49,7 +51,7 @@ import type { Draft } from "../lib/types";
 type Tab = "file" | "camera" | "text";
 const tabs: [Tab, string, ReactNode][] = [
   ["file", "Dosya yükle", <FileUp key="f" />],
-  ["camera", "Kamera", <CameraIcon key="c" />],
+  ["camera", "Fotoğraf çek", <CameraIcon key="c" />],
   ["text", "Metin gir", <Type key="t" />],
 ];
 const when = new Intl.DateTimeFormat("tr-TR", {
@@ -75,7 +77,34 @@ const labelOf = (d: Draft) =>
   "Adsız kaynak";
 
 export default function Home() {
+  const [area, setArea] = useState<"teacher" | "student" | "phone">();
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    // Consume the QR fragment before the first catalog request or navigation.
+    const phone =
+      Boolean(sessionHeaders()["X-Payda-Session"]) || !isDesktopServer();
+    document.documentElement.toggleAttribute("data-phone", phone);
+    const teacher = query.get("alan") === "ogretmen" || query.has("ekran");
+    setArea(teacher ? (phone ? "phone" : "teacher") : "student");
+  }, []);
+  if (!area)
+    return (
+      <main className="boot" role="status">
+        <Mark /> Payda
+      </main>
+    );
+  return area === "student" ? (
+    <StudentHome />
+  ) : (
+    <Teacher phone={area === "phone"} />
+  );
+}
+
+function Teacher({ phone }: { phone: boolean }) {
+  const motion = useMotion();
   const { studio, navigate, visit, loading: opening, message } = useStudio();
+  const { items, failed } = useTeacherLibrary(!studio);
+  const [expanded, setExpanded] = useState(false);
   const [maskedDraft, setMaskedDraft] = useState<string>();
   const [tab, setTab] = useState<Tab>("file"),
     [draft, setDraft] = useState<Draft | null>(null);
@@ -144,6 +173,7 @@ export default function Home() {
       await flush();
       return true;
     } catch {
+      setExpanded(true);
       setError(
         "Cihazda yer açın veya kaynağı kopyalayın. Taslak kaydedilemedi.",
       );
@@ -153,6 +183,7 @@ export default function Home() {
   async function reset(next: Tab = "file") {
     if (busy || !(await persist())) return;
     setTab(next);
+    setExpanded(true);
     setDraft(null);
     setError("");
     setSaved(false);
@@ -165,11 +196,12 @@ export default function Home() {
       const current = await getDraft(d.id);
       if (!current) throw new Error();
       setDraft(current);
+      setExpanded(true);
       setTab(current.file ? "file" : "text");
       setError("");
       setConfirm("");
       setSaved(false);
-      window.scrollTo({ top: 0, behavior: "instant" });
+      reveal("create");
     } catch {
       setError("Bu taslak açılamadı. Listeyi yenileyin.");
     }
@@ -191,6 +223,7 @@ export default function Home() {
   }
   async function choose(file: File, camera = false) {
     if (busy) return;
+    setExpanded(true);
     const ext = file.name.toLowerCase().split(".").pop() || "";
     if (!file.size) return setError("Bu dosya boş. Başka bir dosya seçin.");
     if (file.size > 10485760 && !camera)
@@ -272,88 +305,203 @@ export default function Home() {
         true,
       );
   }
-  if (studio) return <Materials studio={studio} navigate={navigate} />;
+  function reveal(id: string) {
+    requestAnimationFrame(() =>
+      document.getElementById(id)?.scrollIntoView({
+        block: "start",
+        behavior: motion.reduced || motion.paused ? "instant" : "smooth",
+      }),
+    );
+  }
+  function go(dest: Destination) {
+    if (busy) return;
+    if (dest === "library") {
+      if (studio?.screen === "materyallerim") {
+        window.scrollTo(0, 0);
+        return;
+      }
+      navigate(library, true);
+      return;
+    }
+    if (studio) navigate(null, true);
+    if (dest === "home") {
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (dest === "create" && draft && !expanded) setExpanded(true);
+    reveal(dest);
+  }
+  const menu = (locked = false) => (
+    <TeacherNav
+      studio={studio}
+      net={net}
+      phone={phone}
+      busy={busy || locked}
+      go={go}
+    />
+  );
+  if (studio)
+    return (
+      <>
+        <Materials
+          studio={studio}
+          navigate={navigate}
+          menu={menu}
+          addSource={() => go("create")}
+        />
+        <div className="sceneToggle">
+          <MotionButton motion={motion} />
+        </div>
+      </>
+    );
   const selected = draft?.file;
   const ok = !!(selected || draft?.raw.trim());
   return (
     <>
-      <header>
-        <div className="shell flex flex-wrap items-center justify-between gap-3">
-          <div className="identity">
-            <span className="brand">
-              <Mark />
-              Payda
-            </span>
-            <span>Öğretmen alanı</span>
-          </div>
-          <div className="headerTools">
-            <button
-              className="network"
-              onClick={net.refresh}
-              title="Ağ, yerel API ve OCR durumunu yenile"
-            >
-              <span>
-                {net.internet ? <Wifi /> : <WifiOff />}{" "}
-                {net.internet === null
-                  ? "Ağ aranıyor"
-                  : net.internet
-                    ? "Ağ bağlı"
-                    : "Çevrimdışı"}
-              </span>
-              <span className={net.api ? "healthy" : ""}>
-                <HardDrive />{" "}
-                {net.api === null
-                  ? "Kontrol ediliyor"
-                  : net.api
-                    ? "Yerel servis hazır"
-                    : "Servis kapalı"}
-              </span>
-              <RefreshCw />
-            </button>
-            <PhoneLink />
-          </div>
-        </div>
-      </header>
-      <main className="shell">
-        <div className="heading flex flex-wrap items-center justify-between gap-4">
+      {menu()}
+      <main className="shell teacherHome" data-paused={motion.paused}>
+        <div
+          className="teacherIntro heading flex flex-wrap items-center justify-between gap-4"
+          onPointerMove={(e) => {
+            if (motion.paused || motion.reduced || e.pointerType !== "mouse")
+              return;
+            const el = e.currentTarget,
+              box = el.getBoundingClientRect();
+            el.style.setProperty(
+              "--shift-x",
+              ((e.clientX - box.left) / box.width - 0.5) * 14 + "px",
+            );
+            el.style.setProperty(
+              "--shift-y",
+              ((e.clientY - box.top) / box.height - 0.5) * 9 + "px",
+            );
+          }}
+          onPointerLeave={(e) => {
+            e.currentTarget.style.removeProperty("--shift-x");
+            e.currentTarget.style.removeProperty("--shift-y");
+          }}
+        >
           <div>
-            <h1>Ders kaynakları</h1>
-            <p>Dosya yükleyin, fotoğraf çekin veya ders metninizi yazın. Üretim sırasında metin buluta gönderilir. Kişisel bilgi eklemeyin.</p>
+            <h1>
+              Bugün ne <em>hazırlayalım?</em>
+            </h1>
+            <p>
+              Ders materyallerini oluştur, etkinliklerini hazırla ve
+              öğrencilerinle paylaş. Üretim sırasında metin buluta gönderilir. Kişisel bilgi ekleme.
+            </p>
+            <div className="teacherLinks">
+              {phone ? (
+                <button className="button primary" onClick={() => go("create")}>
+                  <Plus />
+                  Etkinlik hazırla
+                </button>
+              ) : (
+                <a className="button primary" href="/atolye/?mod=ogretmen">
+                  <Plus />
+                  Etkinlik hazırla
+                </a>
+              )}
+              <a className="button" href="/atolye/">
+                Çalışma atölyesi <ChevronRight />
+              </a>
+            </div>
           </div>
-          {draft && (
-            <button disabled={busy} onClick={() => reset()}>
-              <Plus />
-              Yeni kaynak
-            </button>
-          )}
+          <campus-picture scene="teacher" aria-hidden="true" />
+          <MotionButton motion={motion} />
         </div>
-        <a className="workshopLink" href="/atolye/">Öğrenme atölyesi <ChevronRight /></a>
         <LessonShortcuts
+          options={items}
+          paused={motion.paused}
+          reduced={motion.reduced}
           busy={busy || opening}
           visit={visit}
           openLibrary={() => navigate(library, true)}
         />
+        {phone && (
+          <p className="phoneNote">
+            Materyaller bu telefona kaydedilir. Sınıfa yayın bilgisayardan
+            yapılır.
+          </p>
+        )}
         {message && <p role="alert">{message}</p>}
         <NetworkNotice />
         <div className="workspace">
-          <div className="editor">
-            <section className="surface">
-              <div className="tabs" role="group" aria-label="Kaynak türü">
+          <div className="editor" id="create">
+            <section className="sourcePicker">
+              <div className="sourceHead">
+                <h2>Kaynak ekle</h2>
+                {draft && (
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    onClick={() => reset()}
+                  >
+                    <Plus />
+                    Yeni kaynak
+                  </button>
+                )}
+              </div>
+              <div
+                className="sourceChoices"
+                role="group"
+                aria-label="Kaynak türü"
+              >
                 {tabs.map(([id, label, icon]) => (
                   <button
                     key={id}
-                    aria-pressed={tab === id}
+                    data-source={id}
+                    data-dragging={id === "file" && drag}
+                    aria-label={label}
+                    aria-controls="sourcePanel"
+                    aria-expanded={expanded && tab === id}
+                    aria-pressed={expanded && tab === id}
+                    onDragOver={
+                      id === "file"
+                        ? (e) => {
+                            e.preventDefault();
+                            setDrag(true);
+                          }
+                        : undefined
+                    }
+                    onDragLeave={() => setDrag(false)}
+                    onDrop={
+                      id === "file"
+                        ? (e) => {
+                            e.preventDefault();
+                            setDrag(false);
+                            setExpanded(true);
+                            if (e.dataTransfer.files.length !== 1)
+                              return setError("Her seferinde bir dosya seçin.");
+                            void choose(e.dataTransfer.files[0]);
+                          }
+                        : undefined
+                    }
                     disabled={busy}
                     onClick={() => {
                       if (tab !== id) void reset(id);
+                      else setExpanded(!expanded);
                     }}
                   >
-                    {icon}
-                    {label}
+                    <span className="sourceSymbol">{icon}</span>
+                    <b>{label}</b>
+                    <small>
+                      {
+                        {
+                          file: "PDF, görsel veya TXT",
+                          camera: "Kitap veya ders notu",
+                          text: "Kendi içeriğini yaz",
+                        }[id]
+                      }
+                    </small>
                   </button>
                 ))}
               </div>
-              <div className="entry">
+              <div
+                id="sourcePanel"
+                hidden={!expanded}
+                className="entry surface"
+                key={tab}
+              >
                 <input
                   type="file"
                   aria-label="Kaynak dosyası"
@@ -394,7 +542,7 @@ export default function Home() {
                       void choose(e.dataTransfer.files[0]);
                     }}
                   >
-                    <Scholar />
+                    <span className="sourceArt" aria-hidden="true" />
                     <h2>
                       <span className="desktopCopy">
                         Dosyanızı buraya bırakın
@@ -454,7 +602,7 @@ export default function Home() {
                     )}
                   </>
                 )}
-                {tab === "camera" && (
+                {expanded && tab === "camera" && (
                   <Camera onFile={(f) => void choose(f, true)} />
                 )}
                 {tab === "text" && (
@@ -502,7 +650,7 @@ export default function Home() {
                     okutun. Taslaklar cihazda kalır.
                   </p>
                 )}
-                {net.ocr === false && (
+                {net.ocr === false && tab !== "text" && (
                   <p className="offline">
                     Fotoğraf ve taranmış PDF için sunucuda Türkçe OCR yapılandırın.
                   </p>
@@ -550,7 +698,7 @@ export default function Home() {
                 )}
               </div>
             </section>
-            <div ref={result} style={{ scrollMarginTop: 16 }}>
+            <div ref={result} style={{ scrollMarginTop: 95 }}>
               {draft && draft.pages.length > 0 && (
                 <Result
                   key={draft.id}
@@ -571,90 +719,101 @@ export default function Home() {
               </p>
             </div>
           </div>
-          <aside>
-            <section className="shelf">
-              <div className="listHead">
-                <h2>
-                  <FolderOpen />
-                  Taslaklarım
-                </h2>
-                <button
-                  className="icon"
-                  aria-label="Taslakları yenile"
-                  title="Taslakları yenile"
-                  onClick={refreshList}
-                >
-                  <RefreshCw />
-                </button>
-              </div>
-              {loading ? (
-                <p className="muted">Taslaklar yükleniyor…</p>
-              ) : storeError ? (
-                <div role="alert">
-                  Tarayıcı depolaması kullanılamıyor. Site izinlerini kontrol
-                  edin.
+          <aside className="shelf continueShelf">
+            <ContinueWork
+              items={items}
+              phone={phone}
+              visit={visit}
+              busy={busy || opening}
+              hasDrafts={!!entries.length}
+              failed={failed}
+            />
+            {(storeError || loading || entries.length > 0) && (
+              <section>
+                <div className="listHead">
+                  <h2>Kaynak taslakları</h2>
+                  <button
+                    className="icon"
+                    aria-label="Taslakları yenile"
+                    title="Taslakları yenile"
+                    onClick={refreshList}
+                  >
+                    <RefreshCw />
+                  </button>
                 </div>
-              ) : entries.length === 0 ? (
-                <div className="empty">
-                  <FolderArt />
-                  <h3>Henüz taslak yok</h3>
-                  <p>Eklediğiniz kaynaklar burada görünür.</p>
-                </div>
-              ) : (
-                <ul>
-                  {entries.slice(0, showAll ? undefined : 5).map((d) => (
-                    <li
-                      key={d.id}
-                      className={d.id === draft?.id ? "current" : ""}
-                    >
-                      <button
-                        className="draft"
-                        onClick={() => load(d)}
-                        disabled={busy}
+                {loading ? (
+                  <p className="muted">Taslaklar yükleniyor…</p>
+                ) : storeError ? (
+                  <div role="alert">
+                    Tarayıcı depolaması kullanılamıyor. Site izinlerini kontrol
+                    edin.
+                  </div>
+                ) : (
+                  <ul>
+                    {entries.slice(0, showAll ? undefined : 5).map((d) => (
+                      <li
+                        key={d.id}
+                        className={d.id === draft?.id ? "current" : ""}
                       >
-                        {d.source === "image" ? <FileImage /> : <FileText />}
-                        <span>
-                          <b>{labelOf(d)}</b>
-                          <small>
-                            {when.format(d.updatedAt)} /{" "}
-                            {d.pages.length
-                              ? d.pages.length + " sayfa"
-                              : "Taslak"}
-                          </small>
-                        </span>
-                      </button>
-                      <button
-                        className="icon"
-                        aria-label={labelOf(d) + " taslağını sil"}
-                        disabled={busy}
-                        onClick={() => setConfirm(d.id)}
-                      >
-                        <Trash2 />
-                      </button>
-                      {confirm === d.id && (
-                        <div className="confirm">
-                          <p>Bu taslak cihazdan silinsin mi?</p>
-                          <button onClick={() => setConfirm("")}>Vazgeç</button>
-                          <button disabled={busy} onClick={() => remove(d.id)}>
-                            Sil
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {entries.length > 5 && (
-                <button className="quiet" onClick={() => setShowAll(!showAll)}>
-                  {showAll ? "Daha az göster" : "Tümünü göster"}
-                </button>
-              )}
-            </section>
-            {!draft && (
+                        <button
+                          className="draft"
+                          onClick={() => load(d)}
+                          disabled={busy}
+                        >
+                          {d.source === "image" ? <FileImage /> : <FileText />}
+                          <span>
+                            <b>{labelOf(d)}</b>
+                            <small>
+                              {when.format(d.updatedAt)} /{" "}
+                              {d.pages.length
+                                ? d.pages.length + " sayfa"
+                                : "Taslak"}
+                            </small>
+                          </span>
+                        </button>
+                        <button
+                          className="icon"
+                          aria-label={labelOf(d) + " taslağını sil"}
+                          disabled={busy}
+                          onClick={() => setConfirm(d.id)}
+                        >
+                          <Trash2 />
+                        </button>
+                        {confirm === d.id && (
+                          <div className="confirm">
+                            <p>Bu taslak cihazdan silinsin mi?</p>
+                            <button onClick={() => setConfirm("")}>
+                              Vazgeç
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() => remove(d.id)}
+                            >
+                              Sil
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {entries.length > 5 && (
+                  <button
+                    className="quiet"
+                    onClick={() => setShowAll(!showAll)}
+                  >
+                    {showAll ? "Daha az göster" : "Tümünü göster"}
+                  </button>
+                )}
+              </section>
+            )}
+            {!draft && entries.length > 0 && (
               <button
                 className="sample"
                 onClick={() => {
                   setTab("text");
+                  setExpanded(true);
+                  reveal("create");
                   patch({ title: "Suyun yolculuğu", raw: example });
                 }}
               >

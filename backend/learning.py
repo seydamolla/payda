@@ -79,6 +79,16 @@ TOPICS_CATALOG = [
                 "goal": "Birinci dereceden bir bilinmeyenli denklemleri kurar ve çözer.",
                 "grades": [7, 8],
             },
+            {
+                "topic": "Doğal Sayılarda Toplama",
+                "goal": "İki doğal sayıyı günlük yaşam örnekleriyle toplar.",
+                "grades": [1, 2, 3, 4],
+            },
+            {
+                "topic": "Fonksiyonlar",
+                "goal": "Verilen bir fonksiyonun bir noktadaki değerini hesaplar.",
+                "grades": [9, 10, 11, 12],
+            },
         ],
     },
     {
@@ -98,6 +108,16 @@ TOPICS_CATALOG = [
                 "topic": "Söz Sanatları",
                 "goal": "Metinde benzetme, kişileştirme ve konuşturma sanatlarını belirler.",
                 "grades": [6, 7, 8],
+            },
+            {
+                "topic": "Heceler ve Sözcükler",
+                "goal": "Bir sözcüğü hecelerine ayırır.",
+                "grades": [1, 2, 3, 4],
+            },
+            {
+                "topic": "Anlatım Biçimleri",
+                "goal": "Bir metindeki anlatım biçimini örnekleriyle belirler.",
+                "grades": [9, 10, 11, 12],
             },
         ],
     },
@@ -119,6 +139,16 @@ TOPICS_CATALOG = [
                 "goal": "Hücrenin temel kısımlarını ve mitoz ile mayoz arasındaki farkları açıklar.",
                 "grades": [7, 8],
             },
+            {
+                "topic": "Canlılar ve Çevre",
+                "goal": "Canlıların temel ihtiyaçlarını tanır.",
+                "grades": [1, 2, 3, 4],
+            },
+            {
+                "topic": "Enerjinin Korunumu",
+                "goal": "Enerji dönüşümlerini günlük hayattan örneklerle açıklar.",
+                "grades": [9, 10, 11, 12],
+            },
         ],
     },
     {
@@ -137,7 +167,17 @@ TOPICS_CATALOG = [
             {
                 "topic": "İletişim ve İnsan İlişkileri",
                 "goal": "Etkili iletişimde empati ve ben dilinin rolünü ayırt eder.",
-                "grades": [6, 7],
+                "grades": [6, 7, 8],
+            },
+            {
+                "topic": "Mahallemizi Tanıyalım",
+                "goal": "Yakın çevresindeki kurumların görevlerini açıklar.",
+                "grades": [1, 2, 3, 4],
+            },
+            {
+                "topic": "Nüfus ve Göç",
+                "goal": "Göçün nedenlerini ve sonuçlarını örneklerle açıklar.",
+                "grades": [9, 10, 11, 12],
             },
         ],
     },
@@ -158,6 +198,16 @@ TOPICS_CATALOG = [
                 "topic": "Simple Past Tense",
                 "goal": "Geçmişte tamamlanmış olayları doğru fiil biçimleriyle ifade eder.",
                 "grades": [7, 8],
+            },
+            {
+                "topic": "Colours and Numbers",
+                "goal": "Renkleri ve sayıları İngilizce ifade eder.",
+                "grades": [1, 2, 3, 4],
+            },
+            {
+                "topic": "Conditionals",
+                "goal": "Koşul cümlelerinde uygun zaman yapısını seçer.",
+                "grades": [9, 10, 11, 12],
             },
         ],
     },
@@ -403,7 +453,8 @@ def advance(state, body):
 
 
 def _generate_from_draft(body: Draft) -> tutor.Lesson:
-    if body.is_topic_only():
+    # Match the teacher queue: supplied notes take priority over a synthetic source.
+    if body.is_topic_only() and len(body.source.strip()) < 3:
         return tutor.generate(
             body.source,
             body.goal,

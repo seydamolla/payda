@@ -1,101 +1,158 @@
 import { useEffect, useState } from "react";
-import { Columns2, LibraryBig, MonitorPlay, Settings2 } from "lucide-react";
-import { listMaterials, waterSource } from "../lib/materials";
+import { ArrowUpRight, BookMarked, RotateCw } from "lucide-react";
+import { Orbit } from "./Orbit";
+import { waterSource } from "../lib/materials";
 import type { Screen } from "../hooks/useStudio";
 
 type Option = { id: string; title: string; approvedAt?: number };
 
 export function LessonShortcuts({
   busy,
+  options,
+  paused,
+  reduced,
   visit,
   openLibrary,
 }: {
   busy: boolean;
+  options?: Option[];
+  paused: boolean;
+  reduced: boolean;
   visit: (screen: Screen, id: string | null) => void;
   openLibrary: () => void;
 }) {
-  const [options, setOptions] = useState<Option[]>();
   const [choice, setChoice] = useState<string>();
-  const [error, setError] = useState(false);
+  const [auto, setAuto] = useState(false);
   useEffect(() => {
-    let active = true;
-    listMaterials()
-      .then((list) => {
-        if (active)
-          setOptions(
-            list.map(({ id, title, approvedAt }) => ({
-              id,
-              title,
-              approvedAt,
-            })),
-          );
-      })
-      .catch(() => {
-        if (active) {
-          setOptions([]);
-          setError(true);
-        }
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      setAuto(localStorage.getItem("payda:teacher-auto") === "1");
+    } catch {}
   }, []);
-  const id = choice ?? options?.[0]?.id ?? "";
+  const id =
+    choice === "" || options?.some((m) => m.id === choice)
+      ? choice
+      : (options?.[0]?.id ?? "");
   const disabled = busy || !options;
   return (
     <>
-      <nav aria-label="Ders araçları" className="lessonShortcuts">
-        <div className="lessonChoice">
-          {options?.length ? (
-            <select
-              aria-label="Materyal seç"
-              value={id}
-              onChange={(e) => setChoice(e.target.value)}
-              disabled={disabled}
-            >
-              {options.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.approvedAt ? "Onaylı" : "Taslak"} · {m.title}
-                </option>
-              ))}
-              <option value="">Örnek · {waterSource.title}</option>
-            </select>
-          ) : (
-            <span>
-              {options
-                ? "Örnek · " + waterSource.title
-                : "Materyaller yükleniyor…"}
-            </span>
-          )}
+      <nav aria-label="Ders araçları" className="studioTools" id="tools">
+        <div className="studioTop">
+          <h2>Ders araçları</h2>
+          <div className="lessonChoice">
+            {options?.length ? (
+              <select
+                aria-label="Materyal seç"
+                value={id}
+                onChange={(e) => setChoice(e.target.value)}
+                disabled={disabled}
+              >
+                {options.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.approvedAt ? "Onaylı" : "Taslak"} · {m.title}
+                  </option>
+                ))}
+                <option value="">Örnek · {waterSource.title}</option>
+              </select>
+            ) : (
+              <span>
+                <BookMarked />
+                {options
+                  ? "Örnek · " + waterSource.title
+                  : "Materyaller yükleniyor…"}
+              </span>
+            )}
+          </div>
         </div>
-        <button
-          disabled={disabled}
-          onClick={() => visit("ders-ayarlari", id || null)}
+        <Orbit
+          label="Öğretmen araçları"
+          paused={paused}
+          reduced={reduced}
+          autoplay={auto}
+          controls={
+            !reduced && (
+              <button
+                className="autoOrbit"
+                aria-pressed={auto}
+                disabled={paused}
+                title={paused ? "Önce hareketi başlat" : "Otomatik dönüş"}
+                onClick={() => {
+                  setAuto(!auto);
+                  try {
+                    localStorage.setItem(
+                      "payda:teacher-auto",
+                      auto ? "0" : "1",
+                    );
+                  } catch {}
+                }}
+              >
+                <RotateCw />
+                Otomatik dönüş
+                <i />
+              </button>
+            )
+          }
         >
-          <Settings2 />
-          Ders ayarları
-        </button>
-        <button
-          disabled={disabled}
-          onClick={() => visit("karsilastirma", id || null)}
-        >
-          <Columns2 />
-          Karşılaştırma
-        </button>
-        <button disabled={disabled} onClick={() => visit("tahta", id || null)}>
-          <MonitorPlay />
-          Mobil tahta
-        </button>
-        <button className="libraryLink" disabled={busy} onClick={openLibrary}>
-          <LibraryBig />
-          Materyallerim
-        </button>
+          {[
+            {
+              name: "Ders ayarları",
+              art: "setup",
+              desc: "Dersi planla",
+              open: () => visit("ders-ayarlari", id || null),
+            },
+            {
+              name: "Karşılaştırma",
+              art: "compare",
+              desc: "İçerikleri incele",
+              open: () => visit("karsilastirma", id || null),
+            },
+            {
+              name: "Mobil tahta",
+              art: "chalk",
+              desc: "Tahtada göster",
+              open: () => visit("tahta", id || null),
+            },
+            {
+              name: "Materyallerim",
+              art: "folder",
+              desc: "Kayıtlarını aç",
+              open: openLibrary,
+            },
+          ].map(({ name, art, open, desc }) => (
+            <button
+              type="button"
+              key={art}
+              data-tool={art}
+              aria-label={name}
+              aria-description={desc}
+              disabled={art === "folder" ? busy : disabled}
+              onClick={open}
+            >
+              <span className="orbitArt" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                {art === "chalk" && (
+                  <svg viewBox="0 0 84 44" className="chalkDrawing">
+                    <path
+                      d="M9 35H73L48 6V31H26L44 11M16 37Q20 43 30 40T48 40T68 39"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="3"
+                      pathLength="1"
+                    />
+                  </svg>
+                )}
+              </span>
+              <span className="subjectName">{name}</span>
+              <small className="toolDesc">{desc}</small>
+              <span className="openCourse">
+                <ArrowUpRight />
+              </span>
+            </button>
+          ))}
+        </Orbit>
       </nav>
-      {error && (
-        <p role="alert">
-          Kayıtlı dersler okunamadı. Örnek dersle devam edebilirsiniz.
-        </p>
-      )}
     </>
   );
 }

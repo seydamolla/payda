@@ -80,6 +80,7 @@ def test_topics_catalog_contains_five_subjects_and_no_questions(c):
     assert names == {"Matematik", "Türkçe", "Fen Bilimleri", "Sosyal Bilgiler", "İngilizce"}
     for item in subjects:
         assert len(item["topics"]) >= 3
+        assert {g for t in item["topics"] for g in t["grades"]} == set(range(1, 13))
         for topic in item["topics"]:
             assert topic["topic"] and topic["goal"]
             assert "?" not in topic["goal"]
@@ -106,6 +107,23 @@ def test_unified_draft_accepts_text_pdf_camera(c, monkeypatch, mode):
     assert res.status_code == 200, res.text
     assert captured["source"] == payload["source"]
     assert res.json()["generation_method"] == "llm"
+
+
+def test_solo_topic_uses_provided_notes(c, monkeypatch):
+    client, _ = c
+    seen = []
+    def generate(source, goal, *, grade_level):
+        seen.append((source, goal, grade_level))
+        return _llm_lesson()
+
+    monkeypatch.setattr(tutor, "generate", generate)
+    notes = "100 TL önce %20 artar sonra yeni tutar %20 azalır."
+    result = client.post(R + "/solo", json={
+        "source_mode": "topic", "source": notes, "grade_level": 7,
+        "subject": "Matematik", "topic": "Yüzdeler", "goal": "Yüzde hesabı",
+    })
+    assert result.status_code == 200
+    assert seen == [(notes, "Yüzde hesabı", 7)]
 
 
 def test_draft_validation_for_topic_vs_text():

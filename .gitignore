@@ -31,6 +31,8 @@ Thumbs.db
 *.traineddata
 uploads/
 frontend/public/pdf.worker.js
+frontend/public/manrope-*.woff2
+frontend/public/lora-*.woff2
 backend/.data/
 .expo/
 .ruff_cache/

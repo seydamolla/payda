@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const dir = process.env.PAYDA_FIXTURES || "test-results";
-const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
+const url = new URL("/?alan=ogretmen", process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/").href;
 const out = process.env.PAYDA_SHOTS;
 
 function generation(id) {

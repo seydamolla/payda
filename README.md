@@ -10,7 +10,20 @@ Python 3.12 ve Node.js ile depo kökünde çalıştırın.
 .\start.ps1
 ```
 
-Web adresi http://127.0.0.1:8231/ ve [API belgesi](http://127.0.0.1:8231/docs). İlk kurulum paketleri indirir. AI için Ollama üzerinde yerel bir metin modeli gerekir. Web, atölye ve mobil servis kurulu modeller arasından öncelikle `qwen3:4b-instruct` modelini seçer. Başka bir kurulu modeli seçmek için `PAYDA_MODEL` ayarını kullanın. Model durumu üretim başlarken kontrol edilir. Hazır atölye örneği model gerektirmez. Fotoğraf ve taranmış PDF için Tesseract ve tur.traineddata gerekir. Metin girişi ve metin katmanlı PDF bunlardan bağımsızdır.
+Web adresi http://127.0.0.1:8231/ ve [API belgesi](http://127.0.0.1:8231/docs). İlk kurulum paketleri indirir. AI için Ollama üzerinde yerel bir metin modeli gerekir. Model durumu üretim başlarken kontrol edilir. Hazır atölye örneği model gerektirmez. Fotoğraf ve taranmış PDF için Tesseract ve tur.traineddata gerekir. Metin girişi ve metin katmanlı PDF bunlardan bağımsızdır.
+
+### Yerel model kurulumu
+
+```shell
+ollama pull qwen3:8b
+ollama pull bge-m3:latest
+```
+
+Web, atölye ve mobil servis metin üretiminde önce `qwen3:8b`, kaynak sıralama ve benzerlik kontrolünde önce `bge-m3:latest` kullanır. Bunlar yoksa kurulu `qwen3:4b-instruct` ve `qwen3-embedding:0.6b` tercih edilir. Uygulama kendiliğinden model indirmez. Sunucu `http://127.0.0.1:11434` adresinde çalışmalıdır.
+
+Başka bir kurulu modeli seçmek için backend'i başlatmadan önce `PAYDA_MODEL` veya `PAYDA_EMBED_MODEL` ayarlayın. Boş `PAYDA_EMBED_MODEL` anlamsal aramayı kapatır. Uzun kaynakların seçimi için bir embedding modeli gerekir.
+
+RTX 4060 8 GB için kısa isteklerde hedef 4096 token. Büyük isteklerde metni kesmemek için bağlam 8192'ye çıkabilir. Bu durumda Ollama modelleri sırayla yükleyebilir. Gecikmeyi azaltmak için kaynakları bölün veya tek seferde daha az soru isteyin.
 
 ## Öğrenme atölyesi
 

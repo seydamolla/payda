@@ -196,6 +196,7 @@ def test_model_manager_recommends_for_rtx_4060_and_low_ram() -> None:
     assert any(r.family == "qwen" and r.role == "primary" for r in recs)
 
     opts = manager.build_runtime_options(hardware=hw)
+    assert manager.build_runtime_options(hardware=hw, low_memory=False).num_ctx == 4096
     assert opts.num_ctx == 3072
     assert opts.num_gpu == 99
     assert opts.keep_alive == "3m"

@@ -2,7 +2,7 @@
 
 Generates strictly labeled synthetic student answer paths against the
 rule-based classroom API (`backend.learning`) using a synthetic test fixture.
-Never calls Ollama or any LLM, and never represents real student/teacher data.
+Never calls Groq or any LLM, and never represents real student/teacher data.
 """
 
 from __future__ import annotations

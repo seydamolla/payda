@@ -1,19 +1,11 @@
-"""Local, bounded retrieval. Cache keys and logs never contain the lesson text."""
-from collections import OrderedDict
+"""Bounded lexical source retrieval without inference services."""
+from collections import Counter
 from dataclasses import dataclass
-from hashlib import sha256
-import logging
-from math import fsum, isfinite, sqrt
-import os
+from math import fsum, log, sqrt
 import re
-from threading import Lock
 
-from .ollama_client import OllamaClient, OllamaError
+from ..quality.semantic_checker import _content_words
 
-logger = logging.getLogger(__name__)
-_CACHE = OrderedDict()
-_LOCK = Lock()
-MAX_VECTORS = 256
 MAX_SOURCE = 60_000
 WINDOW = 800
 
@@ -41,74 +33,38 @@ def split_source(source: str) -> list[Passage]:
     return parts
 
 
-def _unit(row):
-    norm = sqrt(fsum(x*x for x in row))
-    if not norm or not isfinite(norm):
-        raise ValueError("Geçersiz kaynak vektörü.")
-    return tuple(x / norm for x in row)
-
-
-def vectors(client, model, texts):
-    """Cache normalized embeddings by host, model and digest. Never retain source strings."""
-    keys = [(client.base_url, model, sha256(t.encode()).digest()) for t in texts]
-    hits, missing = {}, {}
-    with _LOCK:
-        for key, text in zip(keys, texts):
-            if key in _CACHE:
-                hits[key] = _CACHE[key]
-                _CACHE.move_to_end(key)
-            else:
-                missing[key] = text
-    pending = list(missing)
-    for start in range(0, len(pending), 16):
-        batch = pending[start:start + 16]
-        rows = client.embed(model, [missing[k] for k in batch])
-        fresh = {k: _unit(row) for k, row in zip(batch, rows, strict=True)}
-        hits.update(fresh)
-        with _LOCK:
-            _CACHE.update(fresh)
-            while len(_CACHE) > MAX_VECTORS:
-                _CACHE.popitem(last=False)
-    return [hits[k] for k in keys]
-
-
-def cosine(a, b):
-    return fsum(x*y for x, y in zip(a, b, strict=True))
-
-
-def select_embedding_model(installed):
-    """Prefer BGE-M3. An explicit override (including disabling) takes precedence."""
-    configured = os.getenv("PAYDA_EMBED_MODEL")
-    choices = ("bge-m3:latest", "qwen3-embedding:0.6b") if configured is None else (configured.strip(),)
-    for choice in choices:
-        if choice and "cloud" not in choice.lower():
-            for name in installed:
-                if name.removesuffix(":latest") == choice.removesuffix(":latest"):
-                    return name
-    return None
+def _terms(text):
+    # Match Turkish inflections with the same limited prefix tolerance as
+    # source evidence checks, keeping short words and numeric facts intact.
+    return Counter([word[:4] for word in _content_words(text)] + re.findall(r"\d+(?:[.,/]\d+)?", text))
 
 
 def ranking(client, passages, goal, installed=None):
-    if len(passages) < 2:
+    if not passages:
         return None
-    try:
-        model = select_embedding_model(installed if installed is not None else client.list_model_names())
-        if not model:
-            return None
-        query, *rows = vectors(client, model, [goal, *(p.text for p in passages)])
-        scores = [cosine(query, row) for row in rows]
-        return sorted(range(len(rows)), key=scores.__getitem__, reverse=True)
-    except (OllamaError, ValueError):
-        logger.warning("Yerel kaynak sıralaması kullanılamıyor.")
+    query = _terms(goal)
+    rows = [_terms(p.text) for p in passages]
+    lengths = [sum(row.values()) for row in rows]
+    avg_length = sum(lengths) / len(rows) or 1
+    frequencies = Counter(term for row in rows for term in row if term in query)
+    weights = {term: log(1 + (len(rows) - n + 0.5) / (n + 0.5)) for term, n in frequencies.items()}
+    scores = []
+    for row, length in zip(rows, lengths):
+        norm = 1.2 * (0.25 + 0.75 * length / avg_length)
+        scores.append(fsum(weights[t] * row[t] * 2.2 / (row[t] + norm) for t in weights if row[t]))
+    if not any(scores):
         return None
+    return sorted(range(len(rows)), key=scores.__getitem__, reverse=True)
 
 
-def retrieve(client, passages, goal, budget, installed=None):
+def retrieve(client, passages, goal, budget, installed=None, *, allow_unmatched=False):
     order = ranking(client, passages, goal, installed)
     if sum(len(p.text) + 1 for p in passages) <= budget:
         return passages, order
+    if not order and allow_unmatched:
+        order = list(range(len(passages)))
     if not order:
-        raise ValueError("Uzun kaynak için yerel embedding modeli gerekli. Metni bölün veya modeli kurun.")
+        raise ValueError("Uzun kaynakta hedefle örtüşen bölüm bulunamadı. Metni veya öğrenme hedefini daraltın.")
     # Preserve neighboring context when a sentence starts with a pronoun.
     focus = order[:3]
     adjacent = [j for i in focus for j in (i-1, i+1)
@@ -127,7 +83,7 @@ def retrieve(client, passages, goal, budget, installed=None):
     return [passages[i] for i in sorted(selected)], order
 
 
-def source_context(client: OllamaClient, source: str, goal: str, installed=None):
+def source_context(client, source: str, goal: str, installed=None):
     passages = split_source(source)
     full = len(source) <= 4500
     if full:
@@ -147,7 +103,7 @@ def source_context(client: OllamaClient, source: str, goal: str, installed=None)
     return context
 
 
-def select_blocks(client, blocks, goal):
+def select_blocks(client, blocks, goal, *, allow_unmatched=False):
     """Keep stable original block IDs even for long single-block uploads."""
     blocks = [b for b in blocks if b.included and b.text.strip()]
     if not blocks:
@@ -157,7 +113,7 @@ def select_blocks(client, blocks, goal):
     if sum(len(b.text) for b in blocks) <= 6000:
         return blocks
     passages = [Passage(b.id, p.text) for b in blocks for p in split_source(b.text)]
-    selected, _ = retrieve(client, passages, goal, 5900)
+    selected, _ = retrieve(client, passages, goal, 5900, allow_unmatched=allow_unmatched)
     grouped = {}
     for p in selected:
         grouped.setdefault(p.block_id, []).append(p.text)
@@ -165,14 +121,15 @@ def select_blocks(client, blocks, goal):
 
 
 def similar_pairs(client, installed, prompts):
-    """Flag close paraphrases for human review. Plain intentionally repeats initial."""
-    model = select_embedding_model(installed)
-    if not model:
-        return []
-    try:
-        rows = vectors(client, model, list(prompts.values()))
-        return [f"{a} ve {b} benzer olabilir. Bağlamları inceleyin."
-                for i, a in enumerate(prompts) for j, b in enumerate(prompts)
-                if i < j and cosine(rows[i], rows[j]) >= 0.94]
-    except (OllamaError, ValueError):
-        return ["Anlamsal tekrar kontrolü yapılamadı. Soruları karşılaştırın."]
+    """Flag close lexical duplicates for human review."""
+    rows = [_terms(prompt) for prompt in prompts.values()]
+    norms = [sqrt(fsum(count * count for count in row.values())) for row in rows]
+    notes = []
+    for i, a in enumerate(prompts):
+        for j, b in enumerate(prompts):
+            if i >= j or not norms[i] or not norms[j]:
+                continue
+            score = fsum(count * rows[j][word] for word, count in rows[i].items()) / (norms[i] * norms[j])
+            if score >= 0.94:
+                notes.append(f"{a} ve {b} benzer olabilir. Bağlamları inceleyin.")
+    return notes

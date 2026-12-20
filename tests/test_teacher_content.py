@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend import tutor
-from backend.ai import OllamaError
+from backend.ai import CloudError
 
 
 CONTEXT = {
@@ -29,7 +29,7 @@ def stub(monkeypatch):
         responses = iter(replies)
         requests = []
 
-        class FakeOllama:
+        class FakeCloudClient:
             def __init__(self, **kwargs):
                 pass
 
@@ -39,9 +39,6 @@ def stub(monkeypatch):
             def __exit__(self, *args):
                 return False
 
-            def list_model_names(self):
-                return ["qwen3:8b"]
-
             def generate_structured(self, **kwargs):
                 requests.append(kwargs)
                 response = next(responses)
@@ -49,7 +46,9 @@ def stub(monkeypatch):
                     raise response
                 return kwargs["response_model"].model_validate(response), SimpleNamespace()
 
-        monkeypatch.setattr(tutor, "OllamaClient", FakeOllama)
+        monkeypatch.setattr(tutor, "CloudClient", FakeCloudClient)
+        monkeypatch.setattr(tutor, "_model", lambda client, **kw: "test")
+        monkeypatch.setattr(tutor, "review_questions", lambda *args, **kwargs: None)
         return requests
 
     return install
@@ -78,6 +77,7 @@ def test_question_returns_exact_contract_and_includes_requested_focus(stub):
     assert prompt["odak"] == "Yanlış taban"
     assert prompt["seviye"] == "kolay"
     assert prompt["kacinilacak_sorular"] == avoid
+    assert "tamamlanan" not in prompt and "oncelikli_yanilgilar" not in prompt
 
 
 @pytest.mark.parametrize("invalid", [
@@ -218,7 +218,7 @@ def test_hint_may_not_end_mid_sentence(stub):
 def test_unavailable_model_is_503_without_repair(stub):
     from backend import teacher_content
 
-    requests = stub(OllamaError("Connection unavailable"))
+    requests = stub(CloudError("Connection unavailable"))
     with pytest.raises(HTTPException) as exc:
         teacher_content.reteach(CONTEXT)
     assert exc.value.status_code == 503

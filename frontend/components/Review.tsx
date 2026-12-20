@@ -149,7 +149,7 @@ export function Review({
       : m.origin === "manual"
         ? "Öğretmen içeriği"
         : m.origin === "queue"
-          ? `Yerel AI · Revizyon ${m.serverRevision}`
+          ? `Bulut AI · Revizyon ${m.serverRevision}`
           : "JSON dosyasından aktarıldı";
   useEffect(() => {
     const area = source.current;
@@ -450,7 +450,7 @@ export function Review({
           ) : (
             <p className="mlIntro">
               Bu kaynak için henüz soru yok. Soruları kendiniz ekleyebilir,
-              yerel AI ile üretebilir veya JSON dosyasından yükleyebilirsiniz.
+              yapay zekâ ile üretebilir veya JSON dosyasından yükleyebilirsiniz.
             </p>
           )}
           {!first && (
@@ -541,7 +541,7 @@ export function Review({
       {boardError && <p role="alert">{boardError}</p>}
       {generating && (
         <Dialog
-          title="Yerel AI ile üret"
+          title="Bulut AI ile üret"
           busy={busy}
           close={() => setGenerating(false)}
         >

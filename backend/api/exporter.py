@@ -13,6 +13,7 @@ from typing import Any
 
 import pymupdf
 
+from backend.documents.document_parser import processing_slot
 from backend.ai.schemas import GeneratedVariant, VariantKind
 
 from .schemas import ExportKind, ProjectModel
@@ -33,6 +34,7 @@ def _find_unicode_font() -> str | None:
     return None
 
 
+@processing_slot()
 def _render_lines_to_pdf(
     output_path: Path,
     title: str,

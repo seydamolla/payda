@@ -176,7 +176,7 @@ class ConceptExtractionResult(BaseModel):
 
 
 class LLMItemDraft(BaseModel):
-    """Raw structured item schema requested from Ollama JSON output."""
+    """Raw structured item schema requested from model JSON output."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -202,7 +202,7 @@ class LLMItemDraft(BaseModel):
 
 
 class LLMVariantDraft(BaseModel):
-    """Structured batch response expected from Ollama for a single variant."""
+    """Structured batch response expected from a model for a single variant."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -271,65 +271,15 @@ class GenerationOutput(BaseModel):
     telemetry: list[GenerationTelemetry] = Field(default_factory=list)
 
 
-class HardwareProfile(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    gpu_available: bool
-    gpu_name: str | None = None
-    vram_total_mb: int | None = None
-    vram_free_mb: int | None = None
-    cuda_version: str | None = None
-    driver_version: str | None = None
-    ram_total_gb: float
-    ram_available_gb: float
-    cpu_logical_cores: int
-
-
-class ModelRecommendation(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    model_name: str
-    family: Literal["qwen", "gemma", "other"]
-    size_hint_gb: float
-    turkish_rating: Literal["strong", "good", "fair"]
-    role: Literal["primary", "fast_fallback", "installed_local"]
-    reason: str
-    recommended_num_ctx: int = Field(ge=1024, le=16384)
-    recommended_num_gpu: int = Field(ge=0)
-    recommended_keep_alive: str = "5m"
-
-
-class OllamaRuntimeOptions(BaseModel):
-    """Tuning parameters sent to Ollama /api/generate or /api/chat."""
+class RuntimeOptions(BaseModel):
+    """Generation temperature, sampling and output-token limits."""
 
     model_config = ConfigDict(extra="forbid")
 
     temperature: float = Field(ge=0.0, le=2.0, default=0.3)
     top_p: float = Field(ge=0.0, le=1.0, default=0.9)
-    num_ctx: int = Field(ge=512, le=32768, default=4096)
     num_predict: int = Field(ge=128, le=8192, default=2048)
-    num_gpu: int | None = Field(default=None, ge=0)
-    num_thread: int | None = Field(default=None, ge=1)
-    num_batch: int | None = Field(default=None, ge=32, le=2048)
-    keep_alive: str = "5m"
     seed: int | None = None
-
-    def to_ollama_options(self) -> dict[str, int | float]:
-        opts: dict[str, int | float] = {
-            "temperature": self.temperature,
-            "top_p": self.top_p,
-            "num_ctx": self.num_ctx,
-            "num_predict": self.num_predict,
-        }
-        if self.num_gpu is not None:
-            opts["num_gpu"] = self.num_gpu
-        if self.num_thread is not None:
-            opts["num_thread"] = self.num_thread
-        if self.num_batch is not None:
-            opts["num_batch"] = self.num_batch
-        if self.seed is not None:
-            opts["seed"] = self.seed
-        return opts
 
 
 class BenchmarkCaseResult(BaseModel):
@@ -350,12 +300,6 @@ class BenchmarkCaseResult(BaseModel):
     tokens_per_second: float = Field(ge=0.0)
     prompt_tokens: int = Field(ge=0, default=0)
     eval_tokens: int = Field(ge=0, default=0)
-    ram_used_before_gb: float = Field(ge=0.0, default=0.0)
-    ram_used_after_gb: float = Field(ge=0.0, default=0.0)
-    ram_peak_delta_mb: float = 0.0
-    vram_used_before_mb: int | None = None
-    vram_used_after_mb: int | None = None
-    vram_peak_delta_mb: int | None = None
     error: str | None = None
 
 
@@ -371,6 +315,4 @@ class ModelBenchmarkSummary(BaseModel):
     avg_turkish_quality_score: float
     avg_concept_coverage_score: float
     forbidden_term_violations: int
-    max_ram_delta_mb: float
-    max_vram_delta_mb: int | None = None
     results: list[BenchmarkCaseResult]

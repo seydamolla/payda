@@ -1,4 +1,4 @@
-// End-to-end live full-stack Playwright test: Chrome <-> real FastAPI backend <-> mocked local Ollama.
+// End-to-end live full-stack Playwright test: Chrome <-> real FastAPI backend <-> mocked Groq and Gemini.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const { spawn, execFileSync } = require("node:child_process");
@@ -50,11 +50,11 @@ def fake_generate(source, goal, **kwargs):
     lesson.source_id = "e2e-source"
     return lesson
 
-class FakeOllama:
+class FakeCloud:
     def __init__(self, *a, **kw): pass
     def __enter__(self): return self
     def __exit__(self, *a): return False
-    def list_model_names(self): return ["qwen3:8b"]
+    def list_model_names(self): return ["mock-groq"]
     def generate_structured(self, **kwargs):
         schema = kwargs["response_model"]
         fields = set(schema.model_fields)
@@ -103,7 +103,9 @@ class FakeOllama:
         }), SimpleNamespace()
 
 tutor.generate = fake_generate
-tutor.OllamaClient = FakeOllama
+tutor.CloudClient = FakeCloud
+tutor._model = lambda client, **kw: "mock-groq"
+tutor.review_questions = lambda *a, **kw: None
 tutor.synthesize_topic_source = lambda *a, **kw: (
     "Ardışık yüzde değişimlerinde her oran bir önceki ara fiyat üzerinden hesaplanır.\\n\\n"
     "Bir ürüne önce zam yapıldığında yeni ara tutar başlangıç tutarından büyük olur.\\n\\n"

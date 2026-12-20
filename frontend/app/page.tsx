@@ -318,7 +318,7 @@ export default function Home() {
         <div className="heading flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1>Ders kaynakları</h1>
-            <p>Dosya yükleyin, fotoğraf çekin veya ders metninizi yazın.</p>
+            <p>Dosya yükleyin, fotoğraf çekin veya ders metninizi yazın. Üretim sırasında metin buluta gönderilir. Kişisel bilgi eklemeyin.</p>
           </div>
           {draft && (
             <button disabled={busy} onClick={() => reset()}>
@@ -504,8 +504,7 @@ export default function Home() {
                 )}
                 {net.ocr === false && (
                   <p className="offline">
-                    Türkçe OCR kapalı. Fotoğraf ve taranmış PDF için Tesseract
-                    kurulumu gerekli.
+                    Fotoğraf ve taranmış PDF için sunucuda Türkçe OCR yapılandırın.
                   </p>
                 )}
                 {draft && (

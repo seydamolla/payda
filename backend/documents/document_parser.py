@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from time import monotonic
 from threading import Lock
 from typing import Iterable
@@ -12,6 +13,17 @@ from .text_cleaner import clean, decode_txt, warnings_for
 
 # One local extraction at a time. PyMuPDF must not be called concurrently.
 _processing_lock = Lock()
+
+
+@contextmanager
+def processing_slot():
+    """Serialize document processing, including legacy media routes."""
+    if not _processing_lock.acquire(timeout=2):
+        raise DocumentError("Başka bir belge işleniyor. Kısa süre sonra tekrar deneyin.", 429)
+    try:
+        yield
+    finally:
+        _processing_lock.release()
 
 
 def _assemble(source: Iterable[tuple[str, str]], deadline: float) -> dict:
@@ -40,15 +52,11 @@ def parse_document(data: bytes, filename: str, rotation: int = 0,
     if ext == ".txt":
         raw = decode_txt(data)
         return parse_text(raw)
-    if not _processing_lock.acquire(timeout=2):
-        raise DocumentError("Başka bir belge işleniyor. Kısa süre sonra tekrar deneyin.", 429)
-    try:
+    with processing_slot():
         if ext == ".pdf":
             return _assemble(extract_pages(data, deadline), deadline)
         image = prepare_image(data, ext, rotation, crop)
         return _assemble([(read_image(image, deadline), "ocr")], deadline)
-    finally:
-        _processing_lock.release()
 
 
 def parse_text(text: str) -> dict:

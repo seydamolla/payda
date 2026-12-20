@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import insert, select, update
 
 from . import database as db, generation, review, planning
+from .ai.cloud_client import CloudError
 from .database import Jobs, Projects, now
 from .schemas import Revision
 
@@ -53,7 +54,7 @@ def enqueue(conn, pid, body, key):
         raise HTTPException(422, "Önce seçilen kaynak bloklarını onaylayın.")
     review.validate_target(project, payload)
     if sum(len(b["text"]) for b in selected(project)) > 10000:
-        raise HTTPException(422, "Yerel üretim için daha kısa bir bölüm seçin.")
+        raise HTTPException(422, "Üretim için daha kısa bir bölüm seçin.")
     planning.create(payload, selected(project))
     jid, stamp = str(uuid4()), now()
     conn.execute(
@@ -260,9 +261,9 @@ class Worker:
                 )
             except generation.ModelUnavailable as exc:
                 self.change(job.id, status="FAILED", error_message=str(exc))
-            except httpx.HTTPError:
+            except (CloudError, httpx.HTTPError):
                 self.change(
-                    job.id, status="FAILED", error_message="Yerel model yanıt vermedi."
+                    job.id, status="FAILED", error_message="Bulut hizmeti kullanılamıyor. API anahtarlarını, kotayı ve bağlantıyı kontrol edin."
                 )
             except Exception as exc:
                 logger.error("Job %s: %s", job.id, type(exc).__name__)

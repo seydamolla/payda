@@ -1,4 +1,4 @@
-"""Offline unit tests for PAYDA V4 Local AI Engine (backend/ai)."""
+"""Offline unit tests for PAYDA V4 Cloud AI Engine (backend/ai)."""
 
 from __future__ import annotations
 
@@ -13,13 +13,9 @@ from backend.ai import (
     ContentGenerator,
     GeneratedItem,
     GenerationRequest,
-    HardwareProfile,
-    ModelBenchmark,
-    ModelManager,
-    OllamaClient,
-    OllamaGenerateResult,
-    OllamaOfflineSecurityError,
-    OllamaResponseError,
+    CloudClient,
+    CloudGenerateResult,
+    CloudResponseError,
     PromptEngine,
     RetryExhaustedError,
     RetryManager,
@@ -27,8 +23,7 @@ from backend.ai import (
     VariantSupportConfig,
     find_forbidden_terms,
 )
-from backend.ai.model_benchmark import score_concept_coverage, score_turkish_quality
-from backend.ai.ollama_client import extract_json_payload
+from backend.ai.cloud_client import extract_json_payload
 from backend.ai.schemas import SourceRef
 
 
@@ -136,76 +131,37 @@ def _sample_variant_json(
     )
 
 
-def _mock_ollama_client(responses: list[str]) -> OllamaClient:
+def _mock_cloud_client(responses: list[str]) -> CloudClient:
     queue = list(responses)
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": "qwen2.5-coder:7b"}]})
-        if request.url.path == "/api/generate":
+        if request.url.host == "api.groq.com":
+            prompt = json.loads(request.content)["messages"][-1]["content"]
+            if "Bağımsız bir öğretmen" in prompt:
+                questions = json.JSONDecoder().raw_decode(prompt[prompt.index('{"source":'):])[0]["questions"]
+                content = json.dumps({"reviews": [
+                    {"index": i+1, "correct": True, "appropriate": True, "feedback": ""}
+                    for i in range(len(questions))
+                ]})
+            else:
+                content = queue.pop(0) if queue else "{}"
+            return httpx.Response(200, json={
+                "model": "mock-groq", "choices": [{"finish_reason": "stop", "message": {"content": content}}],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 180},
+            })
+        if request.url.host == "generativelanguage.googleapis.com" and request.url.path.endswith(":generateContent"):
             content = queue.pop(0) if queue else "{}"
-            return httpx.Response(
-                200,
-                json={
-                    "model": "qwen2.5-coder:7b",
-                    "response": content,
-                    "prompt_eval_count": 120,
-                    "eval_count": 180,
-                    "eval_duration": 3_000_000_000,
-                    "load_duration": 100_000_000,
-                    "total_duration": 3_500_000_000,
-                },
-            )
-        return httpx.Response(404, json={"error": "not found"})
+            return httpx.Response(200, json={"candidates": [{"finishReason": "STOP", "content": {
+                "parts": [{"text": content}]}}]})
+        return httpx.Response(404)
 
-    transport = httpx.MockTransport(handler)
-    http_client = httpx.Client(transport=transport, base_url="http://127.0.0.1:11434")
-    return OllamaClient(http_client=http_client)
-
-
-def test_ollama_client_blocks_remote_url_and_offline_pull() -> None:
-    with pytest.raises(OllamaOfflineSecurityError):
-        OllamaClient(base_url="https://api.example.com")
-
-    client = _mock_ollama_client([])
-    with pytest.raises(OllamaOfflineSecurityError):
-        client.pull_model("qwen2.5:7b")
+    return CloudClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+                       groq_api_key="fake", gemini_api_key="fake", groq_model="mock-groq")
 
 
 def test_extract_json_payload_handles_fences_and_surrounding_text() -> None:
     raw = 'İşte çıktı:\n```json\n{"ok": true}\n```\nBitti.'
     assert json.loads(extract_json_payload(raw)) == {"ok": True}
-
-
-def test_model_manager_recommends_for_rtx_4060_and_low_ram() -> None:
-    hw = HardwareProfile(
-        gpu_available=True,
-        gpu_name="NVIDIA GeForce RTX 4060 Laptop GPU",
-        vram_total_mb=8188,
-        vram_free_mb=8000,
-        cuda_version="13.5",
-        driver_version="621.47",
-        ram_total_gb=15.71,
-        ram_available_gb=3.5,
-        cpu_logical_cores=28,
-    )
-    manager = ModelManager()
-    recs = manager.recommend_models(hardware=hw, installed_models=["qwen2.5-coder:7b"])
-    assert recs[0].model_name == "qwen2.5-coder:7b"
-    assert recs[0].role == "installed_local"
-    assert any(r.family == "qwen" and r.role == "primary" for r in recs)
-
-    opts = manager.build_runtime_options(hardware=hw)
-    assert manager.build_runtime_options(hardware=hw, low_memory=False).num_ctx == 4096
-    assert opts.num_ctx == 3072
-    assert opts.num_gpu == 99
-    assert opts.keep_alive == "3m"
-
-    best = manager.select_best_available_model(
-        hardware=hw,
-        installed_models=["qwen2.5-coder:7b", "qwen2.5:7b-instruct-q4_K_M"],
-    )
-    assert best == "qwen2.5:7b-instruct-q4_K_M"
 
 
 def test_terminology_guard_matches_mobile_rules() -> None:
@@ -221,9 +177,9 @@ def test_retry_manager_repairs_invalid_output_and_raises_when_exhausted() -> Non
     retry = RetryManager(max_attempts=3, base_backoff_seconds=0.0, sleep_fn=lambda _: None)
     seen_feedback: list[str | None] = []
 
-    def flaky_call(attempt: int, feedback: str | None) -> tuple[str, OllamaGenerateResult]:
+    def flaky_call(attempt: int, feedback: str | None) -> tuple[str, CloudGenerateResult]:
         seen_feedback.append(feedback)
-        meta = OllamaGenerateResult(
+        meta = CloudGenerateResult(
             model="test",
             content="ok",
             duration_ms=50.0,
@@ -234,7 +190,7 @@ def test_retry_manager_repairs_invalid_output_and_raises_when_exhausted() -> Non
             total_duration_ns=500_000_000,
         )
         if attempt == 1:
-            raise OllamaResponseError("bad json")
+            raise CloudResponseError("bad json", retryable=True)
         return ("kolay soru" if attempt == 2 else "uygun soru", meta)
 
     value, telemetry, warnings = retry.run_with_repair(
@@ -254,18 +210,18 @@ def test_retry_manager_repairs_invalid_output_and_raises_when_exhausted() -> Non
         retry.run_with_repair(
             model="test",
             operation_name="always_fail",
-            call_fn=lambda _a, _f: (_ for _ in ()).throw(OllamaResponseError("boom")),
+            call_fn=lambda _a, _f: (_ for _ in ()).throw(CloudResponseError("boom", retryable=True)),
         )
 
 
 def test_concept_extractor_normalizes_invalid_block_ids() -> None:
-    client = _mock_ollama_client([_sample_concept_json(block_id="blk-missing"), _sample_concept_json(block_id="blk-1")])
+    client = _mock_cloud_client([_sample_concept_json(block_id="blk-missing"), _sample_concept_json(block_id="blk-1")])
     extractor = ConceptExtractor(
         client=client,
         retry_manager=RetryManager(max_attempts=2, base_backoff_seconds=0.0, sleep_fn=lambda _: None),
     )
     res, telemetry, warnings = extractor.extract(
-        model="qwen2.5-coder:7b",
+        model="mock-groq",
         subject="Matematik",
         grade_level=5,
         source_blocks=_make_source_blocks(),
@@ -277,7 +233,7 @@ def test_concept_extractor_normalizes_invalid_block_ids() -> None:
 
 
 def test_content_generator_full_flow_and_student_safe_stripping() -> None:
-    client = _mock_ollama_client(
+    client = _mock_cloud_client(
         [
             _sample_concept_json(block_id="blk-1"),
             _sample_variant_json(count=2, with_supports=False, second_language_note=None),
@@ -312,7 +268,7 @@ def test_content_generator_full_flow_and_student_safe_stripping() -> None:
         second_language="en",
     )
 
-    output = generator.generate(req, model="qwen2.5-coder:7b")
+    output = generator.generate(req, model="mock-groq")
     assert len(output.variants) == 2
     assert output.concept_analysis is not None
     assert "supported" in output.second_language_notes
@@ -356,7 +312,7 @@ def test_content_generator_preserves_locked_items_on_regeneration() -> None:
         is_locked=False,
     )
 
-    client = _mock_ollama_client([_sample_variant_json(count=1, with_supports=False)])
+    client = _mock_cloud_client([_sample_variant_json(count=1, with_supports=False)])
     generator = ContentGenerator(client=client)
 
     # Attempting to regenerate a locked item must raise
@@ -373,7 +329,7 @@ def test_content_generator_preserves_locked_items_on_regeneration() -> None:
                 target_variant_kind="standard",
                 locked_items={"standard": [locked, unlocked]},
             ),
-            model="qwen2.5-coder:7b",
+            model="mock-groq",
         )
 
     output = generator.generate(
@@ -388,7 +344,7 @@ def test_content_generator_preserves_locked_items_on_regeneration() -> None:
             target_variant_kind="standard",
             locked_items={"standard": [locked, unlocked]},
         ),
-        model="qwen2.5-coder:7b",
+        model="mock-groq",
     )
     items = output.variants[0].items
     assert items[0].prompt == "Kilitli soru metni."
@@ -397,33 +353,12 @@ def test_content_generator_preserves_locked_items_on_regeneration() -> None:
     assert items[1].prompt != "Yenilenecek eski soru."
 
 
-def test_model_benchmark_multi_subject_and_report() -> None:
-    cases = PromptEngine.build_benchmark_cases()[:2]
-    client = _mock_ollama_client(
-        [
-            _sample_variant_json(count=2, block_id=f"blk-{cases[0]['case_id']}"),
-            _sample_variant_json(count=2, block_id=f"blk-{cases[1]['case_id']}"),
-        ]
-    )
-    bench = ModelBenchmark(client=client)
-    summaries = bench.compare_models(["qwen2.5-coder:7b"], cases=cases)
-    assert len(summaries) == 1
-    assert summaries[0].cases_run == 2
-    assert summaries[0].json_valid_rate == 1.0
-    assert summaries[0].forbidden_term_violations == 0
-
-    report = bench.format_markdown_report(summaries)
-    assert "qwen2.5-coder:7b" in report
-    assert score_turkish_quality("Öğrenci verilen kesir problemini adım adım ve düzenli biçimde çözer.") > 40
-    assert score_concept_coverage("Kesir ve payda hesabı ile kalan tepsi", ["kesir", "payda", "tepsi"]) == 100.0
-
-
 @pytest.mark.parametrize("refs", [[], ["missing"]])
 def test_unlinked_concepts_stay_unlinked(refs):
     raw = json.loads(_sample_concept_json())
     for c in raw["concepts"]:
         c["source_block_ids"] = refs
-    extractor = ConceptExtractor(client=_mock_ollama_client([json.dumps(raw)] * 2),
+    extractor = ConceptExtractor(client=_mock_cloud_client([json.dumps(raw)] * 2),
                                  retry_manager=RetryManager(max_attempts=2, sleep_fn=lambda _: None))
     out, telemetry, warnings = extractor.extract(
         model="test", subject="Matematik", grade_level=5, source_blocks=_make_source_blocks())
@@ -434,7 +369,7 @@ def test_unlinked_concepts_stay_unlinked(refs):
 
 def test_unconfirmed_source_warns_and_never_becomes_a_verified_reference():
     raw = _sample_variant_json(count=1, with_supports=False)
-    gen = ContentGenerator(client=_mock_ollama_client([raw] * 2),
+    gen = ContentGenerator(client=_mock_cloud_client([raw] * 2),
                            retry_manager=RetryManager(max_attempts=2, sleep_fn=lambda _: None))
     request = GenerationRequest(subject="Matematik", grade_level=5, learning_goal="Kesirleri toplama",
         question_count=1, source_blocks=_make_source_blocks(confirmed=False),

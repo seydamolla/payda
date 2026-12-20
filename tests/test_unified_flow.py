@@ -126,7 +126,12 @@ def test_draft_validation_for_topic_vs_text():
     assert not legacy.is_topic_only()
 
 
-class _FakeOllamaClient:
+@pytest.fixture(autouse=True)
+def cloud_model(monkeypatch):
+    monkeypatch.setattr(tutor, "_model", lambda client, **kw: "test")
+
+
+class _FakeCloudClient:
     def __init__(self, handler, *args, **kwargs):
         self.handler = handler
         self.calls = []
@@ -137,8 +142,12 @@ class _FakeOllamaClient:
     def __exit__(self, *args):
         return False
 
-    def list_model_names(self):
-        return ["qwen3:8b"]
+    def reason_json(self, prompt):
+        data = json.loads(prompt.split("\n", 1)[1])
+        return {"reviews": [
+            {"index": index, "correct": True, "appropriate": True, "feedback": ""}
+            for index in range(1, len(data["questions"]) + 1)
+        ]}
 
     def generate_structured(self, **kwargs):
         self.calls.append(kwargs)
@@ -156,10 +165,11 @@ def test_topic_generation_queue_synthesizes_and_exposes_blocks(c, monkeypatch):
     def handler(kwargs, call_num):
         return kwargs["response_model"].model_validate({"paragraphs": synth_text})
 
-    monkeypatch.setattr(tutor, "OllamaClient", lambda *a, **kw: _FakeOllamaClient(handler))
+    monkeypatch.setattr(tutor, "CloudClient", lambda *a, **kw: _FakeCloudClient(handler))
 
-    def fake_generate(source, goal, *, progress):
+    def fake_generate(source, goal, *, progress, grade_level):
         progress("QUESTION_GENERATION")
+        assert grade_level == 8
         assert synth_text[0] in source and synth_text[1] in source and synth_text[2] in source
         lesson = _llm_lesson()
         lesson.initial.source_refs = [tutor.SourceRef(block_id="B1", excerpt=synth_text[0][:40])]
@@ -207,11 +217,10 @@ def test_model_repair_runs_on_memorization_error(monkeypatch):
         return None
 
     monkeypatch.setattr(tutor, "_memorization_error", fake_memorization)
-    monkeypatch.setattr(tutor, "select_local_model", lambda names: "qwen3:8b")
     monkeypatch.setattr(
         tutor,
         "source_context",
-        lambda client, source, goal, installed: {
+        lambda client, source, goal: {
             "kaynak": source,
             "hedef": goal,
             "toplam_blok": 3,
@@ -291,7 +300,7 @@ def test_model_repair_runs_on_memorization_error(monkeypatch):
             return model_cls.model_validate(guidance_payload)
         raise AssertionError(f"Unexpected schema {name}")
 
-    monkeypatch.setattr(tutor, "OllamaClient", lambda *a, **kw: _FakeOllamaClient(handler))
+    monkeypatch.setattr(tutor, "CloudClient", lambda *a, **kw: _FakeCloudClient(handler))
     lesson = tutor.generate(source_text, "Bitkilerde madde ve enerji dönüşümü")
     assert lesson.initial.prompt == good_questions["initial"]["prompt"]
     assert len(mem_calls) >= 2
@@ -380,7 +389,7 @@ def test_ai_assist_all_six_actions_and_leak_repair(c, monkeypatch):
         )
         return kwargs["response_model"].model_validate({"text": text})
 
-    monkeypatch.setattr(tutor, "OllamaClient", lambda *a, **kw: _FakeOllamaClient(leak_then_fix))
+    monkeypatch.setattr(tutor, "CloudClient", lambda *a, **kw: _FakeCloudClient(leak_then_fix))
     res = client.post(R + "/ai-assist", headers=attempt_hdr, json={"action": "explain_simpler"})
     assert res.status_code == 200, res.text
     assert "96 TL" not in res.json()["text"]
@@ -389,8 +398,8 @@ def test_ai_assist_all_six_actions_and_leak_repair(c, monkeypatch):
     # Student 2: extra_hint
     monkeypatch.setattr(
         tutor,
-        "OllamaClient",
-        lambda *a, **kw: _FakeOllamaClient(
+        "CloudClient",
+        lambda *a, **kw: _FakeCloudClient(
             lambda kwargs, n: kwargs["response_model"].model_validate(
                 {"text": "İkinci yüzdeyi hangi ara tutar üzerinden hesaplamalısın?"}
             )
@@ -403,8 +412,8 @@ def test_ai_assist_all_six_actions_and_leak_repair(c, monkeypatch):
     # Student 3: similar_question
     monkeypatch.setattr(
         tutor,
-        "OllamaClient",
-        lambda *a, **kw: _FakeOllamaClient(
+        "CloudClient",
+        lambda *a, **kw: _FakeCloudClient(
             lambda kwargs, n: kwargs["response_model"].model_validate(
                 {
                     "prompt": "50 TL değerinde bir ürün önce %20 zamlanıp sonra yeni fiyatı üzerinden %20 indirilirse ne olur?",
@@ -423,8 +432,8 @@ def test_ai_assist_all_six_actions_and_leak_repair(c, monkeypatch):
     for action in ("class_summary", "next_lesson_plan"):
         monkeypatch.setattr(
             tutor,
-            "OllamaClient",
-            lambda *a, **kw: _FakeOllamaClient(
+            "CloudClient",
+            lambda *a, **kw: _FakeCloudClient(
                 lambda kwargs, n: kwargs["response_model"].model_validate(
                     {"text": "Sınıfın anonim verilerine göre ara tutar kavramı tekrar edilmelidir."}
                 )
@@ -440,8 +449,8 @@ def test_ai_assist_all_six_actions_and_leak_repair(c, monkeypatch):
 
     monkeypatch.setattr(
         tutor,
-        "OllamaClient",
-        lambda *a, **kw: _FakeOllamaClient(
+        "CloudClient",
+        lambda *a, **kw: _FakeCloudClient(
             lambda kwargs, n: kwargs["response_model"].model_validate(
                 {
                     "prompt": "80 TL olan bir defter önce %25 zamlanıp yeni fiyatından %25 indirim görürse son fiyat kaçtır?",

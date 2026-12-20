@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import math
 from decimal import Decimal
+import json
 import re
 import uuid
 
 from ..quality.semantic_checker import _content_words, _overlap
 from .source_tools import select_blocks
 from .concept_extractor import ConceptExtractor
-from .model_manager import ModelManager
-from .ollama_client import OllamaClient, OllamaGenerateResult
+from .model_manager import ModelManager, select_model
+from .cloud_client import CloudClient, CloudGenerateResult
 from .prompt_engine import PromptEngine, find_forbidden_terms
 from .retry_manager import RetryManager
+from .review import review_questions
 from .schemas import (
     AnswerKeyEntry,
     ConceptExtractionResult,
@@ -25,7 +27,7 @@ from .schemas import (
     GenerationTelemetry,
     LLMItemDraft,
     LLMVariantDraft,
-    OllamaRuntimeOptions,
+    RuntimeOptions,
     SourceBlockInput,
     SourceRef,
     VariantKind,
@@ -114,17 +116,17 @@ def _excerpt(item, text):
 
 
 class ContentGenerator:
-    """High-level local AI service producing mobile-compatible PAYDA V4 variants."""
+    """High-level cloud AI service producing mobile-compatible PAYDA V4 variants."""
 
     def __init__(
         self,
-        client: OllamaClient | None = None,
+        client: CloudClient | None = None,
         model_manager: ModelManager | None = None,
         prompt_engine: PromptEngine | None = None,
         retry_manager: RetryManager | None = None,
         concept_extractor: ConceptExtractor | None = None,
     ) -> None:
-        self.client = client or OllamaClient()
+        self.client = client or CloudClient()
         self.model_manager = model_manager or ModelManager(self.client)
         self.prompt_engine = prompt_engine or PromptEngine()
         self.retry_manager = retry_manager or RetryManager(max_attempts=3)
@@ -344,7 +346,7 @@ class ContentGenerator:
         *,
         model: str | None = None,
         run_concept_analysis: bool = True,
-        options: OllamaRuntimeOptions | None = None,
+        options: RuntimeOptions | None = None,
     ) -> GenerationOutput:
         """Generate adapted Standard/Supported variants, teacher keys, and findings."""
         included_blocks = [b for b in request.source_blocks if b.included and b.text.strip()]
@@ -375,7 +377,7 @@ class ContentGenerator:
             sum(item.is_locked for item in request.locked_items.get(kind, [])) < request.question_count
             for kind in target_kinds
         )
-        selected_model = model or (self.model_manager.select_best_available_model() if needs_generation else "")
+        selected_model = model or (self.model_manager.select_best_available_model(purpose="generation") if needs_generation else "")
         runtime_opts = options or (self.model_manager.build_runtime_options(temperature=0.55) if needs_generation else None)
         block_map = {b.id: b for b in included_blocks}
         if len(block_map) != len(included_blocks):
@@ -389,7 +391,7 @@ class ContentGenerator:
         concept_result: ConceptExtractionResult | None = None
         if needs_generation and run_concept_analysis and not request.regenerate_item_id:
             concept_result, concept_tel, concept_warnings = self.concept_extractor.extract(
-                model=selected_model,
+                model=select_model(self.client, purpose="analysis"),
                 subject=request.subject,
                 grade_level=request.grade_level,
                 source_blocks=included_blocks,
@@ -457,7 +459,7 @@ class ContentGenerator:
                 _kind: VariantKind = kind,
                 _expected: int = expected_count,
                 _locked: list[str] = locked_prompts,
-            ) -> tuple[LLMVariantDraft, OllamaGenerateResult]:
+            ) -> tuple[LLMVariantDraft, CloudGenerateResult]:
                 prompt = self.prompt_engine.build_variant_generation_prompt(
                     request=request,
                     variant_kind=_kind,
@@ -472,6 +474,7 @@ class ContentGenerator:
                     response_model=LLMVariantDraft,
                     system=system_prompt,
                     options=runtime_opts,
+                    purpose="generation",
                 )
 
             draft, tel, residual_issues = self.retry_manager.run_with_repair(
@@ -483,6 +486,14 @@ class ContentGenerator:
                     _exp,
                     _sup,
                     block_map,
+                ),
+                approval_fn=lambda d: review_questions(
+                    self.client, [item.model_dump(mode="json") for item in d.items],
+                    source=json.dumps({
+                        "subject": request.subject, "grade_level": request.grade_level,
+                        "learning_goal": request.learning_goal, "output_language": request.output_language,
+                        "blocks": {block.id: block.text for block in included_blocks},
+                    }, ensure_ascii=False),
                 ),
             )
             telemetry_list.append(tel)

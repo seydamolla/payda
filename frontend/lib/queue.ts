@@ -129,7 +129,7 @@ export async function generateMaterial(
       if (job.status !== "SUCCEEDED" || job.result_rev == null)
         throw new Error(
           job.error_message ||
-            "Üretim başarısız. Ollama ve model durumunu kontrol edin.",
+            "Üretim başarısız. Groq ve Gemini bağlantısını kontrol edin.",
         );
       const revision = (await current(job.result_rev)).current_revision;
       if (revision?.rev !== job.result_rev)

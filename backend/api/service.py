@@ -13,9 +13,9 @@ from backend.ai import (
     ContentGenerator,
     GenerationRequest,
     GenerationOutput,
-    OllamaClient,
-    OllamaConnectionError,
-    OllamaError,
+    CloudClient,
+    CloudConnectionError,
+    CloudError,
     SourceBlockInput,
     find_forbidden_terms,
 )
@@ -288,7 +288,7 @@ def run_deterministic_checks(project: ProjectModel) -> tuple[CheckSummaryModel, 
 
 
 class PaydaBackendService:
-    """Connects FastAPI routes to SQLite storage and the local AI engine."""
+    """Connects FastAPI routes to SQLite storage and the cloud AI services."""
 
     def __init__(
         self,
@@ -300,7 +300,7 @@ class PaydaBackendService:
         self.store = store
         self.export_dir = export_dir
         self.export_dir.mkdir(parents=True, exist_ok=True)
-        self._generator_factory = generator_factory or (lambda: ContentGenerator(client=OllamaClient()))
+        self._generator_factory = generator_factory
         self._run_jobs_in_thread = run_jobs_in_thread
 
     def enqueue_generation_job(
@@ -356,7 +356,7 @@ class PaydaBackendService:
                 update={
                     "status": "RUNNING",
                     "progress_percent": 35,
-                    "stage_message": "Yerel AI modeli içerik ve soruları hazırlıyor…",
+                    "stage_message": "İçerik ve sorular hazırlanıp denetleniyor…",
                     "updated_at": utc_now_iso(),
                 }
             )
@@ -419,7 +419,11 @@ class PaydaBackendService:
                     kind: payload.support_preferences[kind] for kind in requested if kind not in fully_locked
                 }
             if ai_request.support_preferences:
-                ai_output = self._generator_factory().generate(ai_request)
+                if self._generator_factory:
+                    ai_output = self._generator_factory().generate(ai_request)
+                else:
+                    with CloudClient() as client:
+                        ai_output = ContentGenerator(client=client).generate(ai_request)
             else:
                 ai_output = GenerationOutput(variants=[], teacher_answer_keys={})
 
@@ -508,15 +512,14 @@ class PaydaBackendService:
                     }
                 )
             )
-        except OllamaConnectionError as exc:
+        except CloudConnectionError:
             self._fail_job(
                 project_id,
                 job,
-                "Yerel Ollama servisine erişilemiyor (http://127.0.0.1:11434). "
-                f"Lütfen Ollama'yı başlatın. ({exc})",
+                "Bulut hizmetine ulaşılamadı. Bağlantıyı kontrol edin.",
                 previous_status,
             )
-        except (OllamaError, ValueError, RuntimeError, NotFoundError) as exc:
+        except (CloudError, ValueError, RuntimeError, NotFoundError) as exc:
             self._fail_job(project_id, job, str(exc)[:400], previous_status)
 
     def _fail_job(self, project_id: str, job: JobModel, message: str, previous_status: str) -> None:

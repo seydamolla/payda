@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TypeVar
 
-from .ollama_client import OllamaError, OllamaGenerateResult
+from .cloud_client import CloudError, CloudGenerateResult
 from .schemas import GenerationTelemetry
 
 logger = logging.getLogger("payda.ai.retry")
@@ -33,7 +33,7 @@ class RetryOutcome:
 
 
 class RetryManager:
-    """Executes local AI calls with backoff and error-guided regeneration."""
+    """Executes cloud AI calls with backoff and error-guided regeneration."""
 
     def __init__(
         self,
@@ -52,8 +52,9 @@ class RetryManager:
         *,
         model: str,
         operation_name: str,
-        call_fn: Callable[[int, str | None], tuple[T, OllamaGenerateResult]],
+        call_fn: Callable[[int, str | None], tuple[T, CloudGenerateResult]],
         validator_fn: Callable[[T], list[str]] | None = None,
+        approval_fn: Callable[[T], None] | None = None,
     ) -> tuple[T, GenerationTelemetry, list[str]]:
         """Invoke call_fn up to max_attempts, feeding validation failures back.
 
@@ -65,6 +66,7 @@ class RetryManager:
         total_eval_tokens = 0
         total_prompt_tokens = 0
         last_valid_value: T | None = None
+        last_valid_model = model
         last_validation_issues: list[str] = []
         started_all = time.perf_counter()
 
@@ -74,7 +76,10 @@ class RetryManager:
                 total_duration_ms += raw_meta.duration_ms
                 total_eval_tokens += raw_meta.eval_tokens
                 total_prompt_tokens += raw_meta.prompt_tokens
-            except OllamaError as exc:
+                response_model = raw_meta.model
+            except CloudError as exc:
+                if not exc.retryable:
+                    raise
                 err_text = str(exc)
                 errors_history.append(f"Deneme {attempt}: {err_text}")
                 feedback = f"Önceki yanıtta teknik/şema hatası oluştu: {err_text[:400]}"
@@ -90,6 +95,17 @@ class RetryManager:
                 continue
 
             issues = validator_fn(value) if validator_fn is not None else []
+            if approval_fn is not None:
+                try:
+                    approval_fn(value)
+                except ValueError as exc:
+                    # Rejected candidates cannot be used by the schema-valid
+                    # fallback. Provider errors propagate to the job boundary.
+                    feedback = str(exc)
+                    errors_history.append(f"Deneme {attempt}: {feedback}")
+                    if attempt < self.max_attempts:
+                        self._sleep(self.base_backoff_seconds * (2 ** (attempt - 1)))
+                    continue
             if not issues:
                 elapsed_ms = max(total_duration_ms, (time.perf_counter() - started_all) * 1000.0)
                 tps = (
@@ -98,7 +114,7 @@ class RetryManager:
                     else 0.0
                 )
                 telemetry = GenerationTelemetry(
-                    model=model,
+                    model=response_model,
                     total_attempts=attempt,
                     total_duration_ms=round(elapsed_ms, 2),
                     eval_tokens=total_eval_tokens,
@@ -108,6 +124,7 @@ class RetryManager:
                 return value, telemetry, []
 
             last_valid_value = value
+            last_valid_model = response_model
             last_validation_issues = issues
             errors_history.append(f"Deneme {attempt}: {'; '.join(issues)}")
             feedback = "\n".join(f"- {issue}" for issue in issues[:8])
@@ -131,7 +148,7 @@ class RetryManager:
                 else 0.0
             )
             telemetry = GenerationTelemetry(
-                model=model,
+                model=last_valid_model,
                 total_attempts=self.max_attempts,
                 total_duration_ms=round(elapsed_ms, 2),
                 eval_tokens=total_eval_tokens,

@@ -14,7 +14,7 @@ from backend.ai.retry_manager import RetryManager
 from backend.ai.schemas import (
     AnswerKeyEntry, GeneratedItem, GenerationRequest, VariantSupportConfig,
 )
-from backend.tests.test_ai_engine import _make_source_blocks, _mock_ollama_client, _sample_variant_json
+from backend.tests.test_ai_engine import _make_source_blocks, _mock_cloud_client, _sample_variant_json
 
 
 @pytest.mark.parametrize("target,key", [
@@ -80,7 +80,7 @@ def request_for_generation(**kwargs):
 def generator_with_refs(refs):
     data = json.loads(_sample_variant_json(count=1, with_supports=False))
     data["items"][0]["source_block_ids"] = refs
-    return ContentGenerator(client=_mock_ollama_client([json.dumps(data)] * 2),
+    return ContentGenerator(client=_mock_cloud_client([json.dumps(data)] * 2),
                             retry_manager=RetryManager(max_attempts=2, sleep_fn=lambda _: None))
 
 
@@ -141,12 +141,13 @@ def test_teacher_draft_includes_reviewable_supports(monkeypatch):
     base, plain, supports = _draft_inputs()
     client = Mock()
     client.generate_structured.side_effect = [(base, None), (plain, None), (supports, None)]
-    monkeypatch.setenv("PAYDA_MODEL", "test")
     client.list_model_names.return_value = ["test"]
     with_context = Mock()
     with_context.__enter__ = Mock(return_value=client)
     with_context.__exit__ = Mock(return_value=False)
-    monkeypatch.setattr(tutor, "OllamaClient", lambda **kwargs: with_context)
+    monkeypatch.setattr(tutor, "review_questions", lambda *a, **kw: None)
+    monkeypatch.setattr(tutor, "_model", lambda client, **kw: "test")
+    monkeypatch.setattr(tutor, "CloudClient", lambda **kwargs: with_context)
     monkeypatch.setattr(tutor, "_recent_sets", [])
     lesson = tutor.generate(SOURCE, "Yüzde değişimini hesapla")
     assert lesson.initial.correct == lesson.plain.correct == "96 TL"
@@ -215,27 +216,6 @@ def test_each_block_requires_evidence_and_confirmation(content, confirmed):
     assert any("wrong" in issue.message and issue.severity == "blocking" for issue in result.findings)
 
 
-def test_shared_local_selection(monkeypatch):
-    from backend.ai.model_manager import ModelManager, ModelUnavailable, select_local_model
-    from backend import tutor
-    from unittest.mock import Mock
-
-    monkeypatch.delenv("PAYDA_MODEL", raising=False)
-    coder = "qwen2.5-coder:7b"
-    assistant = "qwen3:4b-instruct"
-    client = Mock()
-    for available, expected in [([coder], coder), ([coder, assistant], assistant)]:
-        client.list_model_names.return_value = available
-        assert tutor._local_model(client) == ModelManager(client).select_best_available_model() == expected
-    for unavailable in ([], ["nomic-embed-text:latest"], ["qwen3:cloud"]):
-        with pytest.raises(ModelUnavailable):
-            select_local_model(unavailable)
-    monkeypatch.setenv("PAYDA_MODEL", coder)
-    assert select_local_model([coder, assistant]) == coder
-    with pytest.raises(ModelUnavailable):
-        select_local_model([assistant])
-
-
 def test_price_verifier_preserves_model_text_and_rejects_wrong_amount():
     question = example().initial
     question.prompt = "300 TL’nin %20 kadarı kaç TL?"
@@ -254,7 +234,9 @@ def test_stage_repairs_do_not_repeat_a_valid_draft(monkeypatch):
     client.generate_structured.side_effect = [(base, None), (tutor._PlainPrompt(prompt="Yanlış soru?"), None),
                                                (plain, None), (supports, None)]
     from contextlib import nullcontext
-    monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
+    monkeypatch.setattr(tutor, "review_questions", lambda *a, **kw: None)
+    monkeypatch.setattr(tutor, "_model", lambda client, **kw: "test")
+    monkeypatch.setattr(tutor, "CloudClient", lambda **kw: nullcontext(client))
     monkeypatch.setattr(tutor, "_recent_sets", [])
     lesson = tutor.generate(SOURCE, "Yüzde değişimini hesapla")
     assert lesson.plain.prompt == plain.prompt

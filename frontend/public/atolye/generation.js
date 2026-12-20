@@ -170,7 +170,7 @@ const workshopJob = (() => {
     active = state;
     view(
       "Öğretmen",
-      `<small>02 / YEREL ÜRETİM</small><h2 id="jobStage" role="status">İş durumu alınıyor…</h2>
+      `<small>02 / BULUTTA ÜRETİM</small><h2 id="jobStage" role="status">İş durumu alınıyor…</h2>
       <p>${escapeText(state.input.goal)}</p><ol class="jobSteps" id="jobSteps"></ol>
       <p class="helper">Bu sekmeyi yenilediğinde aynı işin durumunu kontrol ederiz.</p>
       <div class="row"><button id="checkJob" hidden>Durumu tekrar kontrol et</button><button class="alt" id="cancelJob">Üretimi iptal et</button></div>`,

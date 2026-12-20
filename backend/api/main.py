@@ -1,4 +1,4 @@
-"""PAYDA V4 FastAPI HTTP server bridging mobile client and local AI engine.
+"""PAYDA V4 FastAPI HTTP server bridging mobile client and cloud AI services.
 
 Start locally with:
     python -m uvicorn backend.api.main:app --host 0.0.0.0 --port 8000 --reload
@@ -15,11 +15,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
-from backend.ai import ContentGenerator, ModelManager, OllamaClient, find_forbidden_terms
+from backend.ai import ContentGenerator, find_forbidden_terms
+from backend.documents.file_validator import DocumentError
 from backend.ai.schemas import AnswerKeyEntry, GeneratedItem
 
 from .exporter import generate_export_pdf
@@ -30,6 +32,7 @@ from .media import (
     MediaValidationError,
     enhance_image_bytes,
     extract_pdf_blocks,
+    extract_image_blocks,
     split_text_into_blocks,
 )
 from .schemas import (
@@ -84,7 +87,7 @@ def create_app(
     app = FastAPI(
         title="PAYDA V4 Local API",
         version="1.0.0",
-        description="Local-first API connecting the PAYDA V4 mobile app to the Ollama AI engine.",
+        description="PAYDA V4 mobile API with Groq and Gemini.",
     )
     app.state.store = store
     app.state.service = service
@@ -116,19 +119,12 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict[str, object]:
-        ollama = OllamaClient()
-        manager = ModelManager(ollama)
-        hw = manager.detect_hardware()
-        ollama_ok = ollama.is_available()
         return {
             "status": "ok",
             "service": "payda-mobile",
-            "ollama_available": ollama_ok,
-            "installed_models": manager.list_installed_models() if ollama_ok else [],
-            "gpu_available": hw.gpu_available,
-            "gpu_name": hw.gpu_name,
-            "vram_total_mb": hw.vram_total_mb,
-            "ram_available_gb": hw.ram_available_gb,
+            "free_backup_configured": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
+            "groq_configured": bool(os.getenv("GROQ_API_KEY", "").strip()),
+            "gemini_configured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
         }
 
     router = APIRouter(prefix="/api/v1")
@@ -314,7 +310,7 @@ def create_app(
 
             source_id = f"src-{uuid.uuid4().hex[:8]}"
             if mime_type == "application/pdf" or kind == "pdf":
-                page_count, blocks = extract_pdf_blocks(source_id, data)
+                page_count, blocks = await run_in_threadpool(extract_pdf_blocks, source_id, data)
                 save_path = uploads_dir / f"{source_id}.pdf"
                 save_path.write_bytes(data)
                 source = SourceModel(
@@ -332,10 +328,13 @@ def create_app(
                 if mime_type not in ALLOWED_IMAGE_MIMES:
                     raise MediaValidationError("Desteklenmeyen görsel formatı.", status_code=422)
                 try:
-                    processed_bytes, width, height = enhance_image_bytes(data, preset=contrast_preset)
+                    processed_bytes, width, height = enhance_image_bytes(data, preset=contrast_preset, mime_type=mime_type)
+                except MediaValidationError:
+                    raise
                 except Exception as exc:
                     raise MediaValidationError("Görsel dosyası okunamadı.", status_code=422) from exc
                 save_path = uploads_dir / f"{source_id}.jpg"
+                blocks = await run_in_threadpool(extract_image_blocks, source_id, processed_bytes)
                 save_path.write_bytes(processed_bytes)
                 source = SourceModel(
                     id=source_id,
@@ -346,14 +345,14 @@ def create_app(
                     size_bytes=len(processed_bytes),
                     page_count=1,
                     contrast_preset=contrast_preset,
-                    blocks=[
+                    blocks=blocks or [
                         BlockModel(
                             id=f"blk-{uuid.uuid4().hex[:8]}",
                             source_id=source_id,
                             order=1,
                             text=(
                                 f"Görsel yüklendi ({width}x{height}px, kontrast: {contrast_preset}). "
-                                "Yerel OCR bağlı değilse bu alana soruyu/metni yazıp onaylayabilirsiniz."
+                                "Metni bu alana yazıp onaylayabilirsiniz."
                             ),
                             page_number=1,
                             included=True,
@@ -744,6 +743,8 @@ def create_app(
                 variant_kind=payload.variant_kind,
                 answer_keys=answer_keys,
             )
+        except DocumentError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 

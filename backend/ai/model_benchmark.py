@@ -1,9 +1,4 @@
-"""Benchmarking suite for comparing local Ollama models on Turkish education tasks.
-
-Measures latency, tokens/sec, JSON/schema validity, Turkish linguistic signals,
-concept coverage, rubric completeness, forbidden-term violations, and RAM/VRAM deltas
-across multiple subjects (Matematik, Fen Bilimleri, Türkçe, Sosyal Bilgiler).
-"""
+"""Benchmark cloud models on Turkish education tasks."""
 
 from __future__ import annotations
 
@@ -15,15 +10,15 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .model_manager import ModelManager, query_memory_snapshot
-from .ollama_client import OllamaClient, OllamaError, extract_json_payload
+from .model_manager import ModelManager
+from .cloud_client import CloudClient, CloudError, extract_json_payload
 from .prompt_engine import PromptEngine, find_forbidden_terms
 from .schemas import (
     BenchmarkCaseResult,
     GenerationRequest,
     LLMVariantDraft,
     ModelBenchmarkSummary,
-    OllamaRuntimeOptions,
+    RuntimeOptions,
     SourceBlockInput,
     VariantSupportConfig,
 )
@@ -80,15 +75,15 @@ def score_concept_coverage(text: str, expected_keywords: list[str]) -> float:
 
 
 class ModelBenchmark:
-    """Runs repeatable offline multi-subject benchmarks across local models."""
+    """Runs repeatable multi-subject benchmarks across configured cloud providers."""
 
     def __init__(
         self,
-        client: OllamaClient | None = None,
+        client: CloudClient | None = None,
         model_manager: ModelManager | None = None,
         prompt_engine: PromptEngine | None = None,
     ) -> None:
-        self.client = client or OllamaClient()
+        self.client = client or CloudClient()
         self.model_manager = model_manager or ModelManager(self.client)
         self.prompt_engine = prompt_engine or PromptEngine()
 
@@ -97,7 +92,7 @@ class ModelBenchmark:
         *,
         model: str,
         case: dict[str, Any],
-        options: OllamaRuntimeOptions | None = None,
+        options: RuntimeOptions | None = None,
     ) -> BenchmarkCaseResult:
         block = SourceBlockInput(
             id=f"blk-{case['case_id']}",
@@ -137,7 +132,6 @@ class ModelBenchmark:
             num_predict=1536,
         )
 
-        before = query_memory_snapshot()
         json_valid = False
         schema_valid = False
         forbidden_hits: list[str] = []
@@ -157,11 +151,13 @@ class ModelBenchmark:
                 system=system_prompt,
                 options=runtime_opts,
                 json_schema=LLMVariantDraft.model_json_schema(),
+                purpose="generation" if model == self.client.gemini_model else "analysis",
             )
             latency_ms = raw.duration_ms
             tps = raw.tokens_per_second
             prompt_tokens = raw.prompt_tokens
             eval_tokens = raw.eval_tokens
+            model = raw.model
 
             extracted = extract_json_payload(raw.content)
             parsed = json.loads(extracted)
@@ -186,21 +182,8 @@ class ModelBenchmark:
                 list(case.get("expected_keywords", [])),
             )
             rubric_complete = rubric_ok and len(draft.items) == request.question_count
-        except (OllamaError, json.JSONDecodeError, ValidationError) as exc:
-            error_msg = f"{type(exc).__name__}: {str(exc)[:240]}"
-
-        after = query_memory_snapshot()
-        ram_before = float(before["ram_used_gb"] or 0.0)
-        ram_after = float(after["ram_used_gb"] or 0.0)
-        ram_delta_mb = round((ram_after - ram_before) * 1024.0, 1)
-
-        vram_before = before["vram_used_mb"] if isinstance(before["vram_used_mb"], int) else None
-        vram_after = after["vram_used_mb"] if isinstance(after["vram_used_mb"], int) else None
-        vram_delta = (
-            vram_after - vram_before
-            if isinstance(vram_before, int) and isinstance(vram_after, int)
-            else None
-        )
+        except (CloudError, json.JSONDecodeError, ValidationError) as exc:
+            error_msg = type(exc).__name__
 
         success = json_valid and schema_valid and not forbidden_hits and rubric_complete
         return BenchmarkCaseResult(
@@ -219,12 +202,6 @@ class ModelBenchmark:
             tokens_per_second=tps,
             prompt_tokens=prompt_tokens,
             eval_tokens=eval_tokens,
-            ram_used_before_gb=ram_before,
-            ram_used_after_gb=ram_after,
-            ram_peak_delta_mb=ram_delta_mb,
-            vram_used_before_mb=vram_before,
-            vram_used_after_mb=vram_after,
-            vram_peak_delta_mb=vram_delta,
             error=error_msg,
         )
 
@@ -232,12 +209,11 @@ class ModelBenchmark:
         self,
         model: str,
         cases: list[dict[str, Any]] | None = None,
-        options: OllamaRuntimeOptions | None = None,
+        options: RuntimeOptions | None = None,
     ) -> ModelBenchmarkSummary:
         target_cases = cases or self.prompt_engine.build_benchmark_cases()
         results = [self.run_case(model=model, case=c, options=options) for c in target_cases]
         count = len(results)
-        vram_deltas = [r.vram_peak_delta_mb for r in results if r.vram_peak_delta_mb is not None]
 
         return ModelBenchmarkSummary(
             model=model,
@@ -255,8 +231,6 @@ class ModelBenchmark:
                 sum(r.concept_coverage_score for r in results) / max(1, count), 1
             ),
             forbidden_term_violations=sum(len(r.forbidden_term_hits) for r in results),
-            max_ram_delta_mb=round(max((r.ram_peak_delta_mb for r in results), default=0.0), 1),
-            max_vram_delta_mb=max(vram_deltas) if vram_deltas else None,
             results=results,
         )
 
@@ -273,28 +247,27 @@ class ModelBenchmark:
     @staticmethod
     def format_markdown_report(summaries: list[ModelBenchmarkSummary]) -> str:
         lines = [
-            "# PAYDA V4 Local Model Benchmark Report",
+            "# PAYDA V4 Cloud Model Benchmark Report",
             "",
-            "| Model | Passed | JSON Rate | Avg Latency (ms) | Tokens/s | TR Score | Concept % | Forbidden Hits | Max RAM Delta (MB) | Max VRAM Delta (MB) |",
-            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| Model | Passed | JSON Rate | Avg Latency (ms) | Tokens/s | TR Score | Concept % | Forbidden Hits |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for s in summaries:
-            vram_txt = str(s.max_vram_delta_mb) if s.max_vram_delta_mb is not None else "N/A"
             lines.append(
                 f"| `{s.model}` | {s.cases_passed}/{s.cases_run} | {s.json_valid_rate * 100:.0f}% | "
                 f"{s.avg_latency_ms:.1f} | {s.avg_tokens_per_second:.2f} | "
                 f"{s.avg_turkish_quality_score:.1f} | {s.avg_concept_coverage_score:.1f}% | "
-                f"{s.forbidden_term_violations} | {s.max_ram_delta_mb:.1f} | {vram_txt} |"
+                f"{s.forbidden_term_violations} |"
             )
         return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="PAYDA V4 offline Ollama benchmark runner")
+    parser = argparse.ArgumentParser(description="PAYDA V4 cloud benchmark runner")
     parser.add_argument(
         "--models",
         nargs="+",
-        help="Model names to benchmark (defaults to locally installed Ollama models).",
+        help="Model names to benchmark (defaults to configured cloud models).",
     )
     parser.add_argument(
         "--output-json",
@@ -304,15 +277,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    with OllamaClient() as client:
+    with CloudClient() as client:
         manager = ModelManager(client)
         if not client.is_available():
-            print("Local Ollama daemon is not reachable at http://127.0.0.1:11434", file=sys.stderr)
+            print("Cloud AI providers are not configured.", file=sys.stderr)
             return 1
 
-        models = args.models or manager.list_installed_models()
+        models = args.models or manager.list_configured_models()
         if not models:
-            print("No locally installed Ollama models found.", file=sys.stderr)
+            print("No configured cloud models found.", file=sys.stderr)
             return 1
 
         bench = ModelBenchmark(client=client, model_manager=manager)

@@ -181,8 +181,8 @@ def test_workshop_topic_and_lesson_wait_for_shared_model(tmp_path, monkeypatch):
         lesson.generation_method = "llm"
         return lesson
 
-    monkeypatch.setattr(tutor, "OllamaClient", FakeClient)
-    monkeypatch.setattr(tutor, "_local_model", lambda client: "fake-model")
+    monkeypatch.setattr(tutor, "CloudClient", FakeClient)
+    monkeypatch.setattr(tutor, "_model", lambda client, **kw: "fake-model")
     monkeypatch.setattr(tutor, "synthesize_topic_source", synthesize)
     monkeypatch.setattr(tutor, "generate", generate)
     headers = {"X-Generation-Key": "a" * 32, "Idempotency-Key": "topic"}

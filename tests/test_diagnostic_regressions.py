@@ -1,4 +1,4 @@
-"""H3/H4 counterexamples using the local engine with mocked Ollama responses."""
+"""H3/H4 counterexamples using the cloud engine with mocked provider responses."""
 
 import json
 from unittest.mock import patch
@@ -7,24 +7,17 @@ import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.ai import ContentGenerator, HardwareProfile, RetryManager, VariantSupportConfig
+from backend.ai import ContentGenerator, RetryManager, VariantSupportConfig
 from backend.ai.schemas import AnswerKeyEntry, GeneratedItem, GeneratedVariant, SourceRef
 from backend.api.main import create_app
 from backend.api.schemas import BlockModel, ProjectModel, RevisionModel, SourceModel
-from backend.tests.test_ai_engine import _mock_ollama_client, _sample_concept_json, _sample_variant_json
+from backend.tests.test_ai_engine import _mock_cloud_client, _sample_concept_json, _sample_variant_json
 
 
 GOAL = "Kesirlerle kalan miktarı hesaplayın."
 NOW = "2026-12-19T00:00:00Z"
 SUPPORTS = {"standard": VariantSupportConfig()}
 REAL_REF = SourceRef(source_id="source-2", block_id="block-2")
-
-
-@pytest.fixture(autouse=True)
-def fixed_hardware(monkeypatch):
-    monkeypatch.setattr("backend.ai.model_manager.ModelManager.detect_hardware", lambda self: HardwareProfile(
-        gpu_available=False, ram_total_gb=16, ram_available_gb=10, cpu_logical_cores=8,
-    ))
 
 
 def _seed_project(app, items=None, keys=(), supports=SUPPORTS, first_text="Bitkiler su ve ışığa ihtiyaç duyar."):
@@ -68,7 +61,7 @@ def _generate(client, project, **extra):
 
 def _mock_generator(responses):
     return ContentGenerator(
-        client=_mock_ollama_client(responses),
+        client=_mock_cloud_client(responses),
         retry_manager=RetryManager(max_attempts=2, base_backoff_seconds=0, sleep_fn=lambda _: None),
     )
 

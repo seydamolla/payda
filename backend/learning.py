@@ -412,7 +412,8 @@ def _generate_from_draft(body: Draft) -> tutor.Lesson:
             topic=body.topic,
             grade_level=body.grade_level,
         )
-    return tutor.generate(body.source, body.goal)
+    options = {"grade_level": body.grade_level} if body.grade_level is not None else {}
+    return tutor.generate(body.source, body.goal, **options)
 
 
 def _label_tag(misconceptions, tag):

@@ -1,4 +1,4 @@
-// Use a disposable local database. PAYDA_LIVE exercises the configured Ollama model.
+// Use a disposable local database. PAYDA_LIVE exercises the configured Groq model.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -163,7 +163,7 @@ const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
         path: path.join(process.env.PAYDA_SHOTS, "queue.png"),
       });
     await click("Materyale uygula");
-    await p.getByText("Yerel AI · Revizyon 3").waitFor();
+    await p.getByText("Bulut AI · Revizyon 3").waitFor();
     await p.locator(".mlMatch").first().waitFor();
     console.log(
       "PASS server project, confirmed source, job 202, revision 3, source links",

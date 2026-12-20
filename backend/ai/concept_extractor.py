@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from .ollama_client import OllamaClient, OllamaGenerateResult
+from .cloud_client import CloudClient, CloudGenerateResult
 from .prompt_engine import PromptEngine, find_forbidden_terms
 from .retry_manager import RetryManager
 from .source_tools import select_blocks
 from .schemas import (
     ConceptExtractionResult,
     GenerationTelemetry,
-    OllamaRuntimeOptions,
+    RuntimeOptions,
     OutputLanguage,
     SourceBlockInput,
 )
@@ -20,7 +20,7 @@ class ConceptExtractor:
 
     def __init__(
         self,
-        client: OllamaClient,
+        client: CloudClient,
         prompt_engine: PromptEngine | None = None,
         retry_manager: RetryManager | None = None,
     ) -> None:
@@ -66,7 +66,7 @@ class ConceptExtractor:
         grade_level: int,
         source_blocks: list[SourceBlockInput],
         output_language: OutputLanguage = "tr",
-        options: OllamaRuntimeOptions | None = None,
+        options: RuntimeOptions | None = None,
     ) -> tuple[ConceptExtractionResult, GenerationTelemetry, list[str]]:
         included = [b for b in source_blocks if b.included and b.text.strip()]
         if not included:
@@ -75,7 +75,7 @@ class ConceptExtractor:
         valid_block_ids = {b.id for b in included}
         if len(valid_block_ids) != len(included):
             raise ValueError("Kaynak blok kimlikleri benzersiz olmalı.")
-        included = select_blocks(self.client, included, subject)
+        included = select_blocks(self.client, included, subject, allow_unmatched=True)
         valid_block_ids = {b.id for b in included}
         system_prompt = self.prompt_engine.build_system_prompt(output_language)
         base_prompt = self.prompt_engine.build_concept_extraction_prompt(
@@ -88,7 +88,7 @@ class ConceptExtractor:
         def _invoke(
             _attempt: int,
             repair_feedback: str | None,
-        ) -> tuple[ConceptExtractionResult, OllamaGenerateResult]:
+        ) -> tuple[ConceptExtractionResult, CloudGenerateResult]:
             prompt = base_prompt
             if repair_feedback:
                 prompt = f"{base_prompt}\n\nÖnceki Hatalar (Düzelt):\n{repair_feedback}"
@@ -98,6 +98,7 @@ class ConceptExtractor:
                 response_model=ConceptExtractionResult,
                 system=system_prompt,
                 options=options,
+                purpose="analysis",
             )
 
         result, telemetry, warnings = self.retry_manager.run_with_repair(

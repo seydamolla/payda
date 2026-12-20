@@ -258,8 +258,8 @@ class WorkshopQueue:
             body = Draft.model_validate(row.request)
             effective_source = body.source
             if body.is_topic_only() and len(effective_source.strip()) < 3:
-                with tutor.OllamaClient(timeout_seconds=95) as client:
-                    model = tutor._local_model(client)
+                with tutor.CloudClient(timeout_seconds=95) as client:
+                    model = tutor._model(client)
                     effective_source = tutor.synthesize_topic_source(
                         client,
                         model,
@@ -270,7 +270,8 @@ class WorkshopQueue:
                     )
                 updated_request = {**row.request, "source": effective_source}
                 self.change(row.id, request=updated_request)
-            lesson = tutor.generate(effective_source, body.goal, progress=progress)
+            options = {"grade_level": body.grade_level} if body.grade_level is not None else {}
+            lesson = tutor.generate(effective_source, body.goal, progress=progress, **options)
             progress("VALIDATION")
             tutor.check_lesson(lesson)
             tutor.check_alignment(lesson)

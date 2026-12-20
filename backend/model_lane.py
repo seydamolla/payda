@@ -1,4 +1,4 @@
-"""Bounded, process-local execution lane for the shared local model."""
+"""Bounded, process-local execution lane for the shared cloud services."""
 
 import asyncio
 import time

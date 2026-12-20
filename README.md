@@ -27,7 +27,7 @@ PAYDA, öğretmenin ders kaynağından bir etkinlik hazırlamasını, öğrencin
 
 [Kurulumdan](#kurulum) sonra [Öğrenme Atölyesi’ni açın](http://127.0.0.1:8231/atolye/). İlk denemede kısa, metin tabanlı bir kaynak kullanın. Böylece kamera ve OCR kurulumu gerekmez.
 
-1. **Etkinliği hazırlayın.** Öğretmen ekranında ders kaynağını ve öğrenme hedefini girin. **Yapay zekâ ile hazırla** seçeneğini kullanın. Yeni soru üretimi için [yerel model](#model) çalışmalıdır.
+1. **Etkinliği hazırlayın.** Öğretmen ekranında ders kaynağını ve öğrenme hedefini girin. **Yapay zekâ ile hazırla** seçeneğini kullanın. Yeni soru üretimi için [API anahtarları](#model) gereklidir.
 2. **Taslağı inceleyin.** Cevap anahtarını kendiniz çözerek kontrol edin. İlk ve sade sorunun aynı matematiksel işlemi gerektirdiğinden, son sorunun aynı kazanımı yeni bir durumda ölçtüğünden emin olun. Aşağıdaki prova için sade sorusu olan bir taslak seçin.
 3. **Yayımlayın.** Öğretmen sekmesini açık tutun. Öğrencilerle yalnızca sınıf kodunu paylaşın. Yönetim anahtarı rapor ve silme işlemleri için öğretmen sekmesinde kalır.
 4. **Üç ayrı öğrenci oturumu açın.** Her oturumda **Kodla katıl** seçeneğini kullanın. Aşağıdaki yanıtları şık metnine göre seçin. Seçeneklerin sırası değişebilir.
@@ -54,10 +54,11 @@ Set-Location payda
 python --version
 node --version
 npm.cmd --version
+# Önce aşağıdaki Groq ve Gemini anahtarlarını tanımlayın.
 .\start.ps1
 ```
 
-Depo zaten bilgisayarınızdaysa kök dizinde yalnızca `.\start.ps1` çalıştırın. [Başlatma betiği](start.ps1) Python sanal ortamını hazırlar, bağımlılıkları kurar, web arayüzünü derler ve FastAPI sunucusunu başlatır. Durdurmak için terminalde **Ctrl+C** kullanın.
+Depo zaten bilgisayarınızdaysa [sunucu anahtarlarını](#model) tanımlayıp kök dizinde `.\start.ps1` çalıştırın. [Başlatma betiği](start.ps1) Python sanal ortamını hazırlar, bağımlılıkları kurar, web arayüzünü derler ve FastAPI sunucusunu başlatır. Durdurmak için terminalde **Ctrl+C** kullanın.
 
 | Yerel adres | Ne zaman kullanılır? |
 | --- | --- |
@@ -82,35 +83,22 @@ npm.cmd --prefix frontend run build
 </details>
 
 <a id="model"></a>
-## Yerel yapay zekâ ve belge okuma
+## Groq ve Gemini ile üretim
 
-Ollama sunucusunun `http://127.0.0.1:11434` adresinde çalıştığından emin olun. Önce `ollama list` ile kurulu modelleri kontrol edin. Aşağıdaki indirme komutlarını yalnızca eksik modeller için çalıştırın. PAYDA modelleri otomatik indirmez.
+Sunucuyu başlatmadan önce aynı PowerShell oturumunda anahtarları ayarlayın.
+Anahtarları tarayıcıya, mobil uygulamaya veya repoya eklemeyin.
 
-```powershell
-ollama list
-ollama pull qwen3:8b
-ollama pull bge-m3:latest
-```
+    $env:GROQ_API_KEY = [Net.NetworkCredential]::new("", (Read-Host "Groq" -AsSecureString)).Password
+    $env:GEMINI_API_KEY = [Net.NetworkCredential]::new("", (Read-Host "Gemini" -AsSecureString)).Password
+    # İsteğe bağlı ücretsiz yedek
+    $env:OPENROUTER_API_KEY = [Net.NetworkCredential]::new("", (Read-Host "OpenRouter (isteğe bağlı)" -AsSecureString)).Password
+    .\start.ps1
 
-| Görev | İlk tercih | Kuruluysa alternatif | Ortam değişkeni |
-| --- | --- | --- | --- |
-| Soru, açıklama ve destek metni üretimi | `qwen3:8b` | `qwen3:4b-instruct` | `PAYDA_MODEL` |
-| Kaynak parçalarını sıralama ve anlamsal benzerlik | `bge-m3:latest` | `qwen3-embedding:0.6b` | `PAYDA_EMBED_MODEL` |
+Groq analiz, çözüm ve soru denetimini yapar. Gemini içerik üretir. Geçici üretim hatalarında Groq devralır. Uzun kaynaklardan ilgili bölümler model gerektirmeyen sözcük sıralamasıyla seçilir. Sunucuda GROQ_MODEL ve GEMINI_MODEL değiştirilebilir.
 
-Modeli açıkça seçmek için aynı PowerShell penceresinde sunucuyu başlatmadan önce ayarlayın.
+İsteğe bağlı ücretsiz yedeği açmak için başlatmadan önce OPENROUTER_API_KEY tanımlayın. Groq kota veya bağlantı hatasında istek OpenRouter üzerinden uygun bir ücretsiz modele gönderilebilir. Yalnızca openrouter/free kullanılır. Sağlayıcı ve kapasite değişebilir. Veri toplama izni isteyen sağlayıcılar dışlanır. Bu anahtarı tanımlamazsanız OpenRouter kullanılmaz.
 
-```powershell
-$env:PAYDA_MODEL = "qwen3:8b"
-$env:PAYDA_EMBED_MODEL = "bge-m3:latest"
-.\start.ps1
-```
-
-- **Uzun kaynaklar** için ilgili bölümleri seçen bir embedding modeli gerekir. Boş `PAYDA_EMBED_MODEL` anlamsal aramayı kapatır.
-- **Metin ve seçilebilir metin içeren PDF** için OCR gerekmez. Fotoğraf ve taranmış PDF için Tesseract ile Türkçe dil verisini (`tur.traineddata`) kurun. `tesseract --list-langs` çıktısında `tur` bulunmalıdır.
-- **Sınırlı GPU belleğinde** uzun istekler modellerin sırayla yüklenmesine yol açabilir. Kaynağı alt başlıklara bölün veya tek seferde daha az soru isteyin.
-
-> [!NOTE]
-> **Model eğitimi ayrı bir deneydir.** [Qwen3 8B QLoRA Colab defteri](https://github.com/seydamolla/payda/blob/feat/seyda-colab/training/colab/PAYDA_Qwen3_8B.ipynb) `feat/seyda-colab` dalındadır. `main` kurulumu eğitim başlatmaz ve eğitilmiş bir adaptörü otomatik yüklemez. Modelin tek başına verdiği yanıtlar ile uygulamanın doğrulama sonrası sonuçlarını ayrı değerlendirin.
+PDF ve görseller cihazda okunur. Fotoğraf ve taranmış PDF için Türkçe Tesseract gerekir. Çıkarılan metin ve soru içerikleri üretim sırasında dış hizmetlere gönderilir. Dosyalarda ve serbest metinlerde kişisel bilgi kullanmayın. Ağ erişimi, kota ve ücretleri kontrol edin. Otomatik denetimden sonra soruları öğretmen de incelemelidir.
 
 <a id="mimari"></a>
 ## Sistem nasıl çalışıyor?
@@ -119,7 +107,7 @@ $env:PAYDA_EMBED_MODEL = "bge-m3:latest"
 flowchart TD
     A["Metin, PDF veya fotoğraf"] --> B["Metin çıkarma ve gerekirse OCR"]
     B --> C["İlgili kaynak parçalarını seçme"]
-    C --> D["Yerel modelle etkinlik taslağı"]
+    C --> D["Gemini ile taslak ve Groq ile denetim"]
     E["Ders, konu ve öğrenme hedefi"] --> D
     D --> F["Kalite kontrolleri ve öğretmen incelemesi"]
     F --> G["Yayımlanan etkinlik ve sınıf kodu"]
@@ -208,14 +196,14 @@ npm.cmd --prefix mobile run typecheck
 npm.cmd --prefix mobile test
 ```
 
-API şeması değiştiğinde `.\.venv\Scripts\python.exe -m backend.spec` ile sözleşmeyi yeniden üretin ve `git diff -- contracts/openapi.yaml` ile farkı inceleyin. Otomatik testlerden sonra yeni bir kaynakla [canlı provayı](#demo) tekrarlayın. Testlerin geçmesi, yerel modelin her yeni soruyu doğru çözeceğini garanti etmez.
+API şeması değiştiğinde `.\.venv\Scripts\python.exe -m backend.spec` ile sözleşmeyi yeniden üretin ve `git diff -- contracts/openapi.yaml` ile farkı inceleyin. Otomatik testlerden sonra yeni bir kaynakla [canlı provayı](#demo) tekrarlayın. Testlerin geçmesi, modelin her yeni soruyu doğru çözeceğini garanti etmez.
 
 | Belirti | İlk kontrol |
 | --- | --- |
 | Web açılmıyor | Başlatma terminalinde derleme hatası olup olmadığına ve 8231 portuna bakın. Sağlık adresini açın. |
-| Web açılıyor ama üretim başlamıyor | `ollama list` çıktısını, model adlarını ve 11434 portunu kontrol edin. Web sağlık kontrolü tek başına modelin çalıştığını göstermez. |
+| Web açılıyor ama üretim başlamıyor | `Groq ve Gemini` anahtarlarını, kota ve ağ durumunu kontrol edin. Web sağlık kontrolü tek başına modelin çalıştığını göstermez. |
 | Taslak doğrulamadan geçmiyor | Hata ayrıntısını okuyun. Kaynağı tek kazanıma daraltın, cevap anahtarını ve çeldiricileri inceleyin. |
-| Taranmış PDF boş geliyor | `tesseract --list-langs` içinde `tur` arayın. Aynı içeriği düz metinle deneyerek OCR sorununu ayırın. |
+| Taranmış PDF boş geliyor | Yerel OCR için `tesseract --list-langs` içinde `tur` arayın. Aynı içeriği düz metinle deneyerek OCR sorununu ayırın. |
 | Rapor açılmıyor | Etkinliği yayımladığınız öğretmen sekmesini ve o sınıfa ait yönetim anahtarını kontrol edin. |
 | Destek sayısı katılım sayısından düşük | Dört yolun toplamını `completed` ile karşılaştırın. Devam eden oturumlar henüz yol dağılımına girmez. |
 

@@ -1,4 +1,4 @@
-"""Source-grounded, local-model content for teacher-led class recovery."""
+"""Source-grounded, cloud-model content for teacher-led class recovery."""
 
 import re
 import secrets
@@ -18,7 +18,7 @@ from .quality.workshop_pedagogy import (
 
 
 class _Method(Input):
-    # Enforce sentence boundaries in Ollama's grammar, before token generation.
+    # Validate sentence boundaries in structured model output.
     yontem: str = Field(pattern=r"^[^.!?;()\n]{9,200}[a-zA-ZçğıöşüÇĞİÖŞÜ][.!]$")
 
 
@@ -72,16 +72,22 @@ def _screen_input(context, extra=()):
 def _generate(schema, instruction, data, validate):
     feedback = ""
     try:
-        # Refer to tutor dynamically so all local model policy and transport is shared.
-        with tutor.OllamaClient(timeout_seconds=105) as client:
-            model = tutor._local_model(client)
+        # Refer to tutor dynamically so all cloud model policy and transport is shared.
+        with tutor.CloudClient(timeout_seconds=105) as client:
+            model = tutor._model(client)
             for _ in range(2):
                 result = None
                 try:
                     rules = instruction + (f" Önceki deneme hatası: {feedback}" if feedback else "")
                     result = tutor._ask(client, model, schema, rules, data, 300)
-                    return validate(result)
-                except (HTTPException, ValueError, tutor.OllamaResponseError) as exc:
+                    validated = validate(result)
+                    if isinstance(result, tutor._AssistQuestion):
+                        tutor.review_questions(client, [{
+                            **validated, "skill": data["beceri"],
+                            "focus": data["odak"], "level": data["seviye"],
+                        }], source="\n".join(data["kaynak"]))
+                    return validated
+                except (HTTPException, ValueError, tutor.CloudResponseError) as exc:
                     feedback = tutor._reason(exc)
                     if isinstance(result, tutor._AssistQuestion):
                         data["reddedilen_soru"] = result.prompt
@@ -97,10 +103,10 @@ def _generate(schema, instruction, data, validate):
                         data["yeni_tutar_tl"] = _fresh_amount(data)
     except tutor.ModelUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
-    except tutor.OllamaError as exc:
+    except tutor.CloudError as exc:
         if isinstance(exc.__cause__, TimeoutError) or "Timeout" in str(exc):
             raise HTTPException(503, "Modelin yanıt süresi doldu. Tekrar deneyin.") from exc
-        raise HTTPException(503, "Yerel model kullanılamıyor. Ollama'yı kontrol edip tekrar deneyin.") from exc
+        raise HTTPException(503, "Bulut modeli kullanılamıyor. Daha sonra yeniden deneyin.") from exc
     raise HTTPException(422, f"Üretilen ders içeriği doğrulanamadı: {feedback}")
 
 
@@ -202,7 +208,13 @@ def question(context: dict, *, focus: str, level: str, avoid: list[str]) -> dict
     if level not in ("kolay", "orta", "zor"):
         raise HTTPException(422, "Geçersiz soru seviyesi.")
     _screen_input(context, (focus, avoid))
-    data = {**context, "odak": focus, "seviye": level, "kacinilacak_sorular": avoid}
+    data = {
+        "beceri": context["beceri"],
+        "kaynak": context["kaynak"],
+        "odak": focus,
+        "seviye": level,
+        "kacinilacak_sorular": avoid,
+    }
     rules = _QUESTION_RULES
     if "percent" in _domains(context["beceri"]) and any(
         re.search(r"\bTL\b|₺", s, re.I) for s in [*context["kaynak"], *avoid]

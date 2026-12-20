@@ -10,7 +10,7 @@ from scripts.simulate_synthetic_class import simulate_classroom
 @pytest.mark.parametrize("seed", [7, 42, 99, 2026, None])
 def test_synthetic_classroom_simulation_matches_report_without_llm(seed):
     with patch(
-        "backend.tutor.OllamaClient",
+        "backend.tutor.CloudClient",
         side_effect=AssertionError("Sentetik simülasyon AI modelini çağırmamalı"),
     ):
         result = simulate_classroom(students=20, seed=seed)

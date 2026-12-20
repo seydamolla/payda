@@ -6,12 +6,12 @@ import io
 import json
 from pathlib import Path
 
-import httpx
+from backend.tests.test_ai_engine import _mock_cloud_client
 import pymupdf
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.ai import ContentGenerator, OllamaClient, RetryManager
+from backend.ai import ContentGenerator, RetryManager
 from backend.api.main import create_app
 
 
@@ -105,27 +105,8 @@ def _mock_ai_generator(block_id_holder: dict[str, str], *, inject_forbidden: boo
 
     responses = [_concept_json(), _variant_json(False), _variant_json(True)]
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": "qwen2.5-coder:7b"}]})
-        if request.url.path == "/api/generate":
-            body = responses.pop(0) if responses else "{}"
-            return httpx.Response(
-                200,
-                json={
-                    "model": "qwen2.5-coder:7b",
-                    "response": body,
-                    "prompt_eval_count": 100,
-                    "eval_count": 150,
-                    "eval_duration": 2_000_000_000,
-                },
-            )
-        return httpx.Response(404)
-
-    http_client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1:11434")
-    ollama = OllamaClient(http_client=http_client)
     return ContentGenerator(
-        client=ollama,
+        client=_mock_cloud_client(responses),
         retry_manager=RetryManager(max_attempts=1, base_backoff_seconds=0.0, sleep_fn=lambda _: None),
     )
 
@@ -217,7 +198,7 @@ def test_full_api_workflow_and_export_separation(tmp_path: Path) -> None:
     proj = client.get(f"/api/v1/projects/{project_id}").json()
     assert proj["rev"] == 2
 
-    # 6. Generate via local AI engine (mocked Ollama)
+    # 6. Generate via mocked cloud providers
     gen_res = client.post(
         f"/api/v1/projects/{project_id}/generate",
         json={

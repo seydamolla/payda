@@ -1,4 +1,5 @@
 from unittest.mock import Mock
+from sqlalchemy import create_engine, insert
 
 from tests.test_unified_flow import R, _answer, _publish_room, c
 from backend import tutor
@@ -34,6 +35,51 @@ def test_same_room_identical_assists_share_validated_content(c, monkeypatch):
                                json={"action": "extra_hint"})
         assert response.status_code == 200
     assert assist.call_count == 1
+
+
+def test_old_unreviewed_assist_cache_is_regenerated(c, monkeypatch):
+    from backend import teacher_tasks
+    client, db_path = c
+    code, _, _ = _publish_room(client)
+    student = join(client, code)
+    old_key = teacher_tasks._key(["similar_question", {
+        "beceri": student["skill"],
+        "adim": "initial",
+        "soru": student["question"]["prompt"],
+        "secenekler": sorted(student["question"]["options"]),
+    }])
+    engine = create_engine(f"sqlite:///{db_path}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(insert(teacher_tasks.pool).values(
+                room=code, key=old_key, content={"action": "similar_question", "question": {"prompt": "Old"}},
+            ))
+        revised = {"action": "similar_question", "question": {"prompt": "Reviewed"}}
+        monkeypatch.setattr(tutor, "assist", lambda *args, **kwargs: revised)
+        response = client.post(R + "/ai-assist", headers=header(student), json={"action": "similar_question"})
+        assert response.json() == revised
+    finally:
+        engine.dispose()
+
+
+def test_old_unassigned_draft_cannot_be_sent_to_students(c):
+    from backend import teacher_tasks
+    client, db_path = c
+    code, owner, _ = _publish_room(client)
+    join(client, code)
+    old_key = teacher_tasks._key(["reinforcement_test", "legacy"])
+    engine = create_engine(f"sqlite:///{db_path}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(insert(teacher_tasks.pool).values(
+                room=code, key=old_key,
+                content={"action": "reinforcement_test", "questions": [], "draft_id": old_key},
+            ))
+        response = client.post(R + "/assign", headers=owner, json={"room_code": code, "draft_id": old_key})
+        assert response.status_code == 409
+        assert "Yeniden" in response.json()["detail"]
+    finally:
+        engine.dispose()
 
 
 def test_private_homework_and_adaptive_test(c, monkeypatch):

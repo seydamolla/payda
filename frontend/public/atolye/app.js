@@ -565,7 +565,7 @@ function source(teacher, previous = {}) {
       length > 60000
         ? error + " Fazla karakter sayısı " + (length - 60000) + "."
         : length > 4500
-          ? "4500 karakterden uzun metinlerde ilgili bölümler yerel embedding modeliyle seçilir. Model kurulu değilse metni kısalt."
+          ? "4500 karakterden uzun metinlerde ilgili bölümler hedefteki sözcüklere göre seçilir."
           : "";
     $("count").classList.toggle("invalid", length > 60000);
   };

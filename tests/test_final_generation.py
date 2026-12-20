@@ -1,5 +1,6 @@
-"""Local, deterministic checks of the live generation boundary."""
+"""Offline, deterministic checks of the live cloud generation boundary."""
 from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from fastapi import HTTPException
@@ -8,38 +9,28 @@ import pytest
 from tests.lesson_fixture import example
 from backend import tutor, generation
 from backend.ai import source_tools as st
-from backend.ai.ollama_client import OllamaError
+from backend.ai.cloud_client import CloudError
 from backend.ai.prompt_engine import PromptEngine, format_source_blocks
 from backend.ai.schemas import SourceBlockInput
 
-MODEL = "qwen3-embedding:0.6b"
-
-
 def test_missing_source_never_calls_model(monkeypatch):
-    monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: pytest.fail("model"))
+    monkeypatch.setattr(tutor, "CloudClient", lambda **kw: pytest.fail("model"))
     with pytest.raises(HTTPException) as e:
         tutor.generate("  ", "Soru üret")
     assert e.value.status_code == 422
 
 
-def test_rank_tail_and_cache_without_clipping(monkeypatch):
-    monkeypatch.setenv("PAYDA_EMBED_MODEL", MODEL)
+def test_rank_tail_without_network_or_clipping():
     client = Mock()
-    client.list_model_names.return_value = [MODEL]
-    client.embed.side_effect = lambda model, texts: [
-        [0, 2] if "kum" in s else [1, 0] for s in texts
-    ]
     source = "Yazıda noktalama kullanılır. " * 200 + "İri kum elekle ayrılır."
     context = st.source_context(client, source, "kum")
     assert context["ilgili_bölümler"][0] == "İri kum elekle ayrılır."
     assert "B201" in context["seçilen"] and context["toplam_blok"] == 201
     assert len(context["kaynak"]) <= 4500
-    st.source_context(client, source, "kum")
-    assert client.embed.call_count == 1
-    assert len(client.embed.call_args.args[1]) == 3
-    client.list_model_names.return_value = []
-    with pytest.raises(ValueError, match="embedding"):
-        st.source_context(client, source, "kum")
+    assert st.source_context(client, source, "kum") == context
+    assert not client.mock_calls
+    with pytest.raises(ValueError, match="hedefle örtüşen"):
+        st.source_context(client, source, "gezegen")
 
 
 def test_no_schema_duplication_or_cut(monkeypatch):
@@ -51,8 +42,8 @@ def test_no_schema_duplication_or_cut(monkeypatch):
     with pytest.raises(ValueError):
         format_source_blocks([block], max_total_chars=100)
     client = Mock()
-    client.embed.side_effect = OllamaError("offline")
-    assert st.source_context(client, text, "Konu", [MODEL])["kaynak"] == text
+    assert st.source_context(client, text, "Konu")["kaynak"] == text
+    assert not client.mock_calls
 
 
 def test_changed_source_or_unrelated_quote_blocked():
@@ -72,9 +63,9 @@ def test_changed_source_or_unrelated_quote_blocked():
 def test_model_supplies_prices_and_repairs_one_hint_with_evidence(monkeypatch, duplicate):
     source = "Boya 350 TL %20. Kalem 140 TL %15. Çanta 600 TL %12."
     client = Mock()
-    monkeypatch.delenv("PAYDA_MODEL", raising=False)
-    monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
-    client.list_model_names.return_value = ["test"]
+    monkeypatch.setattr(tutor, "CloudClient", lambda **kw: nullcontext(client))
+    monkeypatch.setattr(tutor, "_model", lambda client, **kw: "test")
+    monkeypatch.setattr(tutor, "review_questions", lambda *a, **kw: None)
     def hint(name):
         return tutor._Hint(ad="Olası işlem hatası", note="Öğretmen açıklaması",
                            hint=name, follow_up="Hangi tutarı aldın?")
@@ -122,12 +113,12 @@ def test_web_does_not_allow_prefixed_support():
         generation.validate_pairs({"pairs": [pair]})
 
 
-def test_too_similar_questions_get_review_flag(monkeypatch):
-    monkeypatch.setenv("PAYDA_EMBED_MODEL", MODEL)
+def test_too_similar_questions_get_review_flag():
     client = Mock()
-    client.embed.return_value = [[1, 0], [0, 1], [1, 0]]
-    notes = st.similar_pairs(client, [MODEL], dict(initial="Kuş", probe="Kum", transfer="Kuşlar"))
+    notes = st.similar_pairs(client, None, dict(initial="Kuşların göçü nedir?", probe="Kum nedir?",
+                                               transfer="Kuşların göçü nedir?"))
     assert len(notes) == 1 and "transfer" in notes[0]
+    assert not client.mock_calls
 
 
 def test_two_distinct_hints_and_private_teacher_notes():
@@ -158,8 +149,8 @@ def test_only_invalid_sibling_is_generated_again():
                       explanation="Terazi kullanılır.", evidence="Kütle ölçülür.") for name in tutor._STEPS}
     raw["probe"]["wrong"] = []
     repair = Mock(return_value=tutor._EvidenceQuestion(**raw["initial"]))
-    with tutor.OllamaClient() as client:
-        client._request = Mock(return_value={"response": json.dumps(raw)})
+    with tutor.CloudClient() as client:
+        client.generate = Mock(return_value=SimpleNamespace(content=json.dumps(raw)))
         result = tutor._structured_stage(client, "test", tutor._Questions, "", {}, 1200, repair)
     assert result.initial.model_dump() == raw["initial"]
     assert repair.call_count == 1 and repair.call_args.args[1] == "probe"
@@ -230,10 +221,9 @@ def test_plain_is_not_a_yes_no_question():
 ])
 def test_no_template_when_generation_fails(monkeypatch, source, goal):
     client = Mock()
-    client.list_model_names.return_value = ["test"]
-    client.generate_structured.side_effect = OllamaError("offline")
-    monkeypatch.delenv("PAYDA_MODEL", raising=False)
-    monkeypatch.setattr(tutor, "OllamaClient", lambda **kw: nullcontext(client))
+    client.generate_structured.side_effect = CloudError("offline")
+    monkeypatch.setattr(tutor, "CloudClient", lambda **kw: nullcontext(client))
+    monkeypatch.setattr(tutor, "_model", lambda client, **kw: "test")
     with pytest.raises(HTTPException) as error:
         tutor.generate(source, goal)
     assert error.value.status_code == 503

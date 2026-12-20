@@ -450,7 +450,7 @@ function Settings({
           <p className="mlTip">
             <NotebookPen />
             Materyal, kaynak taslağından ayrı saklanır. Sonraki adımda soruları
-            yazabilir, yerel AI ile üretebilir veya JSON dosyasından
+            yazabilir, yapay zekâ ile üretebilir veya JSON dosyasından
             yükleyebilirsiniz.
           </p>
         </aside>

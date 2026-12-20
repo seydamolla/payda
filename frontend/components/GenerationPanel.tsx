@@ -104,8 +104,8 @@ export function GenerationPanel({
         <>
           <p>
             Kaynak metni ve ders ayarları yerel sunucuda yeni bir proje olarak
-            saklanır. Ollama ile üretilen soruları uygulamadan önce
-            inceleyebilirsiniz.
+            saklanır. İçerik üretim ve denetim için Groq, Gemini ve etkinse OpenRouter’a gönderilir.
+            Kişisel veri eklemeyin. Soruları kullanmadan önce inceleyin.
           </p>
           <label className="mlTick">
             <input

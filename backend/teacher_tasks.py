@@ -17,6 +17,7 @@ from .schemas import Input
 
 LEVELS = ("kolay", "orta", "zor")
 ACTIONS = ("reteach", "reinforcement_test", "personal_homework")
+CACHE_VERSION = "v2-"
 pool = Table(
     "lesson_pool", Base.metadata,
     Column("room", String, primary_key=True),
@@ -72,7 +73,7 @@ def _entry(code, key):
 
 async def cached(engine, room, action, inputs, produce):
     """Coalesce before inference. Never hold an SQLite transaction during inference."""
-    key = _key([action, inputs])
+    key = CACHE_VERSION + _key([CACHE_VERSION, action, inputs])[:64 - len(CACHE_VERSION)]
     code = room.code
     where = _entry(code, key)
 
@@ -224,6 +225,8 @@ def add_routes(api, engine):
                 raise HTTPException(404, "Bu sınıfta böyle bir taslak yok.")
             if row.assigned is not None:
                 return {"assigned": row.assigned}
+            if not row.key.startswith(CACHE_VERSION):
+                raise HTTPException(409, "Bu taslak eski doğrulama sürümüne ait. Yeniden oluşturun.")
             questions = row.content["questions"]
             used = set(conn.scalars(select(assisted.c.attempt).where(assisted.c.room == code)))
             targets = []

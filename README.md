@@ -1,50 +1,114 @@
-<div align="center">
-
 # PAYDA
 
-**Öğretmen denetiminde, öğrenci yanıtına göre şekillenen öğrenme atölyesi**
+**Aynı yanlış cevap, farklı öğrenme ihtiyaçları.**
 
-[Demo](#demo) · [Kurulum](#kurulum) · [Yapay zekâ](#model) · [Mimari](#mimari) · [API ve rapor](#api) · [Testler](#test) · [Belgeler](#belgeler)
+PAYDA, öğretmenin bir ders kaynağından etkinlik hazırladığı, öğrencinin yanıtına ve ne kadar emin olduğuna göre destek aldığı bir öğrenme atölyesidir. Öğrenci desteğin ardından aynı kazanımı yeni bir soruda dener. Öğretmen hangi yanlışların yaygın olduğunu ve hangi destekten sonra öğrencilerin yeni soruyu çözebildiğini görür.
 
-</div>
-
-**Aynı soruyu yanlış yapan iki öğrenciye aynı açıklama mı verilmeli?**
-
-Kenarları 18 ve 7 cm olan bir dikdörtgenin çevresini soralım. Bir öğrenci **25 cm**, diğeri **43 cm** diyor. İlki yalnızca iki farklı kenarı toplamış, ikincisi bir kısa kenarı atlamış olabilir. Tek bir yanıtla bunu kesin olarak bilemeyiz. Öğretmenin bir sonraki adımda ne soracağı önemlidir.
-
-PAYDA, öğretmenin ders kaynağından bir etkinlik hazırlamasını, öğrencinin yanıtına ve güven düzeyine göre farklı bir destek almasını ve ardından öğrendiğini **yeni bir soruda** denemesini sağlar. Öğretmen, sınıf raporunda hangi seçeneklerin öne çıktığını ve destekten sonra kaç oturumun doğru yanıtla sonlandığını görür.
-
-| Öğretmen | Öğrenci | Sınıf raporu |
-| --- | --- | --- |
-| Kaynağı ve hedefi belirler, üretilen taslağı inceler ve yayımlar. | Kodla katılır, yanıtını ve ne kadar emin olduğunu bildirir. | Başlayan ve biten oturumları ayrı gösterir. |
-| Soru, şık, açıklama ve ipuçlarını kontrol eder. | Gerektiğinde sade soru, takip sorusu veya destek alır. | Aşama bazında yanlış seçimleri ve son sorunun sonucunu gösterir. |
-
-> [!IMPORTANT]
-> PAYDA yerel kullanıma yönelik bir eğitim prototipidir. Öğretmen rolü doğrulanmış bir hesap sağlamaz. Sunucuyu internete açmayın ve demoda gerçek öğrenci bilgisi kullanmayın. Destek yolları öğretmene ipucu verir. Öğrenme güçlüğü tanısı koymaz.
+[Örnek ders](#demo) · [Yapay zekâ](#model) · [Öğrenci akışı](#mimari) · [Öğretmen raporu](#rapor) · [MEB müfredatı](#meb) · [Kurulum](#kurulum) · [Teknik belgeler](#belgeler)
 
 <a id="demo"></a>
-## Üç oturumda PAYDA demosu
+## Bir sınıfta üç farklı ihtiyaç
 
-[Kurulumdan](#kurulum) sonra [Öğrenme Atölyesi’ni açın](http://127.0.0.1:8231/atolye/). İlk denemede kısa, metin tabanlı bir kaynak kullanın. Böylece kamera ve OCR kurulumu gerekmez.
+Öğretmen, **dikdörtgenin çevresini hesaplama** kazanımını seçer. Büyük dil modeli (LLM) soruları, çeldiricileri ve destek metinlerini hazırlar. Öğretmen cevap anahtarını, olası yanılgıları ve ipuçlarını inceler. Sınıf kodu ancak öğretmen etkinliği onaylayıp yayımladığında oluşur.
 
-1. **Etkinliği hazırlayın.** Öğretmen ekranında ders kaynağını ve öğrenme hedefini girin. **Yapay zekâ ile hazırla** seçeneğini kullanın. Yeni soru üretimi için [API anahtarları](#model) gereklidir.
-2. **Taslağı inceleyin.** Cevap anahtarını kendiniz çözerek kontrol edin. İlk ve sade sorunun aynı matematiksel işlemi gerektirdiğinden, son sorunun aynı kazanımı yeni bir durumda ölçtüğünden emin olun. Aşağıdaki prova için sade sorusu olan bir taslak seçin.
-3. **Yayımlayın.** Öğretmen sekmesini açık tutun. Öğrencilerle yalnızca sınıf kodunu paylaşın. Yönetim anahtarı rapor ve silme işlemleri için öğretmen sekmesinde kalır.
-4. **Üç ayrı öğrenci oturumu açın.** Her oturumda **Kodla katıl** seçeneğini kullanın. Aşağıdaki yanıtları şık metnine göre seçin. Seçeneklerin sırası değişebilir.
-5. **Raporu karşılaştırın.** Üçüncü oturumu son sorudan önce durdurup raporu yenileyin. Ardından son yanıtı gönderin ve raporu tekrar açın.
+> **İlk soru**
+>
+> Bir okulun bahçesinde uzun kenarı 18 metre, kısa kenarı 7 metre olan dikdörtgen bir koşu parkuru var. Parkurun çevresinde bir tam tur koşan öğrenci kaç metre yol alır?
+>
+> **Seçenekler** &nbsp; 25 m · 43 m · 50 m
 
-| Oturum | İlk soru | Sade soru | Takip sorusu | Beklenen destek | Son soru |
-| --- | --- | --- | --- | --- | --- |
-| A | Yanlış | Doğru | Atlanır | Okuma | Doğru |
-| B | Yanlış | Yanlış | Doğru | Yöntem | Doğru |
-| C | Yanlış | Yanlış | Yanlış | Temel bilgi | Yanlış |
+Üç öğrenci de **25 m** seçsin. Bu cevap, öğrencinin iki komşu kenarı toplayıp durduğunu düşündürebilir. Öğretmen aynı seçimin arkasındaki farklı ihtiyaçları görmek için şu akışı kullanabilir.
 
-**Beklenen rapor** önce 3 başlayan ve 2 tamamlanan, sonunda 3 başlayan ve 3 tamamlanan oturum gösterir. Her destek yolunda bir oturum bulunur. Son soruyu doğru yanıtlayan oturum sayısı **2** olur. Raporu yenilemek sayıları değiştirmez.
+| Öğrenci | Sade soruda ne oldu? | Takip sorusunda ne oldu? | Sunulan destek |
+| --- | --- | --- | --- |
+| A | Kısa ifadeyle doğru yanıtladı. | Gerekmedi. | **Okuma** · Verilenleri ve isteneni metinde ayırma |
+| B | Yine yanlış yanıtladı. | Karşılıklı kenarların eşit olduğunu bildi. | **Yöntem** · Dört kenarı sırayla yazıp toplama |
+| C | Yine yanlış yanıtladı. | Karşılıklı kenarları eşleştiremedi. | **Temel bilgi** · Dikdörtgenin kenar özelliklerini hatırlama |
 
-Öğretmen sonuçları inceleyip [pekiştirme veya kişisel görev](docs/ogretmen-havuzu.md) hazırlayabilir. Prova bitince sınıfı silin. Sınıfsız deneme için **Bireysel çalışma** seçeneğini kullanın.
+**Yeni uygulama sorusu** olarak öğretmen, kenarları 12 ve 5 metre olan dikdörtgen bir bahçenin tamamına kaç metre çit gerektiğini sorabilir. Öğrenci bu kez aynı bilgiyi farklı sayılarla ve farklı bir bağlamda kullanır.
+
+Bu tablo örnek bir ders senaryosudur. Tek yanıttan öğrenme güçlüğü tanısı çıkarılamaz. PAYDA, öğretmenin bir sonraki öğretim kararını destekleyecek işaretler sunar.
+
+**Öğretmenin gözlemleyebileceği fark** · A ve B yeni soruda 34 metreyi bulur, C ise 17 metreyi seçerse öğretmen C ile karşılıklı kenarları yeniden çalışmayı düşünebilir. Üç öğrencinin ilk yanıtları aynı olsa da sonraki adımları farklıdır.
+
+### Eğitimde fırsat eşitliği
+
+Öğrenciler aynı kazanıma farklı yollardan ulaşabilir. Sade soru, matematiksel işlemi koruyarak okuma yükünü azaltmayı amaçlar. **Dinle** seçeneği, destekleyen tarayıcılarda soruyu seslendirir. Öğrenci ayrıca daha basit bir açıklama, ek ipucu veya benzer bir alıştırma isteyebilir.
+
+<a id="model"></a>
+## Yapay zekâ hangi görevleri üstleniyor?
+
+| Aşama | PAYDA nasıl çalışır? |
+| --- | --- |
+| Kaynak seçimi | Öğretmen ders notu, PDF, fotoğraf veya konu ve öğrenme hedefi verir. Uzun metinlerde sistem, hedefle örtüşen sözcükleri ve sayıları kullanarak ilgili bölümleri seçer. |
+| Soru üretimi | LLM ilk soruyu, sade sürümünü, ön bilgiyi yoklayan takip sorusunu ve yeni uygulama sorusunu hazırlar. Yanlış seçenekler için olası yanılgılar ve ipuçları önerir. |
+| Soru ve cevap denetimi | Sunucu, tanıdığı işlemleri Python ile yeniden hesaplar. Groq üzerinden çalışan analiz modeli, bağımsız çözüm gereken soruları önerilen anahtarı görmeden çözer. Ayrı bir incelemede doğruluğu ve pedagojik uygunluğu değerlendirir. |
+| Öğrenci yanıtı | Sunucu, seçilen şıkkı öğretmenin onayladığı anahtarla karşılaştırır. Yanıtın doğruluğu ve güven düzeyi bir sonraki aşamayı belirler. |
+| Oturuma özgü öğrenme profili | Sistem doğru ve yanlış yanıtları, güven düzeyini, yanlış seçenek etiketlerini ve alınan desteği oturum içinde bir araya getirir. LLM, ilgili beceriye ve hata odağına göre destek içeriği üretir. |
+| Hataya göre yeni soru | Öğretmen kişisel ödev istediğinde sistem son yanlışın etiketini, etiket yoksa ilgili soruyu esas alır. LLM her hata odağı için yeni bir soru önerir. Öğretmen taslağı inceleyip gönderir. |
+| Genel öğretmen raporu | Sunucu sınıf istatistiklerini hesaplar. Öğretmen desteği için sunucu, toplu verileri Groq üzerinden çalışan analiz modeline ileterek sınıf özeti veya sonraki ders için öneriler üretebilir. |
+
+### Yayımlamadan önce hangi kontroller yapılır?
+
+- **Kaynak ve kazanım** — Soruların kaynakta dayanağı bulunması ve aynı öğrenme hedefine hizmet etmesi kontrol edilir.
+- **Sayılar ve seçenekler** — Kesir, yüzde, ardışık zam ve indirim gibi tanınan işlemler Python ile hesaplanır. Aynı değeri taşıyan şıklar ve cevap anahtarı uyuşmazlıkları denetlenir.
+- **Okunabilirlik** — Sade sorunun Türkçe Ateşman okunabilirlik puanının ilk sorudan en az 15 puan yüksek olması aranır. Kısa metinlerde bu ölçü değişken olabileceğinden öğretmen iki ifadeyi birlikte inceler.
+- **İpucu ve son soru** — Destek metinlerinin son sorunun cevabını açığa çıkarıp çıkarmadığı kontrol edilir.
+- **Öğretmen onayı** — Sistem hatalı alanı yeniden ürettirebilir veya öğretmenden ek inceleme isteyebilir. Öğretmen onayı sınıfta yayımlama için zorunludur.
+
+<a id="mimari"></a>
+## Öğrencinin izleyeceği yol nasıl belirlenir?
+
+Öğrenci her soruda **Eminim**, **Kararsızım** veya **Tahmin ettim** seçeneklerinden birini işaretler. [Akış kuralları](backend/learning.py) önceden hazırlanmış içerikler arasından bir sonraki adımı seçer. Böylece her yanıt için yeni bir model çağrısı beklenmez.
+
+```mermaid
+flowchart TD
+    A["İlk soru ve güven düzeyi"] -->|Doğru ve emin| S["Yeni uygulama sorusu"]
+    A -->|Doğru ama kararsız veya tahmin| T["Takip sorusu"]
+    A -->|Yanlış| B{"Sade soru var mı?"}
+    B -->|Evet| C["Sade soru"]
+    B -->|Hayır| T
+    C -->|Doğru| O["Okuma desteği"]
+    C -->|Yanlış| T
+    T -->|Doğru| Y["Yöntem desteği"]
+    T -->|Yanlış| F["Temel bilgi desteği"]
+    O --> S
+    Y --> S
+    F --> S
+    S --> R["Öğretmen raporu"]
+```
+
+<a id="rapor"></a>
+## Öğretmen rapordan nasıl yararlanır?
+
+Öğretmen canlı raporda başlayan ve tamamlanan oturumları, sık seçilen yanlış şıkları, yanıtından emin olduğu hâlde hata yapanları ve destek yollarını görür. İlk ve son soru sonuçları birlikte gösterilir.
+
+Örneğin üç oturumdan ikisi tamamlandıysa raporda **3 başlayan, 2 tamamlayan** görünür. Son soruyu henüz yanıtlamayan öğrenci başarısız sayılmaz. İlk ve son sorudaki doğru yanıt sayıları arasındaki fark, kalıcı öğrenmeyi tek başına kanıtlamaz.
+
+Öğretmen rapordan üç işlem başlatabilir.
+
+- **Eksik konuyu tekrar anlat** ile yaygın yanılgıya yönelik yeni bir açıklama hazırlar.
+- **Pekiştirme testi oluştur** ile aynı beceriyi farklı zorluk düzeylerinde sınar.
+- **Kişisel ödev ver** ile yanlış yanıtı olan öğrencilere hata türlerine uygun sorular gönderir.
+
+[Öğretmen görevleri](docs/ogretmen-havuzu.md) · [Rapor alanları](docs/classroom-rapor.md)
+
+<a id="meb"></a>
+## MEB müfredatı ve kazanım eşleştirme
+
+**Mevcut sürümde** öğretmen konu kataloğundan seçim yapabilir, kendi öğrenme hedefini yazabilir veya ilgili kazanımı ders kaynağıyla birlikte girebilir. Katalog 1–12. sınıflar için örnekler içerir. Resmî müfredatla otomatik eşitleme henüz devrede değildir.
+
+**Planlanan entegrasyonda** MEB’in resmî öğretim programı sayfalarındaki kazanımlar HTML ayrıştırma (HTML parsing) ile alınacak. Örneğin öğretmen “dikdörtgenin çevresi” yazdığında sistem önce sınıf ve ders bilgisini kullanacak, ardından ilgili kazanımları kaynak bağlantılarıyla gösterecek.
+
+1. Zamanlanmış görev, resmî sayfaların değişip değişmediğini kontrol edecek.
+2. Ayrıştırıcı, sayfadaki başlık ve tablolardan ders, sınıf, ünite, kazanım kodu ve açıklamayı çıkaracak. Her kayıt kaynak adresi ve program sürümüyle saklanacak.
+3. Yeni, değişen ve kaldırılan kayıtlar önceki sürümle karşılaştırılacak. Eksik veya hatalı ayrıştırma durumunda son doğrulanmış sürüm korunacak.
+4. Öğretmenin seçtiği kazanım ve ilgili kaynak parçaları, soru üretimi sırasında LLM’e bağlam olarak verilecek. Bu yaklaşım, bilgi getirme destekli üretim (RAG) olarak adlandırılır. Müfredat değiştiğinde bilgi tabanı güncellenecek ve aynı dil modeli kullanılabilecek.
 
 <a id="kurulum"></a>
 ## Kurulum
+
+> **Sunucu yapılandırması** · Yeni içerik üretimi ve model destekli analiz için internet bağlantısı ve sunucuda geçerli erişim bilgileri gerekir. [Başlatma betiği](start.ps1), depo kökünde varsa `.env` dosyasını otomatik yükler. Elle başlatıyorsanız ortam değişkenlerini önceden tanımlayın veya Uvicorn komutuna `--env-file .env` ekleyin. Erişim bilgilerini tarayıcıya, mobil uygulamaya veya Git deposuna koymayın. [Sunucunun okuduğu ayarlar](backend/ai/cloud_client.py)
 
 **Önerilen ortam** Windows, PowerShell, Git, Python 3.12, Node.js 22.13+ veya 24 ve npm. İlk kurulum paketleri internetten indirir. Özel depoyu klonlamak için GitHub erişimi gerekir.
 
@@ -54,11 +118,11 @@ Set-Location payda
 python --version
 node --version
 npm.cmd --version
-# Önce aşağıdaki Groq ve Gemini anahtarlarını tanımlayın.
+# Yeni içerik üretecekseniz önce sunucu yapılandırmasını tamamlayın.
 .\start.ps1
 ```
 
-Depo zaten bilgisayarınızdaysa [sunucu anahtarlarını](#model) tanımlayıp kök dizinde `.\start.ps1` çalıştırın. [Başlatma betiği](start.ps1) Python sanal ortamını hazırlar, bağımlılıkları kurar, web arayüzünü derler ve FastAPI sunucusunu başlatır. Durdurmak için terminalde **Ctrl+C** kullanın.
+Depo zaten bilgisayarınızdaysa sunucu ayarlarını kontrol edip kök dizinde `.\start.ps1` çalıştırın. [Başlatma betiği](start.ps1) Python sanal ortamını hazırlar, bağımlılıkları kurar, web arayüzünü derler ve FastAPI sunucusunu başlatır. Durdurmak için terminalde **Ctrl+C** kullanın.
 
 | Yerel adres | Ne zaman kullanılır? |
 | --- | --- |
@@ -82,7 +146,14 @@ npm.cmd --prefix frontend run build
 
 </details>
 
-## Web arayüzü
+### Sınıfta deneme
+
+1. [Öğrenme Atölyesi](http://127.0.0.1:8231/atolye/) içinde **Etkinlik hazırla** seçeneğini açın. Kısa bir ders notu ve tek bir öğrenme hedefi girip **Yapay zekâ ile hazırla** seçeneğini kullanın.
+2. Soruları çözün, yanılgı etiketlerini ve ipuçlarını inceleyin. Onaylayıp yayımlayın. Öğretmen sekmesini açık tutun ve yalnızca sınıf kodunu paylaşın.
+3. Aynı bilgisayarda üç ayrı öğrenci sekmesi açın. [Örnek dersteki](#demo) yanıt yollarını deneyin. Şıkların sırası değişebildiği için seçenek metnine göre ilerleyin.
+4. Raporu açıp destek dağılımını karşılaştırın. Prova bitince sınıfı silin.
+
+### Web arayüzü
 
 - [Öğrenci ana sayfası](http://127.0.0.1:8231/) dersleri ve sınıf filtrelerini `/api/v1/learn/topics` üzerinden alır. Konu seçimi, öğrenme hedefini atölyeye taşır. Kendi konunuzu da girebilirsiniz.
 - [Öğretmen alanı](http://127.0.0.1:8231/?alan=ogretmen) kaynaklar, taslaklar ve materyaller içindir. **Etkinlik hazırla** ile sınıf çalışması oluşturulur.
@@ -91,53 +162,9 @@ npm.cmd --prefix frontend run build
 
 Yerel üretim sunucusu açıkken, Playwright ve Chrome kurulu bir test ortamında `node tests/student.cjs` ile ana sayfa geçişlerini kontrol edebilirsiniz. Farklı bir port için `PAYDA_BASE_URL` ayarlayın.
 
-<a id="model"></a>
-## Groq ve Gemini ile üretim
+## Teknik mimari
 
-Sunucuyu başlatmadan önce aynı PowerShell oturumunda anahtarları ayarlayın.
-Anahtarları tarayıcıya, mobil uygulamaya veya repoya eklemeyin.
-
-    $env:GROQ_API_KEY = [Net.NetworkCredential]::new("", (Read-Host "Groq" -AsSecureString)).Password
-    $env:GEMINI_API_KEY = [Net.NetworkCredential]::new("", (Read-Host "Gemini" -AsSecureString)).Password
-    # İsteğe bağlı ücretsiz yedek
-    $env:OPENROUTER_API_KEY = [Net.NetworkCredential]::new("", (Read-Host "OpenRouter (isteğe bağlı)" -AsSecureString)).Password
-    .\start.ps1
-
-Groq analiz, çözüm ve soru denetimini yapar. Gemini içerik üretir. Geçici üretim hatalarında Groq devralır. Uzun kaynaklardan ilgili bölümler model gerektirmeyen sözcük sıralamasıyla seçilir. Sunucuda GROQ_MODEL ve GEMINI_MODEL değiştirilebilir.
-
-İsteğe bağlı ücretsiz yedeği açmak için başlatmadan önce OPENROUTER_API_KEY tanımlayın. Groq kota veya bağlantı hatasında istek OpenRouter üzerinden uygun bir ücretsiz modele gönderilebilir. Yalnızca openrouter/free kullanılır. Sağlayıcı ve kapasite değişebilir. Veri toplama izni isteyen sağlayıcılar dışlanır. Bu anahtarı tanımlamazsanız OpenRouter kullanılmaz.
-
-PDF ve görseller cihazda okunur. Fotoğraf ve taranmış PDF için Türkçe Tesseract gerekir. Çıkarılan metin ve soru içerikleri üretim sırasında dış hizmetlere gönderilir. Dosyalarda ve serbest metinlerde kişisel bilgi kullanmayın. Ağ erişimi, kota ve ücretleri kontrol edin. Otomatik denetimden sonra soruları öğretmen de incelemelidir.
-
-<a id="mimari"></a>
-## Sistem nasıl çalışıyor?
-
-```mermaid
-flowchart TD
-    A["Metin, PDF veya fotoğraf"] --> B["Metin çıkarma ve gerekirse OCR"]
-    B --> C["İlgili kaynak parçalarını seçme"]
-    C --> D["Gemini ile taslak ve Groq ile denetim"]
-    E["Ders, konu ve öğrenme hedefi"] --> D
-    D --> F["Kalite kontrolleri ve öğretmen incelemesi"]
-    F --> G["Yayımlanan etkinlik ve sınıf kodu"]
-    G --> H["İlk yanıt ve güven düzeyi"]
-    H --> I["Gerektiğinde sade soru veya takip sorusu"]
-    I --> J["Uygun destek ve son soru"]
-    H --> K["Doğru ve emin olduğunda doğrudan son soru"]
-    J --> L["SQLite oturum verileri ve öğretmen raporu"]
-    K --> L
-```
-
-**Model içerik üretir.** Öğretmen yayımlama kararını verir. **Uygulama destek yolunu belirler.** Bu karar için öğrencinin yanıtını ve güven düzeyini kullanan [akış kuralları](backend/learning.py) çalışır. Her şık seçiminde yeni bir model yanıtı beklenmez.
-
-| Aşama | Karar |
-| --- | --- |
-| `initial` · İlk soru | Doğru ve emin yanıt doğrudan son soruya gider. Doğru ama emin olmayan yanıt takip sorusuna gider. Yanlış yanıtta varsa sade soru, yoksa takip sorusu açılır. |
-| `plain` · Sade soru | Doğru yanıtta okuma desteği verilir. Yanlış yanıtta takip sorusuna geçilir. |
-| `probe` · Takip sorusu | Doğru yanıtta yöntem desteği, yanlış yanıtta temel bilgi desteği verilir. |
-| `transfer` · Son soru | Öğrenci yeni soruyu yanıtladığında oturum tamamlanır. |
-
-### Web ve mobil bileşenler
+[Kaynak işleme](backend/ai/source_tools.py) uzun belgelerde sözcük sıklığını, ayırt ediciliği ve bölüm uzunluğunu dikkate alarak metin parçalarını sıralar. PDF metni PyMuPDF ile çıkarılır. Taranmış sayfalar ve fotoğraflar için Pillow ve Türkçe Tesseract kullanılır. [Atölye kuyruğu](backend/workshop_jobs.py) üretim işlerini arka planda yürütür. Pydantic, model yanıtlarını beklenen veri yapısına göre doğrular.
 
 | Bileşen | Sorumluluk |
 | --- | --- |
@@ -153,7 +180,10 @@ flowchart TD
 **Telefon bağlantısı** için web kamerası eşleştirmesi ile öğrenci sınıf kodu farklı amaçlara hizmet eder. `127.0.0.1` her cihazın kendi adresidir. Expo istemcisinin kullandığı `backend.api.main` ayrı veritabanına sahiptir. Web kayıtları mobil servise kendiliğinden aktarılmaz. İki servisi aynı portta başlatmayın.
 
 <a id="api"></a>
-## Sınıf API’si ve rapor
+## Sınıf işlemleri ve rapor alanları
+
+<details>
+<summary>Teknik ekip için istek yolları ve rapor alanları</summary>
 
 Aşağıdaki yolların ortak öneki `/api/v1/learn`. İstek gövdeleri için [OpenAPI sözleşmesini](contracts/openapi.yaml) veya çalışan sunucuda [etkileşimli belgeyi](http://127.0.0.1:8231/docs) kullanın.
 
@@ -178,9 +208,13 @@ Aşağıdaki yolların ortak öneki `/api/v1/learn`. İstek gövdeleri için [Op
 | `wrong_choices_by_step` | Veri bulunan aşamalardaki etiketli yanlışlar. İlk soru burada da yer aldığından iki listeyi toplamayın. |
 | `listened` / `confident_errors` | Tamamlananlar içinde en az bir kez dinleme bildirenler / ilk yanıtından emin olup yanlış yapanlar |
 
-İlk ve son doğru sayıları arasındaki fark tek başına kalıcı öğrenmeyi kanıtlamaz. Yorumlarken soruların güçlüğünü ve tamamlamayan oturumları da dikkate alın. [Rapor alanlarının ayrıntıları](docs/classroom-rapor.md)
+İlk ve son sorudaki doğru yanıt sayıları arasındaki fark tek başına kalıcı öğrenmeyi kanıtlamaz. Yorumlarken soruların güçlüğünü ve tamamlamayan oturumları da dikkate alın. [Rapor alanlarının ayrıntıları](docs/classroom-rapor.md)
 
-### Veri yaşam döngüsü
+</details>
+
+## Gizlilik ve veri yaşam döngüsü
+
+PAYDA sınıf içi kullanıma yönelik bir prototiptir. Öğretmen alanı seçimi kimlik doğrulaması sağlamaz. Sunucuyu herkese açık internete açmayın. PDF ve görseller yerel sunucuda okunur. İçerik üretimi ve analiz sırasında ilgili metinler, sorular veya toplu istatistikler dış hizmetlere iletilebilir. Demoda gerçek öğrenci bilgisi kullanmayın. Oturum verileri kalıcı bir öğrenci profiline dönüştürülmez.
 
 - Sınıf oturumu tamamlanınca soru ve seçenek metinleri oturum kaydından çıkarılır. Rapor için puanlar, yol ve yanıt etiketleri gibi özetler kalır. Yayımlanan sınıfı ayrıca silin.
 - Bireysel yanıtlar çalışma tamamlandığında veya **Çalışmayı bırak ve sil** seçildiğinde silinir. Yarım kalan bireysel çalışmalar son işlemden 24 saat sonra zaman aşımına uğrar. `PAYDA_SOLO_TTL_SECONDS` süreyi saniye olarak değiştirir.
@@ -210,7 +244,7 @@ API şeması değiştiğinde `.\.venv\Scripts\python.exe -m backend.spec` ile s�
 | Belirti | İlk kontrol |
 | --- | --- |
 | Web açılmıyor | Başlatma terminalinde derleme hatası olup olmadığına ve 8231 portuna bakın. Sağlık adresini açın. |
-| Web açılıyor ama üretim başlamıyor | `Groq ve Gemini` anahtarlarını, kota ve ağ durumunu kontrol edin. Web sağlık kontrolü tek başına modelin çalıştığını göstermez. |
+| Web açılıyor ama üretim başlamıyor | Sunucudaki erişim ayarlarını, kullanım kotasını ve ağ bağlantısını kontrol edin. Web sağlık kontrolü tek başına modelin çalıştığını göstermez. |
 | Taslak doğrulamadan geçmiyor | Hata ayrıntısını okuyun. Kaynağı tek kazanıma daraltın, cevap anahtarını ve çeldiricileri inceleyin. |
 | Taranmış PDF boş geliyor | Yerel OCR için `tesseract --list-langs` içinde `tur` arayın. Aynı içeriği düz metinle deneyerek OCR sorununu ayırın. |
 | Rapor açılmıyor | Etkinliği yayımladığınız öğretmen sekmesini ve o sınıfa ait yönetim anahtarını kontrol edin. |

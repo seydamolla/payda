@@ -35,6 +35,21 @@ const base = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
         });
     };
     const btn = (name) => page.getByRole("button", { name, exact: true });
+    // A center click misses 3D hit-testing regressions on the tilted card edges.
+    const clickCard = async (card) => {
+      await card.scrollIntoViewIfNeeded();
+      const name = await card.locator(".subjectName").innerText();
+      for (const selector of [".subjectArt, .orbitArt", ".subjectName", ".openCourse"]) {
+        const box = await card.locator(selector).boundingBox();
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        await page.mouse.move(x, y, { steps: 4 });
+        await card.evaluate((el) => Promise.allSettled(el.getAnimations().map(a => a.finished)));
+        assert.ok(await card.evaluate((el, point) =>
+          el.contains(document.elementFromPoint(...point)), [x, y]), name + " " + selector);
+      }
+      await page.mouse.down();
+      await page.mouse.up();
+    };
     const active = () =>
       page.locator('.orbitSlot[data-offset="0"] .subjectName').innerText();
     const noOverflow = async () =>
@@ -72,21 +87,23 @@ const base = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
       start,
     );
     await page.waitForTimeout(700);
+    await btn("Hareketi başlat").click();
     for (const card of await page.locator(".track button").all()) {
       const name = await card.locator(".subjectName").innerText();
-      await card.click();
+      await clickCard(card);
+      await page.locator("dialog[open]").waitFor();
       assert.equal(await page.locator("dialog #panelTitle").innerText(), name);
       await page.keyboard.press("Escape");
     }
     await go("?alan=ogretmen");
-    await btn("Hareketi başlat").waitFor();
+    await btn("Hareketi durdur").waitFor();
     for (const [tool, path] of [
       ["Ders ayarları", "ders-ayarlari"],
       ["Karşılaştırma", "karsilastirma"],
       ["Mobil tahta", "tahta"],
       ["Materyallerim", "materyallerim"],
     ]) {
-      await page.locator(".studioTools").getByRole("button",{name:tool,exact:true}).click();
+      await clickCard(page.locator(".studioTools").getByRole("button",{name:tool,exact:true}));
       await page.waitForURL((u) => u.searchParams.get("ekran") === path);
       await go("?alan=ogretmen");
     }

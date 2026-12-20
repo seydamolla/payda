@@ -10,6 +10,7 @@ from sqlalchemy import insert, select, update
 
 from . import database as db, generation, review, planning
 from .ai.cloud_client import CloudError
+from .cloud_messages import cloud_error_message
 from .database import Jobs, Projects, now
 from .schemas import Revision
 
@@ -259,9 +260,9 @@ class Worker:
                     status="FAILED",
                     error_message="Üretim süresi doldu. Daha kısa kaynak veya daha az soru deneyin.",
                 )
-            except generation.ModelUnavailable as exc:
-                self.change(job.id, status="FAILED", error_message=str(exc))
-            except (CloudError, httpx.HTTPError):
+            except CloudError as exc:
+                self.change(job.id, status="FAILED", error_message=cloud_error_message(exc))
+            except httpx.HTTPError:
                 self.change(
                     job.id, status="FAILED", error_message="Bulut hizmeti kullanılamıyor. API anahtarlarını, kotayı ve bağlantıyı kontrol edin."
                 )

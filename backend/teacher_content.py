@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pydantic import Field
 
 from . import tutor
+from .cloud_messages import cloud_http_error
 from .schemas import Input
 from .quality.workshop_math import _expected, _text
 from .quality.workshop_pedagogy import (
@@ -101,12 +102,8 @@ def _generate(schema, instruction, data, validate):
                                 feedback += " Soru metnini koru. Doğru seçeneği hesap_kontrolu değerine göre düzelt."
                     if "yeni_tutar_tl" in data and "hesap_kontrolu" not in data and "hesap" not in data:
                         data["yeni_tutar_tl"] = _fresh_amount(data)
-    except tutor.ModelUnavailable as exc:
-        raise HTTPException(503, str(exc)) from exc
     except tutor.CloudError as exc:
-        if isinstance(exc.__cause__, TimeoutError) or "Timeout" in str(exc):
-            raise HTTPException(503, "Modelin yanıt süresi doldu. Tekrar deneyin.") from exc
-        raise HTTPException(503, "Bulut modeli kullanılamıyor. Daha sonra yeniden deneyin.") from exc
+        raise cloud_http_error(exc) from exc
     raise HTTPException(422, f"Üretilen ders içeriği doğrulanamadı: {feedback}")
 
 

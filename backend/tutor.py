@@ -15,7 +15,8 @@ from pydantic import Field, ValidationError, WithJsonSchema, create_model, model
 
 from .schemas import Input
 from .ai import CloudClient, RuntimeOptions, CloudError, CloudResponseError
-from .ai.model_manager import ModelUnavailable, select_model
+from .ai.model_manager import select_model
+from .cloud_messages import cloud_http_error
 from .ai.review import review_questions
 from .quality import readability
 from .quality.numeric_checker import arithmetic_issues, successive_amount
@@ -906,12 +907,8 @@ def generate(
                 return lesson
     except (CloudResponseError, ValueError, HTTPException) as exc:
         raise HTTPException(422, f"{stage} aşaması başarısız. {_reason(exc)} Kaynağı kontrol edip yeniden deneyin.") from exc
-    except ModelUnavailable as exc:
-        raise HTTPException(503, str(exc)) from exc
     except CloudError as exc:
-        if isinstance(exc.__cause__, TimeoutError) or "Timeout" in str(exc):
-            raise HTTPException(503, "Modelin yanıt süresi doldu. Daha kısa bir kaynakla tekrar deneyin.") from exc
-        raise HTTPException(503, "Bulut modeli kullanılamıyor. Daha sonra yeniden deneyin.") from exc
+        raise cloud_http_error(exc) from exc
     finally:
         limit.release()
 
@@ -1230,11 +1227,5 @@ def assist(action, *, context, forbidden_answers=(), client=None):
             return invoke(client)
         with CloudClient(timeout_seconds=60) as active_client:
             return invoke(active_client)
-    except ModelUnavailable as exc:
-        raise HTTPException(503, str(exc)) from exc
     except CloudError as exc:
-        if isinstance(exc.__cause__, TimeoutError) or "Timeout" in str(exc):
-            raise HTTPException(503, "Modelin yanıt süresi doldu. Tekrar deneyin.") from exc
-        raise HTTPException(
-            503, "Bulut modeli kullanılamıyor. Daha sonra yeniden deneyin."
-        ) from exc
+        raise cloud_http_error(exc) from exc

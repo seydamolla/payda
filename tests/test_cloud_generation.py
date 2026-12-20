@@ -9,11 +9,20 @@ from unittest.mock import Mock
 import pytest
 
 from backend.ai import content_generator
-from backend.ai.cloud_client import CloudError
+from backend.ai.cloud_client import CloudConnectionError, CloudError
 from backend import generation
 from backend.ai.retry_manager import RetryExhaustedError, RetryManager
 from backend.ai.schemas import GenerationRequest, LLMVariantDraft, SourceBlockInput, VariantSupportConfig
 from backend.ai.source_tools import select_blocks
+
+
+def test_outage_is_not_sent_back_to_model_as_schema_feedback():
+    call = Mock(side_effect=CloudConnectionError("provider unavailable"))
+    with pytest.raises(CloudConnectionError):
+        RetryManager(sleep_fn=lambda _: None).run_with_repair(
+            model="test", operation_name="generate", call_fn=call,
+        )
+    call.assert_called_once_with(1, None)
 
 
 def _request():

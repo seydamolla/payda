@@ -12,8 +12,8 @@ from pydantic import Field
 from .schemas import Input
 from . import planning
 
-from .ai.model_manager import ModelUnavailable, select_model
-from .ai.cloud_client import CloudClient, CloudError, extract_json_payload
+from .ai.model_manager import select_model
+from .ai.cloud_client import CloudClient, CloudResponseError, extract_json_payload
 from .ai.review import review_questions
 from .ai.schemas import RuntimeOptions, SourceBlockInput
 from .ai.source_tools import select_blocks
@@ -245,10 +245,10 @@ def _generate_sync(task, feedback, cancelled):
                 purpose="generation",
             )
             raw = json.loads(extract_json_payload(result.content))
-        except CloudError as exc:
+        except CloudResponseError as exc:
             if not exc.retryable:
                 raise
-            raise GuidanceError(str(exc)) from exc
+            raise GuidanceError("Model yanıtı tamamlanamadı. Şemaya uygun eksiksiz JSON döndür.") from exc
         draft = _validate_generated(task, raw, goal, causal)
         context = json.dumps({key: task[key] for key in (
             "subject", "grade_level", "output_language", "pedagogical_plan", "blocks"

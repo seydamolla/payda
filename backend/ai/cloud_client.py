@@ -7,9 +7,14 @@ import logging
 import os
 import re
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
-from math import isfinite
-from threading import Event
+from datetime import timezone
+from email.utils import parsedate_to_datetime
+from hashlib import sha256
+from math import ceil, isfinite
+from threading import Event, Lock
+from time import monotonic
 from typing import Any, Callable, Literal, TypeVar
 
 import httpx
@@ -25,33 +30,91 @@ DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 Purpose = Literal["analysis", "generation"]
 _FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
+_MAX_RETRY_AFTER = 60
+_MAX_COOLDOWN_KEYS = 256
+_groq_cooldowns: OrderedDict[bytes, float] = OrderedDict()
+_groq_cooldowns_lock = Lock()
 
 
 class CloudError(RuntimeError):
     """Provider failure with a sanitized, user-safe message."""
 
-    def __init__(self, message: str, *, retryable: bool = False) -> None:
+    def __init__(
+        self, message: str, *, retryable: bool = False, status_code: int | None = None,
+        retry_after: int | None = None, timed_out: bool = False,
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.status_code = status_code
+        self.retry_after = retry_after
+        self.timed_out = timed_out
 
 
 class CloudConnectionError(CloudError):
-    def __init__(self, message: str) -> None:
-        super().__init__(message, retryable=True)
+    def __init__(self, message: str, *, timed_out: bool = False) -> None:
+        super().__init__(message, retryable=True, timed_out=timed_out)
 
 
 class CloudResponseError(CloudError):
-    """Provider rejection or invalid response."""
+    """Invalid model output that a caller can repair."""
 
 
-class _HTTPError(CloudResponseError):
+class _ProviderResponseError(CloudError):
+    """Incomplete or invalid provider response, before model output validation."""
+
+
+class _HTTPError(CloudError):
     """Non-successful HTTP response, as opposed to invalid model output."""
 
-    def __init__(self, provider: str, status: int) -> None:
+    def __init__(self, provider: str, status: int, *, retry_after: int | None = None) -> None:
         super().__init__(
             f"{provider} returned HTTP {status}.",
             retryable=status in {408, 429} or 500 <= status < 600,
+            status_code=status,
+            retry_after=retry_after,
         )
+
+    @classmethod
+    def from_response(cls, provider: str, response: httpx.Response) -> _HTTPError:
+        status = response.status_code
+        delay = _retry_after_seconds(response.headers.get("Retry-After", "")) if status in {429, 503} else None
+        return cls(provider, status, retry_after=delay)
+
+
+def _retry_after_seconds(value: str) -> int | None:
+    value = value.strip()
+    try:
+        if re.fullmatch(r"[0-9]+", value):
+            return min(int(value), _MAX_RETRY_AFTER)
+        date = parsedate_to_datetime(value)
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+        return max(0, min(ceil(date.timestamp() - time.time()), _MAX_RETRY_AFTER))
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _groq_cooldown_remaining(key_hash: bytes) -> int | None:
+    with _groq_cooldowns_lock:
+        deadline = _groq_cooldowns.get(key_hash)
+        if deadline is None:
+            return None
+        remaining = deadline - monotonic()
+        if remaining > 0:
+            return ceil(remaining)
+        del _groq_cooldowns[key_hash]
+        return None
+
+
+def _set_groq_cooldown(key_hash: bytes, delay: int) -> None:
+    with _groq_cooldowns_lock:
+        deadline = monotonic() + delay
+        if deadline <= _groq_cooldowns.get(key_hash, 0):
+            return
+        _groq_cooldowns[key_hash] = deadline
+        _groq_cooldowns.move_to_end(key_hash)
+        if len(_groq_cooldowns) > _MAX_COOLDOWN_KEYS:
+            _groq_cooldowns.popitem(last=False)
 
 
 @dataclass(frozen=True)
@@ -110,6 +173,34 @@ def _json_instructions(system: str | None, schema: dict[str, Any] | str | None) 
     if isinstance(schema, dict):
         instruction += " Follow this JSON schema exactly:\n" + json.dumps(schema, ensure_ascii=False)
     return "\n\n".join(filter(None, [system, instruction]))
+
+
+def _validate_key(provider: str, key: str) -> None:
+    if not key:
+        raise CloudError(f"{provider} API key is not configured.", status_code=401)
+    if not re.fullmatch(r"[!-~]+", key):
+        raise CloudError(f"{provider} API key is invalid.", status_code=401)
+
+
+def _chat_result(data: dict[str, Any], provider: str, model: str) -> tuple[str, int, int, str]:
+    if "error" in data:
+        raise _ProviderResponseError(f"{provider} rejected the request.")
+    choices = data.get("choices")
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    if not isinstance(choice, dict):
+        raise _ProviderResponseError(f"{provider} returned an invalid response.", retryable=True)
+    reason = choice.get("finish_reason")
+    if reason != "stop":
+        raise _ProviderResponseError(
+            f"{provider} did not complete the response.", retryable=reason in (None, "length", "error"),
+        )
+    message = choice.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, str) or not content.strip():
+        raise _ProviderResponseError(f"{provider} returned an empty response.", retryable=True)
+    usage = data.get("usage")
+    usage = usage if isinstance(usage, dict) else {}
+    return content, _token_count(usage.get("prompt_tokens")), _token_count(usage.get("completion_tokens")), model
 
 
 class CloudClient:
@@ -175,13 +266,15 @@ class CloudClient:
 
     def _request(
         self, provider: str, url: str, payload: dict[str, Any],
-        *, timeout: float | None = None,
     ) -> dict[str, Any]:
         key = self.groq_api_key if provider == "Groq" else self.gemini_api_key
-        if not key:
-            raise CloudError(f"{provider} API key is not configured.")
-        if not re.fullmatch(r"[!-~]+", key):
-            raise CloudError(f"{provider} API key is invalid.")
+        _validate_key(provider, key)
+        timeout = self.attempt_timeout_seconds
+        key_hash = sha256(key.encode("ascii")).digest() if provider == "Groq" else None
+        if key_hash is not None:
+            remaining = _groq_cooldown_remaining(key_hash)
+            if remaining is not None:
+                raise _HTTPError(provider, 429, retry_after=remaining)
         headers = (
             {"Authorization": f"Bearer {key}"}
             if provider == "Groq" else {"x-goog-api-key": key}
@@ -189,19 +282,23 @@ class CloudClient:
         try:
             response = self._client.request(
                 "POST", url, headers=headers, json=payload,
-                timeout=min(timeout or self.attempt_timeout_seconds, self.attempt_timeout_seconds),
-                follow_redirects=False,
+                timeout=timeout, follow_redirects=False,
             )
-        except httpx.RequestError:
-            raise CloudConnectionError(f"{provider} connection failed.") from None
+        except httpx.RequestError as exc:
+            raise CloudConnectionError(
+                f"{provider} connection failed.", timed_out=isinstance(exc, httpx.TimeoutException),
+            ) from None
         if not 200 <= response.status_code < 300:
-            raise _HTTPError(provider, response.status_code)
+            error = _HTTPError.from_response(provider, response)
+            if key_hash is not None and error.status_code == 429 and error.retry_after:
+                _set_groq_cooldown(key_hash, error.retry_after)
+            raise error
         try:
             data = response.json()
         except ValueError:
-            raise CloudResponseError(f"{provider} returned invalid JSON.") from None
+            data = None
         if not isinstance(data, dict):
-            raise CloudResponseError(f"{provider} returned an invalid response.")
+            raise _ProviderResponseError(f"{provider} returned an invalid response.", retryable=True)
         return data
 
     def _groq_generate(
@@ -224,47 +321,35 @@ class CloudClient:
             payload["seed"] = options.seed
         if schema is not None:
             payload["response_format"] = {"type": "json_object"}
-        actual_model = model
         if self.groq_api_key:
             try:
                 data = self._request("Groq", GROQ_CHAT_URL, payload)
-            except (CloudConnectionError, _HTTPError) as exc:
+                return _chat_result(data, "Groq", model)
+            except (CloudConnectionError, _HTTPError, _ProviderResponseError) as exc:
                 if not exc.retryable or not self.openrouter_api_key:
                     raise
                 logger.warning("Groq unavailable; trying free router.")
-                data, actual_model = self._free_generate(payload)
-        elif self.openrouter_api_key:
-            data, actual_model = self._free_generate(payload)
-        else:
-            raise CloudError("Groq API key is not configured.")
-        try:
-            choice = data["choices"][0]
-            if choice["finish_reason"] != "stop":
-                raise CloudResponseError("Groq did not complete the response.", retryable=True)
-            content = choice["message"]["content"]
-        except (KeyError, IndexError, TypeError):
-            content = None
-        if not isinstance(content, str) or not content.strip():
-            raise CloudResponseError("Groq returned an empty response.", retryable=True)
-        usage = data.get("usage")
-        usage = usage if isinstance(usage, dict) else {}
-        return content, _token_count(usage.get("prompt_tokens")), _token_count(usage.get("completion_tokens")), actual_model
+        elif not self.openrouter_api_key:
+            _validate_key("Groq", self.groq_api_key)
+        data, actual_model = self._free_generate(payload)
+        return _chat_result(data, "OpenRouter", actual_model)
 
     def _free_generate(self, payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
         from .free_router import free_completion
 
+        _validate_key("OpenRouter", self.openrouter_api_key)
         try:
             data = free_completion(
                 self._client, self.openrouter_api_key, payload, self.attempt_timeout_seconds,
             )
         except httpx.HTTPStatusError as exc:
-            raise _HTTPError("OpenRouter", exc.response.status_code) from None
-        except httpx.RequestError:
-            raise CloudConnectionError("OpenRouter connection failed.") from None
-        except (httpx.HTTPError, ValueError, RuntimeError, TypeError):
-            raise CloudResponseError("OpenRouter returned an invalid response.") from None
-        if not isinstance(data, dict):
-            raise CloudResponseError("OpenRouter returned an invalid response.")
+            raise _HTTPError.from_response("OpenRouter", exc.response) from None
+        except httpx.RequestError as exc:
+            raise CloudConnectionError(
+                "OpenRouter connection failed.", timed_out=isinstance(exc, httpx.TimeoutException),
+            ) from None
+        except httpx.HTTPError:
+            raise _ProviderResponseError("OpenRouter returned an invalid response.", retryable=True) from None
         model = data.get("model")
         if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,160}", model):
             model = "openrouter"

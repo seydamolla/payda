@@ -14,11 +14,11 @@ from backend.ai import (
     GenerationRequest,
     GenerationOutput,
     CloudClient,
-    CloudConnectionError,
     CloudError,
     SourceBlockInput,
     find_forbidden_terms,
 )
+from backend.cloud_messages import cloud_error_message
 from backend.quality.grounding import _anchors, relevant
 
 from .schemas import (
@@ -512,14 +512,9 @@ class PaydaBackendService:
                     }
                 )
             )
-        except CloudConnectionError:
-            self._fail_job(
-                project_id,
-                job,
-                "Bulut hizmetine ulaşılamadı. Bağlantıyı kontrol edin.",
-                previous_status,
-            )
-        except (CloudError, ValueError, RuntimeError, NotFoundError) as exc:
+        except CloudError as exc:
+            self._fail_job(project_id, job, cloud_error_message(exc), previous_status)
+        except (ValueError, RuntimeError, NotFoundError) as exc:
             self._fail_job(project_id, job, str(exc)[:400], previous_status)
 
     def _fail_job(self, project_id: str, job: JobModel, message: str, previous_status: str) -> None:

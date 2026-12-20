@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TypeVar
 
-from .cloud_client import CloudError, CloudGenerateResult
+from .cloud_client import CloudGenerateResult, CloudResponseError
 from .schemas import GenerationTelemetry
 
 logger = logging.getLogger("payda.ai.retry")
@@ -77,7 +77,8 @@ class RetryManager:
                 total_eval_tokens += raw_meta.eval_tokens
                 total_prompt_tokens += raw_meta.prompt_tokens
                 response_model = raw_meta.model
-            except CloudError as exc:
+            # Transport failover is complete before this content repair loop.
+            except CloudResponseError as exc:
                 if not exc.retryable:
                     raise
                 err_text = str(exc)

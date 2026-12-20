@@ -27,7 +27,7 @@ def status_title(status: int) -> str:
     return "Unprocessable Entity" if status == 422 else HTTPStatus(status).phrase
 
 
-def problem(request, status, detail, current_rev=None):
+def problem(request, status, detail, current_rev=None, *, headers=None):
     body = Problem(
         type=f"urn:payda:http:{status}",
         title=status_title(status),
@@ -40,6 +40,7 @@ def problem(request, status, detail, current_rev=None):
         body.model_dump(exclude_none=True),
         status_code=status,
         media_type="application/problem+json",
+        headers=headers,
     )
 
 
@@ -95,8 +96,9 @@ def create_app(path=None, *, generator=generation.generate, checker=generation.c
                 error.status_code,
                 error.detail["message"],
                 error.detail.get("current_rev"),
+                headers=error.headers,
             )
-        return problem(request, error.status_code, error.detail)
+        return problem(request, error.status_code, error.detail, headers=error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, error):

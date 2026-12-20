@@ -28,7 +28,9 @@ from sqlalchemy import (
 from sqlalchemy.exc import OperationalError
 
 from . import model_lane, tutor
+from .ai.cloud_client import CloudError
 from .ai.source_tools import MAX_SOURCE, split_source
+from .cloud_messages import cloud_error_message
 from .database import Base
 from .schemas import Input
 
@@ -298,6 +300,8 @@ class WorkshopQueue:
             self.change(
                 row.id, status="FAILED", error=str(exc.detail)[:500], request=None
             )
+        except CloudError as exc:
+            self.change(row.id, status="FAILED", error=cloud_error_message(exc), request=None)
         except Exception as exc:  # noqa: BLE001 - isolate model failures, never log source text
             log.error("Workshop job %s failed (%s)", row.id, type(exc).__name__)
             self.change(

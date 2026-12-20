@@ -21,7 +21,8 @@
   position: absolute;
   width: 20.1%;
   height: 100%;
-  transform-style: preserve-3d;
+  /* Keep the tilted button in the slot's plane for pointer hit testing. */
+  transform-style: flat;
 }
 .orbitSlot button {
   touch-action: pan-y pinch-zoom;

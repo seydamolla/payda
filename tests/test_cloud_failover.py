@@ -31,6 +31,29 @@ def test_generation_and_review_survive_primary_outage():
                      "api.groq.com", "openrouter.ai"]
 
 
+def test_groq_cooldown_routes_generation_and_review_once_each():
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        if len(hosts) == 1:
+            return httpx.Response(429, headers={"Retry-After": "30"})
+        assert request.url.host == "openrouter.ai"
+        assert json.loads(request.content)["model"] == "openrouter/free"
+        reply = ({"prompt": "2+2?", "answer": "4"} if len(hosts) == 2 else
+                 {"reviews": [{"index": 1, "correct": True, "appropriate": True}]})
+        return httpx.Response(200, json={"model": "mock/free:free", "choices": [
+            {"finish_reason": "stop", "message": {"content": json.dumps(reply)}}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        cloud = CloudClient(http_client=http, groq_api_key="groq-generation-cooldown", gemini_api_key="",
+                            openrouter_api_key="router")
+        answer = cloud.generate(model=cloud.groq_model, prompt="Toplama", purpose="generation",
+                                json_schema="json")
+        review_questions(cloud, [json.loads(answer.content)])
+    assert hosts == ["api.groq.com", "openrouter.ai", "openrouter.ai"]
+
+
 def test_provider_error_does_not_publish_or_leak(tmp_path):
     async def unavailable(task, feedback):
         raise CloudError("private provider message")

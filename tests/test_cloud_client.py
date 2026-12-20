@@ -5,7 +5,8 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
-from backend.ai.cloud_client import CloudClient, CloudError
+from backend.ai import cloud_client
+from backend.ai.cloud_client import CloudClient, CloudError, CloudResponseError
 from backend.ai.model_manager import ModelUnavailable, select_model
 
 
@@ -111,6 +112,8 @@ def test_connection_timeout_is_sanitized():
     with pytest.raises(CloudError) as caught:
         _client(handler).generate(model="gpt-test", prompt="2+2?")
     assert caught.value.retryable
+    assert caught.value.timed_out
+    assert caught.value.status_code is None
     assert "private source" not in str(caught.value)
     assert "groq-test-secret" not in str(caught.value)
 
@@ -147,7 +150,7 @@ def test_gemini_thinking_reserves_room_for_short_answer():
     assert result.model == "gemini-3.8-flash"
 
 
-@pytest.mark.parametrize("status", [302, 400, 401, 403, 404])
+@pytest.mark.parametrize("status", [302, 400, 401, 403, 404, 413])
 def test_permanent_errors_do_not_fail_over_or_leak_details(status):
     def handler(request):
         assert request.url.host == "api.groq.com"
@@ -156,7 +159,9 @@ def test_permanent_errors_do_not_fail_over_or_leak_details(status):
 
     with pytest.raises(CloudError) as caught:
         _client(handler, openrouter_api_key="router-test-secret").reason_json("private source")
+    assert caught.value.status_code == status
     assert not caught.value.retryable
+    assert not isinstance(caught.value, CloudResponseError)
     assert "private source" not in str(caught.value)
     assert "groq-test-secret" not in str(caught.value)
 
@@ -211,6 +216,106 @@ def test_groq_throttle_uses_free_router():
     assert answer.answer == 4
     assert result.model == "test/free:free"
     assert requests == ["api.groq.com", "openrouter.ai"]
+
+
+def test_groq_retry_after_is_shared_by_key_and_expires(monkeypatch):
+    requests = []
+    now = 100.0
+    monkeypatch.setattr(cloud_client, "monotonic", lambda: now, raising=False)
+
+    def handler(request):
+        requests.append(request.headers["authorization"])
+        if len(requests) == 1:
+            return httpx.Response(429, headers={"Retry-After": "10"})
+        return _groq()
+
+    primary = dict(groq_api_key="cooldown-key", gemini_api_key="")
+    with pytest.raises(CloudError) as original:
+        _client(handler, **primary).reason_json("x")
+    assert original.value.status_code == 429
+    assert original.value.retry_after == 10
+
+    now += 4
+    with pytest.raises(CloudError) as cooling_down:
+        _client(handler, **primary).reason_json("x")
+    assert cooling_down.value.status_code == 429
+    assert cooling_down.value.retry_after == 6
+    assert cooling_down.value.retryable
+
+    assert _client(handler, groq_api_key="different-cooldown-key").reason_json("x") == {"answer": 4}
+    now += 6
+    assert _client(handler, **primary).reason_json("x") == {"answer": 4}
+    assert requests == ["Bearer cooldown-key", "Bearer different-cooldown-key", "Bearer cooldown-key"]
+
+
+@pytest.mark.parametrize("retry_after,expected", [("36000", 60), ("junk", None)])
+def test_groq_retry_after_is_sanitized_and_bounded(retry_after, expected):
+    def handler(request):
+        return httpx.Response(429, headers={"Retry-After": retry_after})
+
+    with pytest.raises(CloudError) as caught:
+        _client(handler, groq_api_key=f"retry-after-test-{retry_after}").reason_json("x")
+    assert caught.value.retry_after == expected
+
+
+@pytest.mark.parametrize("response", [
+    lambda: httpx.Response(200, content=b"not-json"),
+    lambda: httpx.Response(200, json=[]),
+    lambda: httpx.Response(200, json={"choices": []}),
+    lambda: _groq(content=" "),
+    lambda: _groq(reason="length"),
+])
+def test_incomplete_groq_http_response_gets_one_fallback(response):
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        if request.url.host == "api.groq.com":
+            return response()
+        return _groq(model="mock/free:free")
+
+    result = _client(handler, gemini_api_key="", openrouter_api_key="router-test-secret").generate(
+        model="gpt-test", prompt="x", purpose="generation",
+    )
+    assert result.model == "mock/free:free"
+    assert hosts == ["api.groq.com", "openrouter.ai"]
+
+
+def test_failed_fallback_reports_router_failure_without_model_repair():
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        if request.url.host == "api.groq.com":
+            return httpx.Response(503)
+        return _groq(content=" ")
+
+    with pytest.raises(CloudError) as caught:
+        _client(handler, openrouter_api_key="router-test-secret").reason_json("x")
+    assert "OpenRouter" in str(caught.value)
+    assert not isinstance(caught.value, CloudResponseError)
+    assert hosts == ["api.groq.com", "openrouter.ai"]
+
+
+def test_groq_filtered_response_does_not_fall_back():
+    def handler(request):
+        assert request.url.host == "api.groq.com"
+        return _groq(reason="content_filter")
+
+    with pytest.raises(CloudError) as caught:
+        _client(handler, openrouter_api_key="router-test-secret").reason_json("x")
+    assert not caught.value.retryable
+    assert not isinstance(caught.value, CloudResponseError)
+
+
+def test_malformed_local_groq_key_does_not_fall_back():
+    def handler(request):
+        pytest.fail(f"Unexpected request to {request.url.host}")
+
+    with pytest.raises(CloudError) as caught:
+        _client(handler, groq_api_key="invalid test key", openrouter_api_key="router-test-secret").reason_json("x")
+    assert not caught.value.retryable
+    assert caught.value.status_code == 401
 
 
 def test_missing_credentials_fail_before_http_request():

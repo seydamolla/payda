@@ -11,7 +11,7 @@ import pymupdf
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.ai import ContentGenerator, RetryManager
+from backend.ai import CloudError, ContentGenerator, RetryManager
 from backend.api.main import create_app
 
 
@@ -397,6 +397,32 @@ def test_approve_blocked_when_open_blocking_finding_exists(tmp_path: Path) -> No
     )
     assert review_res.status_code == 200
     assert review_res.json()["status"] == "RESOLVED"
+
+
+def test_provider_failure_keeps_source_and_hides_raw_error(tmp_path: Path) -> None:
+    def unavailable():
+        raise CloudError("private provider text")
+
+    with TestClient(create_app(data_dir=tmp_path, generator_factory=unavailable,
+                               run_jobs_in_thread=False)) as client:
+        project = client.post("/api/v1/projects", json={
+            "subject": "Matematik", "grade_level": 5, "question_count": 1, "estimated_minutes": 20,
+        }).json()
+        url = f"/api/v1/projects/{project['id']}"
+        source = client.post(url + "/sources", json={
+            "base_rev": 0, "kind": "text", "text": "Fırında 3/8 ve 2/8 börek satıldı.",
+        }).json()
+        job = client.post(url + "/generate", json={
+            "base_rev": 1, "learning_goal": "Öğrenci kesirleri toplar.",
+            "support_preferences": project["support_preferences"],
+        }).json()
+        result = client.get("/api/v1/jobs/" + job["job_id"]).json()
+        assert result["status"] == "FAILED"
+        assert result["error_message"] and "private" not in result["error_message"]
+        latest = client.get(url).json()
+        assert latest["status"] == "SOURCES_READY"
+        assert latest["sources"][0]["id"] == source["id"]
+        assert latest["current_revision"] is None
 
 
 def test_draft_sync_preserves_blocks_and_is_idempotent(tmp_path: Path) -> None:

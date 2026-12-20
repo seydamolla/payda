@@ -50,7 +50,8 @@ ollama list
 Henüz uygun bir model yoksa Ollama üzerinden örnek bir model indirilebilir.
 
 ```bash
-ollama pull qwen2.5:7b
+ollama pull qwen3:8b
+ollama pull bge-m3:latest
 ```
 
 Ollama çalışırken API'yi başlatın.

@@ -76,12 +76,24 @@ def cosine(a, b):
     return fsum(x*y for x, y in zip(a, b, strict=True))
 
 
+def select_embedding_model(installed):
+    """Prefer BGE-M3. An explicit override (including disabling) takes precedence."""
+    configured = os.getenv("PAYDA_EMBED_MODEL")
+    choices = ("bge-m3:latest", "qwen3-embedding:0.6b") if configured is None else (configured.strip(),)
+    for choice in choices:
+        if choice and "cloud" not in choice.lower():
+            for name in installed:
+                if name.removesuffix(":latest") == choice.removesuffix(":latest"):
+                    return name
+    return None
+
+
 def ranking(client, passages, goal, installed=None):
-    model = os.getenv("PAYDA_EMBED_MODEL", "qwen3-embedding:0.6b").strip()
-    if not model or "cloud" in model.lower() or len(passages) < 2:
+    if len(passages) < 2:
         return None
     try:
-        if model not in (installed if installed is not None else client.list_model_names()):
+        model = select_embedding_model(installed if installed is not None else client.list_model_names())
+        if not model:
             return None
         query, *rows = vectors(client, model, [goal, *(p.text for p in passages)])
         scores = [cosine(query, row) for row in rows]
@@ -154,8 +166,8 @@ def select_blocks(client, blocks, goal):
 
 def similar_pairs(client, installed, prompts):
     """Flag close paraphrases for human review. Plain intentionally repeats initial."""
-    model = os.getenv("PAYDA_EMBED_MODEL", "qwen3-embedding:0.6b").strip()
-    if not model or "cloud" in model.lower() or model not in installed:
+    model = select_embedding_model(installed)
+    if not model:
         return []
     try:
         rows = vectors(client, model, list(prompts.values()))

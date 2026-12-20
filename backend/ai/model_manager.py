@@ -13,8 +13,8 @@ from .schemas import HardwareProfile, ModelRecommendation, OllamaRuntimeOptions
 # Curated catalog prioritizing strong Turkish instruction-following and local VRAM fit.
 _MODEL_CATALOG: tuple[tuple[str, str, float, str, int, int], ...] = (
     # (name, family, size_hint_gb, turkish_rating, min_vram_mb, min_ram_gb)
-    ("qwen3:4b-instruct", "qwen", 2.5, "strong", 4_000, 8),
     ("qwen3:8b", "qwen", 5.2, "strong", 7_500, 12),
+    ("qwen3:4b-instruct", "qwen", 2.5, "strong", 4_000, 8),
     ("qwen2.5:14b-instruct-q4_K_M", "qwen", 9.0, "strong", 11_000, 16),
     ("qwen2.5:7b-instruct-q4_K_M", "qwen", 4.7, "strong", 6_000, 8),
     ("gemma2:9b-instruct-q4_K_M", "gemma", 5.5, "strong", 7_500, 12),
@@ -114,13 +114,16 @@ class ModelUnavailable(OllamaError):
     """The local server is reachable but has no usable model."""
 
 
+def _text_candidate(name: str) -> bool:
+    return isinstance(name, str) and bool(name.strip()) and not any(
+        token in name.lower() for token in ("embed", "cloud", "rerank", "bge-", "all-minilm")
+    )
+
+
 def select_local_model(installed: list[str], preferred: str | None = None) -> str:
     """Use one policy for interactive lessons, the web queue and mobile."""
     configured = preferred or os.getenv("PAYDA_MODEL", "").strip()
-    candidates = [
-        name for name in installed if isinstance(name, str) and name.strip()
-        and not any(token in name.lower() for token in ("embed", "cloud", "rerank", "bge-", "all-minilm"))
-    ]
+    candidates = [name for name in installed if _text_candidate(name)]
     if configured:
         for name in candidates:
             if name.removesuffix(":latest") == configured.removesuffix(":latest"):
@@ -132,7 +135,7 @@ def select_local_model(installed: list[str], preferred: str | None = None) -> st
     def score(name: str):
         lower = name.lower()
         family = 2 if "qwen" in lower else 1 if "gemma" in lower else 0
-        order = {"qwen3:4b-instruct": 3, "qwen3:8b": 2, "llama3.2:latest": 1}
+        order = {"qwen3:8b": 3, "qwen3:4b-instruct": 2, "llama3.2:latest": 1}
         return (order.get(lower, 0), "coder" not in lower, family, "instruct" in lower, name)
 
     return max(candidates, key=score)
@@ -184,8 +187,8 @@ class ModelManager:
         base_options = self.build_runtime_options(hardware=hw)
 
         # Recommend already-installed models first so offline usage works immediately.
-        for name in installed:
-            if name in seen:
+        for name in sorted(installed, key=lambda n: n != "qwen3:8b"):
+            if not _text_candidate(name) or name in seen:
                 continue
             seen.add(name)
             family = _infer_family(name)
@@ -200,7 +203,8 @@ class ModelManager:
                 ModelRecommendation(
                     model_name=name,
                     family=family if family in {"qwen", "gemma"} else "other",  # type: ignore[arg-type]
-                    size_hint_gb=4.7 if "7b" in name.lower() else 3.0,
+                    size_hint_gb=next((e[2] for e in _MODEL_CATALOG if e[0] == name),
+                                      4.7 if "7b" in name.lower() else 3.0),
                     turkish_rating="fair" if is_coder else "good",
                     role="installed_local",
                     reason=note,
@@ -277,7 +281,7 @@ class ModelManager:
             keep_alive = "10m"
         elif hw.gpu_available and (hw.vram_total_mb or 0) >= 6_000:
             # RTX 4060 8 GB tier: keep context conservative when host RAM is tight.
-            num_ctx = 3072 if is_low_ram else 8192
+            num_ctx = 3072 if is_low_ram else 4096
             num_batch = 256 if is_low_ram else 512
             num_gpu = 99
             keep_alive = "3m" if is_low_ram else "5m"

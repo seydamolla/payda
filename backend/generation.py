@@ -181,7 +181,7 @@ async def generate(task, feedback):
         ),
         "options": {
             "temperature": 0.5,
-            "num_ctx": 8192,
+            "num_ctx": 4096,
             "num_predict": min(4096, 400 * count),
         },
     }
@@ -236,6 +236,9 @@ async def generate(task, feedback):
             " previous_prompt ile aynı beceriyi ölçen farklı bir soru üret."
         )
     budget = (len(payload["prompt"]) + len(payload["system"])) // 2 + 256 + payload["options"]["num_predict"]
+    # Match the local client: use the larger window only for oversized requests.
+    if budget > 4096:
+        payload["options"]["num_ctx"] = 8192
     if budget > payload["options"]["num_ctx"]:
         raise GuidanceError("Bağlam sınırı aşıldı. Daha az kaynak veya soru seçin.")
     async with httpx.AsyncClient(trust_env=False, timeout=100, base_url=DEFAULT_OLLAMA_URL) as client:

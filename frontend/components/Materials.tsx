@@ -1,20 +1,19 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   BookOpen,
   CheckCircle2,
   Clock3,
   FolderHeart,
-  LibraryBig,
   NotebookPen,
   Plus,
   Search,
   Trash2,
   X,
 } from "lucide-react";
-import { Mark, SampleArt } from "./Art";
+import { StarButton, rememberSettings, forgetMaterial } from "./ContinueWork";
+import { SampleArt } from "./Art";
 import { LessonForm } from "./LessonForm";
 import { Board } from "./Board";
 import { library, type Studio } from "../hooks/useStudio";
@@ -43,13 +42,20 @@ const lower = (text: string) =>
 export function Materials({
   studio,
   navigate,
+  menu,
+  addSource,
 }: {
+  addSource: () => void;
+  menu: (locked: boolean) => React.ReactNode;
   studio: Studio;
   navigate: (next: Studio | null, push?: boolean, scroll?: boolean) => void;
 }) {
   const current = studio.material;
   const setup = studio.screen === "ders-ayarlari";
   const onClose = () => navigate(null);
+  useEffect(() => {
+    if (setup && current?.revision) rememberSettings(current.id);
+  }, [setup, current]);
   const [list, setList] = useState<Material[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -103,10 +109,14 @@ export function Materials({
     try {
       const next = await writeMaterial(m, action);
       if (action === "delete") {
+        forgetMaterial(m.id);
         setList((prev) => prev.filter((x) => x.id !== m.id));
         setRemove(null);
-      } else if (setup) open(next);
-      else navigate({ screen: "karsilastirma", material: next }, false, false);
+      } else if (setup) {
+        rememberSettings(next.id);
+        open(next);
+      } else
+        navigate({ screen: "karsilastirma", material: next }, false, false);
       return true;
     } catch (e) {
       setError(
@@ -146,80 +156,43 @@ export function Materials({
         </main>
       );
     return (
-      <main className="shell materials">
-        <button onClick={onClose}>
-          <ArrowLeft />
-          Kaynaklara dön
-        </button>
-        <section className="surface mlEmpty boardGate">
-          <h1>Mobil tahta</h1>
-          <h2>{m.title}</h2>
-          <p>
-            Bu materyal henüz taslak. Tahtada göstermek için karşılaştırma
-            ekranında soruları kontrol edip öğretmen onayı verin.
-          </p>
-          <button className="primary" onClick={() => open(m)}>
-            Karşılaştırmaya git <ArrowRight />
-          </button>
-        </section>
-      </main>
+      <>
+        {menu(busy)}
+        <main className="shell materials" data-scene={studio.screen}>
+          <section className="surface mlEmpty boardGate">
+            <campus-picture scene="board" aria-hidden="true" />
+            <h1>
+              Mobil <em>tahta</em>
+            </h1>
+            <h2>{m.title}</h2>
+            <p>
+              Bu materyal henüz taslak. Tahtada göstermek için karşılaştırma
+              ekranında soruları kontrol edip öğretmen onayı verin.
+            </p>
+            <button className="primary" onClick={() => open(m)}>
+              Karşılaştırmaya git <ArrowRight />
+            </button>
+          </section>
+        </main>
+      </>
     );
   }
   return (
     <>
-      <header>
-        <div className="shell mlTop">
-          <div className="identity">
-            {current ? (
-              <button
-                className="brand homeBrand"
-                disabled={busy}
-                aria-label="Kaynaklara dön"
-                title="Kaynaklara dön"
-                onClick={onClose}
-              >
-                <ArrowLeft />
-                <Mark />
-                Payda
-              </button>
-            ) : (
-              <span className="brand">
-                <Mark />
-                Payda
-              </span>
-            )}
-            <span>Öğretmen alanı</span>
-          </div>
-          {!setup && (
-            <button
-              disabled={busy}
-              onClick={current ? () => open(null) : onClose}
-            >
-              {current ? (
-                <>
-                  <LibraryBig />
-                  Materyallerim
-                </>
-              ) : (
-                <>
-                  <ArrowLeft />
-                  Kaynaklara dön
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </header>
-      <main className="shell materials">
+      {menu(busy)}
+      <main className="shell materials" data-scene={studio.screen}>
         {error && <p role="alert">{error}</p>}
         {!current ? (
           <>
             <div className="mlTitle">
               <div>
-                <h1>Materyallerim</h1>
+                <h1>
+                  <em>Materyallerim</em>
+                </h1>
                 <p>Bu tarayıcıda saklanan dersler ve etkinlikler.</p>
               </div>
-              <button className="primary" onClick={onClose}>
+              <campus-picture scene="library" aria-hidden="true" />
+              <button className="primary" onClick={addSource}>
                 <Plus />
                 Kaynaktan hazırla
               </button>
@@ -289,6 +262,7 @@ export function Materials({
                         {m.approvedAt ? <CheckCircle2 /> : <Clock3 />}
                         {m.approvedAt ? "Onaylı" : "Taslak"}
                       </span>
+                      <StarButton item={m} />
                       <button
                         className="icon"
                         aria-label={m.title + " materyalini sil"}
@@ -383,14 +357,21 @@ function Settings({
       <div className="mlTitle">
         <div>
           <h1>
-            {m.revision || m.origin === "example"
-              ? "Ders ayarları"
-              : "Materyal hazırla"}
+            {m.revision || m.origin === "example" ? (
+              <>
+                Ders <em>ayarları</em>
+              </>
+            ) : (
+              <>
+                Materyal <em>hazırla</em>
+              </>
+            )}
           </h1>
           <p>
             Öğrencileriniz için etkinliğin hedefini ve destekleri belirleyin.
           </p>
         </div>
+        <campus-picture scene="settings" aria-hidden="true" />
         <button disabled={busy} onClick={onCancel}>
           <X />
           Vazgeç

@@ -32,6 +32,7 @@ class Session:
     expires: int
     image: str
     address: str
+    study: bool = False
 
 
 _session: Session | None = None
@@ -49,7 +50,7 @@ def lan_address() -> str:
     return address
 
 
-def phone_app(address: str, token: str, deadline: float, workshop: APIRouter | None = None) -> FastAPI:
+def phone_app(address: str, token: str, deadline: float, workshop: APIRouter | None = None, *, study: bool = False) -> FastAPI:
     phone = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     phone.include_router(documents)
     # Only paired student actions, never teacher generation or publication.
@@ -57,7 +58,12 @@ def phone_app(address: str, token: str, deadline: float, workshop: APIRouter | N
         from .learning import AiAssistRequest
         from .tutor import ASSIST_STUDENT_ACTIONS
 
+        @phone.get("/api/phone/features")
+        def features():
+            return {"study": study}
+
         allowed = {
+            "/learn/topics": "GET",
             "/learn/rooms/{code}/join": "POST", "/learn/answer": "POST",
             "/learn/assignments": "GET", "/learn/assignments/answer": "POST",
         }
@@ -73,6 +79,10 @@ def phone_app(address: str, token: str, deadline: float, workshop: APIRouter | N
                         raise HTTPException(403, "Yalnızca öğrenci desteği kullanılabilir.")
                     return await assist(body, x_attempt=x_attempt, x_owner=None)
 
+            if study and route.path == "/learn/solo":
+                for method in route.methods & {"POST", "DELETE"}:
+                    phone.add_api_route("/api/v1" + route.path, route.endpoint,
+                                        methods=[method], status_code=route.status_code)
             method = allowed.get(route.path)
             if method and method in route.methods:
                 phone.add_api_route("/api/v1" + route.path, route.endpoint, methods=[method])
@@ -102,7 +112,7 @@ def phone_app(address: str, token: str, deadline: float, workshop: APIRouter | N
     return phone
 
 
-def begin(workshop: APIRouter | None = None) -> Session:
+def begin(workshop: APIRouter | None = None, *, study: bool = False) -> Session:
     host = lan_address()
     cert, key = os.getenv("PAYDA_TLS_CERT"), os.getenv("PAYDA_TLS_KEY")
     if bool(cert) != bool(key):
@@ -114,7 +124,7 @@ def begin(workshop: APIRouter | None = None) -> Session:
     data = BytesIO()
     qrcode.make(f"{address}/#payda={token}").save(data, format="PNG")
     server = uvicorn.Server(uvicorn.Config(
-        phone_app(address, token, deadline, workshop), host=host, port=PORT, proxy_headers=False,
+        phone_app(address, token, deadline, workshop, study=study), host=host, port=PORT, proxy_headers=False,
         ssl_certfile=cert, ssl_keyfile=key, access_log=False, log_level="error",
         limit_concurrency=24, timeout_graceful_shutdown=3,
     ))
@@ -129,7 +139,7 @@ def begin(workshop: APIRouter | None = None) -> Session:
     timer = Timer(max(0, deadline-monotonic()), setattr, args=(server, "should_exit", True))
     timer.daemon = True
     timer.start()
-    return Session(server, int(time()+deadline-monotonic()), base64.b64encode(data.getvalue()).decode(), address)
+    return Session(server, int(time()+deadline-monotonic()), base64.b64encode(data.getvalue()).decode(), address, study)
 
 
 @router.post("/{action}")
@@ -150,15 +160,19 @@ def control(action: str, request: Request):
             if _session:
                 _session.server.should_exit = True
                 _session = None
-        elif action == "start":
+        elif action in ("start", "start-study"):
+            if _session and action == "start-study" and not _session.study:
+                raise HTTPException(409, "Önce mevcut telefon bağlantısını kapatın.")
             if not _session:
                 try:
-                    _session = begin(getattr(request.app.state, "workshop", None))
+                    workshop = getattr(request.app.state, "workshop", None)
+                    _session = begin(workshop, study=True) if action == "start-study" else begin(workshop)
                 except (OSError, ValueError):
                     raise HTTPException(503, "Özel Wi-Fi ağına bağlanıp tekrar deneyin. 8232 portunu ve varsa HTTPS ayarlarını kontrol edin.") from None
         elif action != "status":
             raise HTTPException(404)
-        data = ({"expires": _session.expires, "image": _session.image, "address": _session.address}
+        data = ({"expires": _session.expires, "image": _session.image, "address": _session.address, "study": _session.study}
                 if _session else {})
+        data["supports_study"] = True
         data["tls"] = bool(os.getenv("PAYDA_TLS_CERT"))
         return JSONResponse(data, headers={"Cache-Control": "no-store"})

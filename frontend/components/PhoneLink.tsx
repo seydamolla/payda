@@ -7,23 +7,26 @@ type LinkInfo = {
   address?: string;
   expires?: number;
   tls?: boolean;
+  study?: boolean;
+  supports_study?: boolean;
 };
 export function PhoneLink() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [local, setLocal] = useState(false);
   const [info, setInfo] = useState<LinkInfo>({});
   const [error, setError] = useState("");
+  const [study, setStudy] = useState(false);
   const [pending, setPending] = useState(false);
   useEffect(() => setLocal(isDesktopServer()), []);
   useEffect(() => {
     if (!info.expires) return;
     const t = setTimeout(
-      () => setInfo({ tls: info.tls }),
+      () => setInfo({ tls: info.tls, supports_study: info.supports_study }),
       Math.max(0, info.expires * 1000 - Date.now()),
     );
     return () => clearTimeout(t);
   }, [info]);
-  async function control(action: "status" | "start" | "stop") {
+  async function control(action: "status" | "start" | "start-study" | "stop") {
     setPending(true);
     setError("");
     try {
@@ -83,6 +86,12 @@ export function PhoneLink() {
               Bilgisayarla aynı Wi-Fi ağına bağlanın. Android veya iPhone
               kameranızla kodu okutun ve bağlantıyı tarayıcıda açın.
             </p>
+            <p>
+              {info.study
+                ? "Bireysel soru üretimi açık."
+                : "Sınıfa katılım ve ders kataloğu açık."}{" "}
+              Sınıf yönetimi bilgisayarda kalır.
+            </p>
             <img
               alt="PAYDA telefon bağlantısı için QR kodu"
               src={"data:image/png;base64," + info.image}
@@ -120,10 +129,24 @@ export function PhoneLink() {
                 kişisel veri içermeyen deneme belgeleriyle kullanın.
               </small>
             )}
+            {info.supports_study && (
+              <label className="mlTick">
+                <input
+                  type="checkbox"
+                  checked={study}
+                  disabled={pending}
+                  onChange={(e) => setStudy(e.target.checked)}
+                />
+                Bu kodla bağlananların bilgisayarda bireysel soru üretmesine
+                izin ver
+              </label>
+            )}
             <button
               className="primary"
               disabled={pending || !!error}
-              onClick={() => control("start")}
+              onClick={() =>
+                control(study && info.supports_study ? "start-study" : "start")
+              }
             >
               <QrCode />
               {pending ? "Kontrol ediliyor…" : "QR kodu oluştur"}

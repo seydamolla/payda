@@ -15,6 +15,16 @@ copyFileSync(
   "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs",
   workerDir + "/pdf.worker.js",
 );
+for (const subset of ["latin", "latin-ext"]) {
+  copyFileSync(
+    "node_modules/@fontsource-variable/lora/files/lora-" + subset + "-wght-italic.woff2",
+    workerDir + "/lora-" + subset + ".woff2",
+  );
+  copyFileSync(
+    "node_modules/@fontsource-variable/manrope/files/manrope-" + subset + "-wght-normal.woff2",
+    workerDir + "/manrope-" + subset + ".woff2",
+  );
+}
 if (devWorker) process.exit(0);
 
 const files = readdirSync("out", { recursive: true })
@@ -22,6 +32,7 @@ const files = readdirSync("out", { recursive: true })
   .filter(
     (name) =>
       name === "index.html" ||
+      name.startsWith("illustrations/") ||
       name === "pdf.worker.js" ||
       (name.startsWith("_next/static/") && /\.(js|css|woff2|svg)$/.test(name)),
   )

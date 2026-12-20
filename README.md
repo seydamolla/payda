@@ -25,6 +25,15 @@ Başka bir kurulu modeli seçmek için backend'i başlatmadan önce `PAYDA_MODEL
 
 RTX 4060 8 GB için kısa isteklerde hedef 4096 token. Büyük isteklerde metni kesmemek için bağlam 8192'ye çıkabilir. Bu durumda Ollama modelleri sırayla yükleyebilir. Gecikmeyi azaltmak için kaynakları bölün veya tek seferde daha az soru isteyin.
 
+## Web arayüzü
+
+- [Öğrenci ana sayfası](http://127.0.0.1:8231/) dersleri ve sınıf filtrelerini `/api/v1/learn/topics` üzerinden alır. Konu seçimi, öğrenme hedefini atölyeye taşır. Kendi konunuzu da girebilirsiniz.
+- [Öğretmen alanı](http://127.0.0.1:8231/?alan=ogretmen) kaynaklar, taslaklar ve materyaller içindir. **Etkinlik hazırla** ile sınıf çalışması oluşturulur.
+- 1–12. sınıf seçenekleri örnek etkinlikler sunar. Konu kataloğu tam bir müfredat değildir. Alan seçimi hesap doğrulaması sağlamaz.
+- Sistem Tesseract kurulumuna alternatif olarak Windows sanal ortamında `.venv/Tesseract-OCR/tesseract.exe` ve `.venv/Tesseract-OCR/tessdata/tur.traineddata` kullanılabilir.
+
+Yerel üretim sunucusu açıkken, Playwright ve Chrome kurulu bir test ortamında `node tests/student.cjs` ile ana sayfa geçişlerini kontrol edebilirsiniz. Farklı bir port için `PAYDA_BASE_URL` ayarlayın.
+
 ## Öğrenme atölyesi
 
 [Atölyeyi aç](http://127.0.0.1:8231/atolye/) · [Ekip görevleri ve prova planı](docs/ekip.md)

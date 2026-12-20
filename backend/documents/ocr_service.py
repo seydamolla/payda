@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 from PIL import Image, ImageOps
 
@@ -20,7 +21,8 @@ def executable() -> str:
             candidate = root / subdir / "tesseract.exe"
             if candidate.is_file():
                 return str(candidate)
-    return "tesseract"
+    portable = Path(sys.prefix) / "Tesseract-OCR" / "tesseract.exe"
+    return str(portable) if portable.is_file() else "tesseract"
 
 
 def _data_dir(command: str) -> str:

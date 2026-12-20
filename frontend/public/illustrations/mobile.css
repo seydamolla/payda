@@ -1,0 +1,897 @@
+/* Illustrated headers shared by React and the workshop. */
+campus-picture {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 60%;
+  z-index: -1;
+  display: block;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--painting) var(--focal-x, 50%) var(--focal-y, 50%) / cover
+    no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 37%);
+}
+/* Keep the lake, horizon and subject aligned with the light on the canvas. */
+campus-picture[scene="teacher"] {
+  --painting: url(/illustrations/desk.webp);
+  --focal-y: 54%;
+}
+campus-picture[scene="workshop"] {
+  --painting: url(/illustrations/workshop.webp);
+  --focal-y: 58%;
+}
+campus-picture[scene="join"] {
+  --painting: url(/illustrations/join.webp);
+  --focal-x: 66%;
+  --focal-y: 41%;
+}
+campus-picture[scene="library"] {
+  --painting: url(/illustrations/library.webp);
+  --focal-y: 66%;
+}
+campus-picture[scene="settings"] {
+  --painting: url(/illustrations/settings.webp);
+  --focal-y: 55%;
+}
+campus-picture[scene="compare"] {
+  --painting: url(/illustrations/books.webp);
+  --focal-y: 55%;
+}
+campus-picture[scene="board"] {
+  --painting: url(/illustrations/board.webp);
+  --focal-y: 45%;
+}
+campus-picture[scene="notebook"] {
+  --painting: url(/illustrations/notebook.webp);
+  --focal-y: 59%;
+}
+#page[data-scene] > nav campus-picture {
+  width: 77%;
+  mask-image: linear-gradient(90deg, transparent, black 38%);
+}
+#page[data-scene] > nav:has(campus-picture)::before,
+#page[data-scene] > nav:has(campus-picture)::after {
+  display: none;
+}
+campus-picture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:is(
+    .teacherIntro.heading,
+    .materials .mlTitle,
+    .materials .boardGate,
+    #page .hero,
+    #page .joinScene
+  ):has(campus-picture)::before,
+:is(
+    .materials .mlTitle,
+    .materials .boardGate,
+    #page .hero,
+    #page .joinScene
+  ):has(campus-picture)::after {
+  display: none;
+}
+.teacherIntro.heading {
+  background: linear-gradient(110deg, #e5f7ea, #cff1df);
+}
+.teacherIntro.heading .motionControl {
+  right: 12px;
+  bottom: 11px;
+}
+.materials .mlTitle {
+  justify-content: flex-start;
+  gap: 28px;
+}
+.materials .mlTitle > button {
+  margin-left: auto;
+}
+.materials .mlTitle campus-picture {
+  width: 56%;
+  right: 11%;
+}
+.materials .mlTitle {
+  background: linear-gradient(95deg, var(--sky) 56%, #e3f4ea);
+}
+.materials .mlTitle campus-picture {
+  mask-image: linear-gradient(90deg, transparent, #000 32% 76%, transparent);
+}
+.materials .boardGate campus-picture {
+  width: 100%;
+  height: clamp(160px, 18vw, 234px);
+  mask-image: linear-gradient(#000 85%, transparent);
+}
+.materials .boardGate {
+  background: linear-gradient(var(--sky), #fff);
+  padding-top: calc(clamp(160px, 18vw, 234px) + 14px);
+}
+#page .joinScene campus-picture,
+.taskPicture campus-picture {
+  width: 100%;
+  mask-image: none;
+  z-index: 0;
+}
+#page .joinScene {
+  background: #beebd8;
+  box-shadow: none;
+}
+.taskPicture {
+  position: relative;
+  margin-top: 8px;
+  border-radius: 17px;
+  overflow: hidden;
+  height: 140px;
+}
+.student dialog .taskWorkshop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  margin-top: 10px;
+  border-radius: 13px;
+  border: 1px solid #bfdbca;
+  color: #12583c;
+}
+.student .starts .primary {
+  color: #fff;
+  background: #106c46;
+  font-weight: 800;
+}
+.student .starts .primary:hover {
+  color: #fff;
+  background: #0a563a;
+}
+.student .starts .primary svg {
+  transition: transform 0.2s;
+}
+.student .starts .primary:hover svg {
+  transform: translateX(3px);
+}
+.teacherIntro .teacherLinks .button {
+  min-height: 51px;
+  font-size: 16px;
+  padding-inline: 20px;
+}
+.teacherLinks a.primary {
+  background: #106c46;
+  color: white;
+}
+.phoneNote {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #385446;
+  margin-bottom: 18px;
+}
+body:has(#page) .areaLinks a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+#page .hero {
+  background: #dcf6e5;
+}
+#page .hero > div {
+  width: 49%;
+}
+#page .hero h1 {
+  font-size: clamp(31px, 3.6vw, 49px);
+}
+#page .grid .card {
+  min-height: 212px;
+  position: relative;
+  border-radius: 24px;
+  box-shadow: 0 4px 0 #3665470a;
+}
+#page .grid .card b {
+  color: #166a45;
+}
+#page .grid .card i {
+  font-style: normal;
+}
+#page .grid .card::after {
+  content: "↗";
+  position: absolute;
+  right: 20px;
+  top: 24px;
+  font-size: 23px;
+  color: #265c4c;
+}
+@media (max-width: 1020px) {
+  header .headerTools .studentLink {
+    display: inline-flex;
+    font-size: 14px;
+    padding: 0 12px;
+    border-radius: 12px;
+    min-height: 44px;
+  }
+  header .headerTools .network {
+    display: none;
+  }
+  .teacherIntro .teacherLinks .button {
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+  .teacherIntro.heading > div:first-child {
+    max-width: 60%;
+  }
+}
+@media (max-width: 850px) {
+  .student .topbar {
+    gap: 4px;
+    padding-top: 7px;
+  }
+  .student .topbar nav {
+    padding-bottom: 6px;
+  }
+  .student .switcher a {
+    min-height: 44px;
+  }
+  .student .topbar nav :is(button, a) {
+    min-height: 44px;
+  }
+  .student .topbar .switcher {
+    gap: 3px;
+  }
+  .student .topbar .switcher a {
+    padding: 0 10px;
+    background: #e3f6e9;
+    border-color: #cbe8d5;
+  }
+  .student .lineTitle {
+    margin: 18px 0 12px;
+  }
+  .student .lineTitle button {
+    min-height: 42px;
+  }
+  .student .starts {
+    justify-content: flex-start;
+  }
+  .student .starts :is(a, button) {
+    min-height: 48px;
+  }
+  .teacherIntro .teacherLinks .button {
+    min-height: 48px;
+  }
+  .teacherIntro.heading > div:first-child {
+    max-width: 68%;
+  }
+  .studioTools {
+    margin: 15px 0;
+  }
+}
+@media (max-width: 740px) {
+  .teacherIntro.heading > div:first-child {
+    max-width: 100%;
+  }
+  .teacherIntro.heading {
+    padding: 18px 16px 123px;
+    margin: 15px 0;
+  }
+  .teacherIntro.heading h1 {
+    font-size: 29px;
+  }
+  .teacherIntro.heading .teacherLinks {
+    margin-top: 14px;
+    gap: 8px;
+  }
+  .teacherIntro .teacherLinks a.button {
+    padding: 5px;
+    font-size: 13px;
+    flex: 1;
+  }
+  .teacherIntro .teacherLinks .button svg {
+    display: none;
+  }
+  .teacherIntro .teacherLinks button {
+    width: 100%;
+  }
+  .teacherIntro.heading campus-picture,
+  #page .hero campus-picture {
+    width: 100%;
+    top: auto;
+    height: 158px;
+    mask-image: linear-gradient(transparent 10%, #000 34%);
+  }
+  #page .hero > div {
+    width: 100%;
+  }
+  #page .hero {
+    padding: 21px 20px 144px;
+  }
+  #page .hero small {
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  #page .hero p {
+    font-size: 14px;
+  }
+  #page .hero h1 {
+    margin-bottom: 8px;
+  }
+  #page .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  #page .grid .card {
+    display: grid;
+    align-content: center;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    gap: 3px 15px;
+    min-height: 96px;
+    padding: 14px 42px 14px 16px;
+    border-radius: 20px;
+  }
+  #page .grid .card i {
+    grid-row: 1/3;
+    align-self: center;
+    margin: 0;
+  }
+  #page .grid .card h2 {
+    margin: 0;
+    font-size: 19px;
+  }
+  #page .grid .card b {
+    margin: 0;
+    font-size: 14px;
+  }
+  #page .grid .card p {
+    display: none;
+  }
+  #page .grid .card::after {
+    top: 50%;
+    right: 15px;
+    transform: translateY(-50%);
+  }
+  .materials .mlTitle {
+    gap: 12px;
+    min-height: 176px;
+  }
+  .materials .mlTitle campus-picture {
+    inset: 0 0 0 auto;
+    width: 64%;
+    mask-image: linear-gradient(90deg, transparent 21%, #000 56%);
+  }
+  .materials .mlTitle > div:first-child {
+    max-width: 56%;
+  }
+  .materials .mlTitle > button {
+    margin-left: 0;
+  }
+  .materials .mlTitle p {
+    color: #1e4435;
+  }
+  .materials .mlTitle h1 {
+    font-size: 24px;
+  }
+  .materials .boardGate campus-picture {
+    height: 128px;
+  }
+  .materials .boardGate {
+    padding: 140px 15px 24px;
+  }
+  .materials .mlTitle:has(.reviewMode) {
+    background: #e2f6f2;
+  }
+  .materials .mlTitle:has(.reviewMode) h1 {
+    font-size: 22px;
+  }
+  body:has(#page) header {
+    padding: 8px 0;
+    gap: 4px;
+  }
+  body:has(#page) main {
+    padding-top: 14px;
+  }
+  body:has(#page) .areaLinks {
+    gap: 14px;
+  }
+  body:has(#page) .areaLinks a {
+    font-size: 13px;
+  }
+}
+@media (max-width: 680px) {
+  .student .welcome {
+    padding: 19px 0 clamp(124px, 37vw, 176px);
+  }
+  .student .starts {
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .student .salute p {
+    margin: 9px auto 0;
+    max-width: 29ch;
+    line-height: 1.45;
+  }
+  .student .starts a {
+    font-size: 14px;
+    white-space: nowrap;
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .student .starts a svg {
+    width: 17px;
+    height: 17px;
+  }
+  .student .welcome .landscape {
+    height: clamp(188px, 51vw, 276px);
+  }
+  .student .welcome::after {
+    background: linear-gradient(
+      #e1f9e6 calc(100% - clamp(188px, 51vw, 276px)),
+      transparent calc(100% - clamp(97px, 26vw, 148px))
+    );
+  }
+  .student .switcher button {
+    height: 44px;
+    width: 37px;
+  }
+  .student .starts .primary {
+    min-width: 50%;
+  }
+  .teacherIntro.heading .teacherLinks .button {
+    font-size: clamp(12px, 3.6vw, 15px);
+  }
+  .studioTop .lessonChoice span {
+    font-size: 12px;
+  }
+  .studioTop h2 {
+    font-size: 21px;
+  }
+  .taskPicture {
+    height: 112px;
+  }
+}
+@media (max-width: 380px) {
+  .student .starts a {
+    font-size: 13px;
+    padding: 0 9px;
+  }
+  .student .starts a svg {
+    display: none;
+  }
+  .student .topbar .switcher a {
+    padding: 0 7px;
+  }
+  .student .topbar .brand {
+    font-size: 22px;
+  }
+  body:has(#page) .areaLinks {
+    gap: 9px;
+  }
+  body:has(#page) .areaLinks a {
+    font-size: 12px;
+  }
+  body:has(#page) #brand {
+    font-size: 21px;
+  }
+  body:has(#page) #brand svg {
+    width: 24px;
+  }
+  header .headerTools .studentLink {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  header .headerTools .studentLink svg {
+    display: none;
+  }
+  .materials .mlTitle {
+    padding: 15px;
+  }
+  .materials .mlTitle h1 {
+    font-size: 21px;
+  }
+}
+@media (orientation: landscape) and (max-height: 510px) and (min-width: 530px) {
+  .student .topbar {
+    flex-wrap: nowrap;
+    min-height: 56px;
+    height: auto;
+    padding: 5px 0;
+  }
+  .student .topbar nav {
+    order: 0;
+    padding: 0;
+    width: auto;
+  }
+  .student .topbar nav :is(a, button),
+  .student .topbar .switcher a {
+    font-size: 13px;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+  .student .topbar .brand {
+    font-size: 22px;
+  }
+  .student .topbar .brand svg {
+    width: 30px;
+  }
+  .student .topbar nav svg,
+  .student .topbar .switcher svg {
+    display: none;
+  }
+  .student .topbar .switcher button {
+    display: none;
+  }
+  .student .welcome {
+    padding: 18px 0;
+    justify-content: flex-start;
+    align-items: center;
+    min-height: 206px;
+  }
+  .student .welcome .landscape {
+    height: 100%;
+  }
+  .student .welcome .panorama {
+    left: 63%;
+    translate: -63% -56%;
+  }
+  .student .welcome::after {
+    background: linear-gradient(
+      90deg,
+      #e1fae5 7%,
+      #e1fae5cd 38%,
+      transparent 70%
+    );
+  }
+  .student .salute {
+    text-align: left;
+  }
+  .student .salute h1 {
+    font-size: clamp(26px, 4vw, 35px);
+  }
+  .student .salute h1 em {
+    display: inline;
+  }
+  .student .salute p {
+    max-width: 32ch;
+    margin: 8px 0;
+    font-size: 14px;
+  }
+  .student .starts {
+    margin-top: 10px;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .student .starts a {
+    padding: 0 11px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .student dialog {
+    max-height: 95svh;
+  }
+  .teacherIntro.heading {
+    padding: 18px;
+    min-height: 145px;
+  }
+  .teacherIntro.heading campus-picture,
+  #page .hero campus-picture {
+    inset: 0 0 0 auto;
+    width: 53%;
+    height: auto;
+    mask-image: linear-gradient(90deg, transparent, #000 38%);
+  }
+  .teacherIntro.heading .teacherLinks {
+    max-width: 330px;
+  }
+  .teacherIntro.heading .teacherLinks a.button {
+    font-size: 13px;
+  }
+  .teacherIntro.heading p {
+    display: none;
+  }
+  #page .hero {
+    min-height: 156px;
+    padding: 18px;
+  }
+  #page .hero > div {
+    width: 50%;
+  }
+  body:has(.joinScene) #page .sheet {
+    display: grid;
+    grid-template-columns: 33% 67%;
+    max-width: 790px;
+  }
+  body:has(.joinScene) #page nav {
+    max-width: 790px;
+  }
+  .joinScene {
+    height: 100%;
+  }
+  #page .joinBody {
+    padding: 12px 17px;
+  }
+  #page .joinBody h2 {
+    font-size: 26px;
+    margin-bottom: 4px;
+  }
+  #page .joinBody #codeHint {
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  #page .joinBody form button {
+    margin-top: 10px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 510px) and (min-width: 530px) {
+  .student dialog[open] {
+    width: min(92%, 720px);
+    max-height: 95dvh;
+  }
+  .student .panelBody {
+    padding: 13px 18px;
+  }
+  .student .panelBody .panelTop {
+    margin-bottom: 10px;
+  }
+  .student .panelBody:has(.taskPicture) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .panelBody:has(.taskPicture) :is(.panelTop, h3, p) {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .panelBody:has(.taskPicture) .taskPicture {
+    display: none;
+  }
+  .student .panelBody:has(.taskPicture) .button {
+    margin: 0;
+    width: 100%;
+    font-size: 14px;
+    min-height: 46px;
+  }
+  .student .panelBody:has(.taskPicture) p {
+    font-size: 14px;
+  }
+  .student .filters {
+    grid-template-columns: minmax(120px, 1.3fr) 1fr 1fr;
+    gap: 6px;
+  }
+  .student .filters label {
+    grid-column: auto;
+    min-width: 0;
+  }
+  .student .filters select {
+    font-size: 14px;
+    padding-inline: 5px;
+  }
+  .student .catalog {
+    max-height: calc(95dvh - 200px);
+  }
+  .student .customTopic {
+    padding-top: 8px;
+  }
+  .student .catalog a {
+    padding: 8px;
+  }
+  .student .catalog strong {
+    font-size: 15px;
+  }
+  .student .catalog small {
+    font-size: 12px;
+  }
+  .student .catalog .subjectArt {
+    width: 35px;
+  }
+  header .shell:has(.headerTools) {
+    min-height: 53px;
+    padding: 3px 0;
+  }
+  main.shell .teacherIntro.heading {
+    margin: 9px 0;
+    padding: 11px 18px;
+    min-height: 111px;
+  }
+  main.shell .teacherIntro.heading h1 {
+    font-size: 25px;
+  }
+  .teacherIntro.heading .teacherLinks {
+    margin-top: 10px;
+  }
+  .teacherIntro.heading .teacherLinks a.button {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+  .studioTools,
+  main.shell .studioTools .studioTop {
+    margin: 7px 0;
+  }
+  .studioTools .studioTop h2 {
+    font-size: 18px;
+  }
+  main.shell .studioTools .cardGrid .track {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  main.shell .studioTools .cardGrid .orbitSlot {
+    height: 95px;
+  }
+  main.shell .studioTools .cardGrid .orbitSlot .orbitArt {
+    scale: 0.58;
+    top: -19px;
+  }
+  main.shell .studioTools .cardGrid .orbitSlot .subjectName {
+    font-size: clamp(12px, 2.1vw, 16px);
+    bottom: 8px;
+    left: 8px;
+  }
+  main.shell .studioTools .cardGrid .orbitSlot .openCourse {
+    display: none;
+  }
+  main.shell .studioTools .cardGrid .orbitWindow {
+    padding-bottom: 8px;
+  }
+  body:has(#page) header {
+    padding: 3px 0;
+  }
+  body:has(#page) main {
+    padding: 8px 0;
+    min-height: 0;
+  }
+  body:has(#page) footer {
+    padding: 8px 0;
+  }
+  body:has(#page) .sceneToggle {
+    position: static;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+  }
+  body:has(.joinScene) #page nav {
+    margin: 0 auto 5px;
+    min-height: 33px;
+  }
+  #page:has(.joinScene) nav b {
+    padding: 3px 11px;
+  }
+  body:has(.joinScene) #page .sheet {
+    padding: 5px;
+  }
+  #page .joinBody {
+    padding: 8px 16px 10px;
+  }
+  #page .joinBody #codeHint {
+    max-width: none;
+    line-height: 1.3;
+    margin-bottom: 7px;
+  }
+  #page .joinBody h2 {
+    font-size: 23px;
+  }
+  #page .joinBody label {
+    margin-bottom: 0;
+    font-size: 13px;
+  }
+  #page .codeCells {
+    height: 46px;
+  }
+  #page .joinBody form button {
+    min-height: 43px;
+    margin: 6px 0 4px;
+  }
+  #page .joinEntry input#code {
+    font-size: 20px;
+  }
+  body:has(#page) #page .hero {
+    min-height: 136px;
+    padding: 14px 18px;
+  }
+  #page .hero p {
+    font-size: 14px;
+  }
+  #page .hero small {
+    margin-bottom: 4px;
+  }
+  #page .hero h1 {
+    margin-bottom: 4px;
+    font-size: 29px;
+  }
+  #page .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+  }
+  #page .grid .card {
+    display: flex;
+    padding: 13px;
+    min-height: 110px;
+    gap: 6px;
+    border-radius: 16px;
+  }
+  #page .grid .card i {
+    width: 30px;
+    height: 28px;
+    font-size: 13px;
+    align-self: flex-start;
+    margin: 0;
+  }
+  #page .grid .card h2 {
+    font-size: clamp(15px, 2.35vw, 19px);
+    margin: 0;
+  }
+  #page .grid .card b {
+    font-size: 13px;
+    margin: 0;
+  }
+  #page .grid .card p {
+    display: none;
+  }
+  #page .grid .card:after {
+    top: 11px;
+    right: 12px;
+    font-size: 17px;
+    transform: none;
+  }
+}
+@media (max-height: 355px) and (orientation: landscape) {
+  #page .joinBody h2 {
+    font-size: 21px;
+  }
+  #page .joinBody label {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  body:has(#page) #page .hero {
+    min-height: 106px;
+  }
+  #page .hero small {
+    display: none;
+  }
+}
+@media (min-width: 741px) {
+  body:has(.joinScene) #page .sheet {
+    max-width: min(920px, 100%);
+  }
+}
+@media (max-width: 740px) {
+  .materials .mlTitle h1,
+  .materials .mlTitle p {
+    text-shadow: 0 1px 5px var(--sky);
+  }
+}
+
+@media (max-height: 355px) and (min-width: 530px) {
+  main.shell .teacherIntro.heading {
+    min-height: 96px;
+    margin: 6px 0;
+    padding-block: 7px;
+  }
+  main.shell .teacherIntro.heading .teacherLinks {
+    margin-top: 6px;
+    max-width: 285px;
+  }
+  main.shell .teacherIntro.heading .teacherLinks .button {
+    font-size: 12px;
+  }
+  main.shell .studioTools {
+    margin: 8px 0;
+  }
+  main.shell .studioTools .cardGrid .orbitSlot {
+    height: 86px;
+  }
+  main.shell .studioTools .cardGrid .orbitSlot .orbitArt {
+    scale: 0.51;
+    top: -22px;
+  }
+  main.shell .studioTools .cardGrid .orbitSlot .subjectName {
+    font-size: 12px;
+  }
+  main.shell .studioTools .studioTop {
+    flex-wrap: nowrap;
+  }
+  .studioTop .lessonChoice span {
+    font-size: 11px;
+  }
+}

@@ -8,6 +8,7 @@
     "build": "next build && node scripts/offline.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/lora": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "lucide-react": "^1.94.0",
     "next": "^16.5.3",

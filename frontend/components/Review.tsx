@@ -262,6 +262,7 @@ export function Review({
             hedefi
           </p>
         </div>
+        <campus-picture scene="compare" aria-hidden="true" />
         <button disabled={busy} onClick={settings}>
           <Settings2 />
           Ders ayarları
@@ -283,6 +284,7 @@ export function Review({
           <button
             className="primary"
             disabled={busy}
+            hidden={document.documentElement.hasAttribute("data-phone")}
             onClick={() => setGenerating(true)}
           >
             AI ile üret

@@ -72,6 +72,7 @@ const FALLBACK_TOPICS = [
   },
 ];
 let cachedTopics = null;
+const catalogGoals = new Map();
 
 function isPaired() {
   if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname))
@@ -83,6 +84,24 @@ function isPaired() {
   }
 }
 const paired = isPaired();
+try {
+  document.documentElement.toggleAttribute("data-quiet", localStorage.getItem("payda:pause") === "1");
+} catch {}
+const motionControl = document.querySelector(".motionControl");
+if (motionControl) {
+  const syncMotion = () => {
+    const paused = document.documentElement.hasAttribute("data-quiet");
+    motionControl.setAttribute("aria-label", paused ? "Hareketi başlat" : "Hareketi durdur");
+    motionControl.title = motionControl.getAttribute("aria-label");
+    motionControl.hidden = false;
+  };
+  motionControl.onclick = () => {
+    const paused = document.documentElement.toggleAttribute("data-quiet");
+    try { localStorage.setItem("payda:pause", paused ? "1" : "0"); } catch {}
+    syncMotion();
+  };
+  syncMotion();
+}
 let lastRoom = null;
 function room() {
   if (lastRoom) return lastRoom;
@@ -144,7 +163,7 @@ async function run(action, message = "İşleniyor…") {
   waiting = true;
   const controls = [
     ...document.querySelectorAll(
-      "button:enabled, input:enabled, textarea:enabled, select:enabled",
+      "button:enabled:not(.motionControl), input:enabled, textarea:enabled, select:enabled",
     ),
   ];
   controls.forEach((el) => (el.disabled = true));
@@ -301,6 +320,7 @@ function api(
 }
 
 function view(title, html) {
+  delete page.dataset.scene;
   stopReading();
   stopCamera();
   stopLiveReport();
@@ -311,23 +331,24 @@ function view(title, html) {
 }
 
 function home() {
-  workshopJob.clear();
+  delete page.dataset.scene;
+  const entry = new URLSearchParams(location.search).get("mod");
+  if (["katil", "gorev", "konu", "dosya", "kamera", "metin"].includes(entry)) {
+    location.assign("/");
+    return;
+  }
+  if (!paired) workshopJob.clear();
   stopReading();
   stopCamera();
   stopLiveReport();
-  if (paired) {
-    join();
-    $("back").textContent = "← Ders kaynakları";
-    $("back").onclick = () => location.assign("/");
-    return;
-  }
   note.textContent = "";
-  page.innerHTML = `<section class="hero"><div><small>ÖĞRENME ATÖLYESİ</small><h1>Aynı yanlış,<br>farklı nedenler.</h1><p>Bir soruyla başla. Ön bilgini kontrol et, sana uygun açıklamayı incele ve yeni bir örnekte tekrar dene.</p></div>
-  <svg viewBox="0 0 255 205" aria-hidden="true"><path d="M32 100H60Q91 100 91 62V48Q91 23 124 23H204M60 100Q91 100 91 138V151Q91 179 124 179H205M60 100H209" fill="none" stroke="#87dccc" stroke-width="5" stroke-linecap="round"/><g fill="#a6f3d3"><circle cx="31" cy="100" r="26"/><circle cx="211" cy="23" r="22"/></g><rect x="187" y="77" width="46" height="46" rx="11" fill="#ffd16b" transform="rotate(18 210 100)"/><path d="M211 147L240 200H181Z" fill="#b2b6fa"/><path d="M20 100l8 9 15-18" stroke="#123c43" stroke-width="5" fill="none"/></svg></section><div class="grid">${[
+  page.innerHTML = `<section class="hero"><div><small>ÇALIŞMA ATÖLYESİ</small><h1>Nasıl <em>ilerleyelim?</em></h1><p>Bir etkinlik hazırla, sınıfına katıl veya kendi notlarınla çalış.</p></div>
+    <campus-picture scene="workshop" aria-hidden="true"></campus-picture>
+  </section><div class="grid">${[
     [
       "Öğretmen",
-      "Kaynağından etkinlik hazırla, incele ve sınıfa gönder.",
-      "Etkinlik hazırla",
+      paired ? "Kaynaklarını ve materyallerini bu telefonda düzenle." : "Kaynağından etkinlik hazırla, incele ve sınıfa gönder.",
+      paired ? "Öğretmen alanını aç" : "Etkinlik hazırla",
     ],
     [
       "Öğrenci",
@@ -346,19 +367,61 @@ function home() {
     )
     .join("")}</div>
     ${room() ? '<button id="resume" class="alt">Son sınıf raporunu aç</button>' : ""}`;
-  $("mode0").onclick = () => source(true);
+  $("mode0").onclick = () => paired ? location.assign("/?alan=ogretmen") : source(true);
   $("mode1").onclick = join;
   $("mode2").onclick = () => source(false);
   if (room()) $("resume").onclick = () => run(report);
   scrollTo(0, 0);
 }
 
-function join() {
+function join(showAssignments = false) {
   view(
     "Öğrenci",
-    `<h2>Sınıfına katıl</h2><form><label>Etkinlik kodu<input required id="code" aria-describedby="codeHint" maxlength="12" placeholder="Ör. 2C8AF150" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p id="codeHint">Öğretmeninin verdiği 8 karakterli kodu yaz.</p><button>Başla →</button></form>`,
+    `<div class="joinScene" aria-hidden="true">
+      <campus-picture scene="join" aria-hidden="true"></campus-picture>
+    </div>
+    <div class="joinBody">
+      <h2>Sınıfına <em>katıl</em></h2>
+      <p id="codeHint">Öğretmeninin verdiği 8 karakterli kodu yaz veya yapıştır.</p>
+      <form>
+        <label for="code">Etkinlik kodu</label>
+        <div class="joinEntry">
+          <div class="codeCells" aria-hidden="true">${"<i></i>".repeat(8)}</div>
+          <input required id="code" aria-describedby="codeHint" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        </div>
+        <button>Başla →</button>
+      </form>
+    </div>`,
   );
   const field = $("code");
+  const cells = page.querySelectorAll(".codeCells i");
+  const highlight = () => {
+    const cursor = field.selectionStart ?? 0;
+    cells.forEach((cell, i) => {
+      cell.classList.toggle("written", i < field.value.length);
+      cell.classList.toggle("next", i === cursor);
+    });
+  };
+  field.addEventListener("focus", highlight);
+  field.addEventListener("selectionchange", highlight);
+  field.addEventListener("keyup", highlight);
+  field.addEventListener("click", highlight);
+  field.addEventListener("paste", (event) => {
+    const pasted = event.clipboardData?.getData("text");
+    if (!pasted) return;
+    event.preventDefault();
+    const code = pasted.replace(/[\s-]/g, "");
+    const from = field.selectionStart ?? 0;
+    const to = field.selectionEnd ?? from;
+    if (field.value.length - (to - from) + code.length > 8) {
+      field.setAttribute("aria-invalid", "true");
+      note.className = "error";
+      note.textContent = "Etkinlik kodu 8 karakter olmalı.";
+      return;
+    }
+    field.setRangeText(code, from, to, "end");
+    field.dispatchEvent(new Event("input"));
+  });
   let previous;
   try {
     previous = sessionStorage.getItem("payda:completed");
@@ -377,8 +440,10 @@ function join() {
       };
     };
     page.querySelector("form").after(resume);
+    if (showAssignments === true) return resume.click();
   }
   field.oninput = () => {
+    highlight();
     note.textContent = "";
     field.removeAttribute("aria-invalid");
   };
@@ -455,8 +520,23 @@ function normalizeTopics(raw) {
 async function loadTopics() {
   if (cachedTopics) return cachedTopics;
   try {
-    const data = await api("topics", undefined);
+    let data;
+    try {
+      data = await api("topics", undefined);
+    } catch (error) {
+      if (!paired || error.status !== 404) throw error;
+      data = await (await fetch("/atolye/topics.json", {mode:"same-origin"})).json();
+    }
     cachedTopics = normalizeTopics(data);
+    if (Array.isArray(data?.subjects)) {
+      for (const entry of data.subjects) {
+        if (!Array.isArray(entry?.topics)) continue;
+        for (const item of entry.topics) {
+          if (typeof item?.goal === "string")
+            catalogGoals.set(JSON.stringify([entry.subject, item.topic]), item.goal);
+        }
+      }
+    }
   } catch {
     cachedTopics = FALLBACK_TOPICS;
   }
@@ -464,7 +544,7 @@ async function loadTopics() {
 }
 
 function source(teacher, previous = {}) {
-  const initialMode =
+  const initialMode = previous.focusNotes ? "text" :
     previous.source_mode === "camera"
       ? "camera"
       : previous.source_mode === "topic"
@@ -472,15 +552,15 @@ function source(teacher, previous = {}) {
         : "pdf";
   view(
     teacher ? "Öğretmen" : "Bireysel çalışma",
-    `<small>01 / KAYNAK</small><h2>Bugün ne çalışıyoruz?</h2>
-    <p>Yapay zekâ ders notlarından, fotoğraftan veya seçtiğin konudan yeni sorular üretir. Kişisel bilgi içermeyen içerikler kullan.</p>
+    `<small>01 / KAYNAK</small><h2>Bugün ne <em>çalışıyoruz?</em></h2>
+    <p>Bir kaynak veya konu seç. Notlarında kişisel bilgi kullanma.</p>
     <div class="creationModes" role="group" aria-label="Soru oluşturma seçenekleri">
-      <button type="button" id="modePdf" aria-pressed="${initialMode === "pdf"}">PDF / Belge Yükle</button>
-      <button type="button" id="modeCamera" aria-pressed="${initialMode === "camera"}">Kamera / Fotoğraf (OCR)</button>
-      <button type="button" id="modeTopic" aria-pressed="${initialMode === "topic"}">Konu Seçimi</button>
+      <button type="button" id="modePdf" aria-pressed="${initialMode === "pdf"}">Dosya yükle</button>
+      <button type="button" id="modeCamera" aria-pressed="${initialMode === "camera"}">Fotoğraf çek</button>
+      <button type="button" id="modeTopic" aria-pressed="${initialMode === "topic"}">Konu seç</button>
+      <button type="button" id="modeText" aria-pressed="${initialMode === "text"}">Metin gir</button>
     </div>
     <form>
-      <label>Öğrenme hedefi<input required minlength="3" maxlength="200" id="goal" placeholder="Ör. Ardışık yüzde değişimlerini hesaplama"></label>
       <div id="panelPdf" class="modePanel">
         <label class="upload">Dosyadan aktar<input type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp" id="file"><span>PDF, görsel veya TXT · En fazla 10 MB ve 5 sayfa</span></label>
       </div>
@@ -504,13 +584,14 @@ function source(teacher, previous = {}) {
           <label>Özel konu<input id="topicCustom" maxlength="160" placeholder="Listede yoksa kendi konunu yaz"></label>
           <label>Sınıf (isteğe bağlı)<select id="gradeSelect">
             <option value="">Seçilmedi</option>
-            ${[4, 5, 6, 7, 8, 9, 10, 11, 12]
+            ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
               .map((g) => `<option value="${g}">${g}. Sınıf</option>`)
               .join("")}
           </select></label>
         </div>
         <p id="topicInfo" class="helper">Konu seçtiğinde ders notu eklemeden doğrudan soru üretebilirsin.</p>
       </div>
+      <label>Öğrenme hedefi<input required minlength="3" maxlength="200" id="goal" placeholder="Ör. Su döngüsünü açıklamak"></label>
       <label id="sourceLabel">Ders notu<textarea required minlength="3" rows="5" id="source" aria-describedby="count" placeholder="Ders metnini buraya yapıştır veya dosyadan aktar."></textarea></label>
       <div class="row helper"><span id="fileInfo"></span><span id="count"></span></div>
       <p id="lengthIssue" class="reportWarning" hidden role="alert"></p>
@@ -525,6 +606,7 @@ function source(teacher, previous = {}) {
     modePdf = $("modePdf"),
     modeCamera = $("modeCamera"),
     modeTopic = $("modeTopic"),
+    modeText = $("modeText"),
     panelPdf = $("panelPdf"),
     panelCamera = $("panelCamera"),
     panelTopic = $("panelTopic"),
@@ -539,6 +621,7 @@ function source(teacher, previous = {}) {
     topicCustom = $("topicCustom"),
     gradeSelect = $("gradeSelect");
 
+  const clearDraft = () => { if (teacher) workshopJob.clear(); };
   let activeMode = initialMode;
   let sourceOrigin =
     previous.source_mode === "pdf" || previous.source_mode === "camera"
@@ -553,10 +636,11 @@ function source(teacher, previous = {}) {
     $("count").textContent = length + " / 60000 karakter";
     const isTopic = activeMode === "topic";
     area.required = !isTopic;
+    area.rows = isTopic ? 2 : 5;
     const error =
       length > 60000
         ? "Metin uzun. İlgili bölümü seçerek 60000 karaktere kısalt."
-        : !isTopic && length < 3
+        : (!isTopic || length > 0) && length < 3
           ? "En az üç karakterlik bir ders notu gir."
           : "";
     area.setCustomValidity(error);
@@ -590,8 +674,9 @@ function source(teacher, previous = {}) {
     if (!chosen) return;
     const current = goal.value.trim();
     if (!current || current === autoGoalValue) {
-      goal.value = chosen;
-      autoGoalValue = chosen;
+      goal.value = topicCustom.value.trim() ||
+        catalogGoals.get(JSON.stringify([subjectSelect.value, chosen])) || chosen;
+      autoGoalValue = goal.value;
     }
   }
 
@@ -599,6 +684,7 @@ function source(teacher, previous = {}) {
     if (topicsData) return;
     $("topicInfo").textContent = "Konular yükleniyor…";
     topicsData = await loadTopics();
+    if (!subjectSelect.isConnected) return;
     subjectSelect.innerHTML = topicsData
       .map(
         (item) =>
@@ -606,7 +692,7 @@ function source(teacher, previous = {}) {
       )
       .join("");
     populateTopicsForSubject(previous.topic);
-    if (previous.topic && !topicSelect.value) {
+    if (previous.topic && !Array.from(topicSelect.options).some(o => o.value === previous.topic)) {
       topicCustom.value = previous.topic;
     }
     if (previous.grade_level) {
@@ -614,7 +700,12 @@ function source(teacher, previous = {}) {
     }
     $("topicInfo").textContent =
       "Konu seçtiğinde ders notu eklemeden doğrudan soru üretebilirsin.";
-    syncGoalFromTopic();
+    if (previous.custom && activeMode === "topic") {
+      topicSelect.selectedIndex = -1;
+      topicCustom.focus({preventScroll:true});
+    } else {
+      syncGoalFromTopic();
+    }
   }
 
   function resetCameraUi() {
@@ -628,7 +719,16 @@ function source(teacher, previous = {}) {
 
   function setMode(nextMode) {
     activeMode = nextMode;
+    page.dataset.scene = nextMode;
+    const scenes = {topic: "compare", text: "notebook", camera: "workshop", pdf: "library"};
+    const nav = page.querySelector("nav");
+    const picture = nav.querySelector("campus-picture") || document.createElement("campus-picture");
+    picture.setAttribute("aria-hidden", "true");
+    picture.setAttribute("scene", scenes[nextMode] || "teacher");
+    if (!picture.isConnected) nav.append(picture);
     if (nextMode !== "camera") resetCameraUi();
+    if (nextMode !== "topic" && goal.value === autoGoalValue) goal.value = "";
+    modeText.setAttribute("aria-pressed", String(nextMode === "text"));
     modePdf.classList.toggle("active", nextMode === "pdf");
     modeCamera.classList.toggle("active", nextMode === "camera");
     modeTopic.classList.toggle("active", nextMode === "topic");
@@ -639,34 +739,40 @@ function source(teacher, previous = {}) {
     panelCamera.hidden = nextMode !== "camera";
     panelTopic.hidden = nextMode !== "topic";
     $("sourceLabel").firstChild.textContent =
-      nextMode === "topic" ? "Ek ders notu (isteğe bağlı)" : "Ders notu";
+      nextMode === "topic" ? "Kendi kaynak metnin (isteğe bağlı)" : "Ders notu";
     area.placeholder =
       nextMode === "topic"
         ? "İstersen konuyla ilgili kısa bir not ekleyebilirsin."
         : "Ders metnini buraya yapıştır veya dosyadan aktar.";
     note.textContent = "";
     update();
-    if (nextMode === "topic") void ensureTopicsLoaded();
+    if (nextMode === "topic") {
+      if (topicsData) syncGoalFromTopic();
+      else void ensureTopicsLoaded();
+    }
   }
 
+  modeText.onclick = () => { setMode("text"); area.focus(); };
   modePdf.onclick = () => setMode("pdf");
   modeCamera.onclick = () => setMode("camera");
   modeTopic.onclick = () => setMode("topic");
 
   subjectSelect.onchange = () => {
-    workshopJob.clear();
+    clearDraft();
+    topicCustom.value = "";
     populateTopicsForSubject();
     syncGoalFromTopic();
   };
   topicSelect.onchange = () => {
-    workshopJob.clear();
+    clearDraft();
+    topicCustom.value = "";
     syncGoalFromTopic();
   };
   topicCustom.oninput = () => {
-    workshopJob.clear();
+    clearDraft();
     syncGoalFromTopic();
   };
-  gradeSelect.onchange = () => workshopJob.clear();
+  gradeSelect.onchange = () => clearDraft();
 
   function inferGoalFromExtract(data, filename) {
     const candidate =
@@ -716,7 +822,7 @@ function source(teacher, previous = {}) {
         if (inputEl) inputEl.value = "";
         return;
       }
-      workshopJob.clear();
+      clearDraft();
       sourceOrigin = origin;
       pages = data.pages.map(({ number, text: pageText }, i) => ({
         number: number ?? i + 1,
@@ -829,11 +935,11 @@ function source(teacher, previous = {}) {
   area.value = previous.source || "";
   goal.value = previous.goal || "";
   goal.oninput = () => {
-    workshopJob.clear();
+    clearDraft();
     if (goal.value.trim() !== autoGoalValue) autoGoalValue = "";
   };
   area.oninput = () => {
-    workshopJob.clear();
+    clearDraft();
     pages = [];
     if (activeMode === "pdf") sourceOrigin = null;
     $("fileInfo").textContent = "";
@@ -841,7 +947,40 @@ function source(teacher, previous = {}) {
     update();
   };
 
+  let studyEnabled = !paired;
+  if (paired) {
+    const submit = $("createLesson");
+    submit.disabled = true;
+    const notice = document.createElement("p");
+    notice.className = "notice";
+    notice.textContent = "Telefon bağlantısı kontrol ediliyor…";
+    submit.before(notice);
+    Promise.resolve().then(() => fetch("/api/phone/features", {
+      headers: { "X-Payda-Session": sessionStorage.getItem("payda-phone") || "" },
+      mode: "same-origin", cache: "no-store", redirect: "error",
+      signal: AbortSignal.timeout(6000)
+    })).then(async response => {
+      if (response.status === 404) {
+        submit.hidden = true;
+        notice.textContent = "Bu bağlantıda dersleri inceleyebilir ve sınıfa katılabilirsin. Bireysel soru üretimi için güncel telefon bağlantısı gerekli.";
+        return;
+      }
+      if (!response.ok) throw Error();
+      const { study } = await response.json();
+      if (study === true) {
+        studyEnabled = true;
+        submit.disabled = false;
+        notice.remove();
+      } else {
+        submit.hidden = true;
+        notice.textContent = "Bu QR kodunda bireysel soru üretimi kapalı. Bilgisayarda Telefonda aç bölümünden bireysel çalışmaya izin veren yeni bir kod oluşturabilirsin.";
+      }
+    }).catch(() => {
+      notice.textContent = "Telefon bağlantısını kontrol et. Gerekirse bilgisayardan QR kodunu yeniden okut.";
+    });
+  }
   setMode(initialMode);
+  if (previous.focusNotes) area.focus({preventScroll:true});
 
   const fields = () => {
     const sourceText = area.value.trim();
@@ -863,17 +1002,23 @@ function source(teacher, previous = {}) {
     return {
       source: sourceText,
       goal: goalText,
-      ...(sourceOrigin ? { source_mode: sourceOrigin } : {}),
+      ...(activeMode !== "text" && sourceOrigin ? { source_mode: sourceOrigin } : {}),
       pages,
     };
   };
 
   const go = async (input) => {
     if (!teacher) {
-      return practice(
-        await api("solo", workshopJob.buildPayload(input)),
-        true,
-      );
+      if (!studyEnabled) throw Error("Bu bağlantıda bireysel soru üretimi açık değil.");
+      try {
+        return practice(await api("solo", workshopJob.buildPayload(input)), true);
+      } catch (error) {
+        if (error.status === 422 || error.status === 503) {
+          $("createLesson").textContent = "Yeniden dene";
+          throw Error("Sorular hazır değil. Seçimlerin ve notların bu sayfada duruyor. " + error.message);
+        }
+        throw error;
+      }
     }
     return workshopJob.start(input);
   };
@@ -881,7 +1026,7 @@ function source(teacher, previous = {}) {
   page.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
     const input = fields();
-    if (activeMode === "topic" && (!input.subject || !input.topic)) {
+    if (activeMode === "topic" && (!input.subject || input.topic.length < 2)) {
       note.className = "error";
       note.textContent = "Lütfen bir ders ve konu seç veya özel konu yaz.";
       return;
@@ -1985,5 +2130,23 @@ function practice(d, solo = false) {
   };
 }
 
-$("brand").onclick = home;
-if (paired || !workshopJob.restore()) home();
+$("brand").onclick = () => location.assign("/");
+// Only public catalog labels and grade travel in links. Keys stay in this tab.
+function startWorkshop() {
+  const query = new URLSearchParams(location.search);
+  const mode = query.get("mod");
+  if (mode === "katil" || mode === "gorev") return join(mode === "gorev");
+  if (mode === "konu") {
+    const topic = query.get("konu");
+    return source(false, {
+      source_mode: "topic", subject: query.get("ders"), topic,
+      grade_level: query.get("sinif"), custom: !topic,
+    });
+  }
+  if (["dosya", "kamera", "metin"].includes(mode))
+    return source(false, {source_mode: mode === "kamera" ? "camera" : "pdf", focusNotes: mode === "metin"});
+  if (!paired && workshopJob.restore()) return;
+  if (mode === "ogretmen") return paired ? location.replace("/?alan=ogretmen") : source(true);
+  home();
+}
+startWorkshop();

@@ -2,7 +2,7 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
+const url = new URL("/?alan=ogretmen", process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/").href;
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   const p = await browser.newPage({ viewport: { width: 1280, height: 820 } });

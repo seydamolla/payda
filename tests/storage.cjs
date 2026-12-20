@@ -1,6 +1,6 @@
 const { chromium, webkit } = require("playwright");
 const assert = require("node:assert/strict");
-const url = process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/";
+const url = new URL("/?alan=ogretmen", process.env.PAYDA_BASE_URL || "http://127.0.0.1:8231/").href;
 async function suite(engine) {
   const browser = await engine.launch(
     engine === chromium ? { channel: "chrome" } : {},

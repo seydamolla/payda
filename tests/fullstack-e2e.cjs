@@ -170,9 +170,10 @@ async function main() {
       });
     }
 
-    // 1. Zero "Hazır örnek" buttons & 3 creation modes
-    await teacher.goto(URL_WORKSHOP);
-    await teacher.click("#mode0");
+    // Exercise the role handoff through the exported web app.
+    await teacher.goto(BASE);
+    await teacher.getByRole("link", {name: /Öğretmen alanı/}).click();
+    await teacher.getByRole("link", {name: "Etkinlik hazırla"}).click();
     assert.equal(await teacher.getByRole("button", { name: /hazır.*örne/i }).count(), 0);
     await teacher.locator("#modePdf").waitFor();
     await teacher.locator("#modeCamera").waitFor();
@@ -217,8 +218,8 @@ async function main() {
     const ownerKey = await teacher.evaluate(() => JSON.parse(sessionStorage.getItem("payda:room")).key);
 
     // 5. Student #1: wrong initial (100 TL, sure) -> wrong plain (100 TL) -> right probe (30 TL) -> personalized hint + 3 AI buttons -> finish transfer
-    await student.goto(URL_WORKSHOP);
-    await student.click("#mode1");
+    await student.goto(BASE);
+    await student.getByRole("link", {name: "Sınıfa katıl"}).click();
     await student.fill("#code", topicRoomCode);
     await student.getByRole("button", { name: "Başla →" }).click();
     await student.locator("#answerForm").waitFor();
@@ -282,7 +283,9 @@ async function main() {
     await teacher.getByRole("button", { name: "Onayla ve gönder" }).click();
     await teacher.locator("#teacherAiBox").getByText(/1 oturuma/).waitFor();
 
-    await student.getByRole("button", { name: "Görevlerimi kontrol et" }).click();
+    await student.goto(BASE);
+    await student.getByRole("button", {name: "Görevlerim"}).click();
+    await student.getByRole("link", {name: "Görevleri kontrol et"}).click();
     await student.locator("#assignmentList").getByText("Kişisel ödev", { exact: true }).waitFor();
     await student.locator("#assignmentList").getByText("Pekiştirme testi", { exact: true }).waitFor();
     assert.doesNotMatch(await student.locator("#assignmentList").innerText(), /Doğru yanıt/);

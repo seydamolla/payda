@@ -1,0 +1,882 @@
+.boot {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 28px;
+  font-weight: 800;
+}
+.boot svg {
+  width: 40px;
+}
+.student {
+  --accent: #14784b;
+  --ink: #142f27;
+  --muted: #52665f;
+  min-height: 100svh;
+
+  color: var(--ink);
+}
+.student a,
+.brand,
+.teacherLinks a {
+  text-decoration: none;
+}
+.campus {
+  width: min(1180px, 90%);
+  margin: auto;
+}
+.student :is(a, button) {
+  transition:
+    transform 0.2s,
+    background-color 0.2s,
+    box-shadow 0.2s,
+    color 0.2s;
+}
+.student :is(button, a):focus-visible {
+  outline: 3px solid #168252;
+  outline-offset: 3px;
+}
+.student :where(button:not(.primary)) {
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.student header {
+  border-bottom: 1px solid #e5ebe7;
+}
+.topbar,
+.topbar nav,
+.topbar nav a,
+.switcher,
+.switcher a,
+.starts,
+.starts a,
+.lineTitle,
+.student footer,
+.resources a,
+.student h3,
+.panelTop,
+.catalog a,
+.customTopic {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.topbar {
+  height: 76px;
+  justify-content: space-between;
+}
+.topbar .brand {
+  font-size: 30px;
+  letter-spacing: -1.5px;
+  gap: 8px;
+  color: #123e2d;
+}
+.topbar .brand svg {
+  width: 40px;
+  height: 40px;
+}
+.topbar nav {
+  gap: 6px;
+}
+.topbar nav :is(button, a),
+.switcher a {
+  font-size: 15px;
+  font-weight: 750;
+  color: #53655d;
+  border-radius: 12px;
+  padding: 0 17px;
+  min-height: 44px;
+  gap: 9px;
+}
+.topbar nav a[aria-current],
+.topbar nav button:hover,
+.switcher button:hover {
+  background: #e4f6ea;
+  color: #126c42;
+}
+.topbar :is(nav, .switcher) svg,
+.lineTitle button svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.1;
+}
+.switcher {
+  gap: 18px;
+}
+.switcher button {
+  padding: 0;
+  width: 44px;
+  border-radius: 50%;
+}
+.switcher button svg {
+  width: 23px;
+  height: 23px;
+  color: #49635a;
+}
+.switcher a {
+  color: #1a513b;
+  border: 1px solid #cbded3;
+  background: #fff;
+}
+.switcher a:hover,
+.starts a:hover {
+  background: #f3fff7;
+  box-shadow: 0 3px 10px #194e3212;
+}
+.switcher a svg:last-child {
+  width: 16px;
+}
+
+.welcome {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(336px, 28vw, 440px);
+  padding-block: 36px;
+}
+.welcome::after {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  max-width: none;
+  height: 100%;
+  pointer-events: none;
+  z-index: -2;
+  object-fit: cover;
+  object-position: 50% 56%;
+}
+.welcome::after {
+  content: "";
+  background: linear-gradient(90deg, #ecfcef66, #e5fbea23 34%, transparent 55%);
+  z-index: -1;
+}
+.salute {
+  animation: arrive 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.salute h1 {
+  max-width: none;
+  letter-spacing: -0.055em;
+  line-height: 1.03;
+  font-size: clamp(48px, 4.65vw, 72px);
+  font-weight: 760;
+  color: #103a2b;
+}
+.salute h1 em {
+  font-family: "Lora Variable", Georgia, serif;
+  font-style: italic;
+  display: block;
+  font-weight: 550;
+  color: #11724b;
+  letter-spacing: -0.06em;
+  font-size: 1.06em;
+}
+.salute p {
+  margin-top: 18px;
+  color: #284c3c;
+  font-size: clamp(16px, 1.28vw, 18px);
+  font-weight: 570;
+  letter-spacing: -0.015em;
+}
+
+.starts {
+  margin-top: 27px;
+  gap: 13px;
+}
+.starts :is(button, a) {
+  min-height: 51px;
+  padding: 0 23px;
+  border-radius: 15px;
+  font-size: 16px;
+  gap: 10px;
+  font-weight: 800;
+}
+.starts .primary {
+  background: #126c47;
+  border: 1px solid #137447;
+  box-shadow:
+    0 4px 10px #14624222,
+    inset 0 1px 0 #ffffff30;
+}
+.starts .primary:hover {
+  background: #0f623b;
+  transform: translateY(-2px);
+}
+.starts button svg {
+  width: 20px;
+  height: 20px;
+  transition: transform 0.2s;
+}
+.starts button:hover svg {
+  transform: translateX(3px);
+}
+.starts a {
+  background: #ffffffed;
+  color: #194a34;
+  border: 1px solid #d4e6d9;
+  box-shadow: 0 2px 5px #17463209;
+}
+.starts a svg {
+  width: 21px;
+}
+.lineTitle {
+  justify-content: space-between;
+  margin: 33px 0 16px;
+  min-height: 40px;
+}
+.student h2 {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+.student .lineTitle button {
+  border: 1px solid #dbe6de;
+  background: white;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--accent);
+  padding: 0 14px;
+  min-height: 40px;
+}
+.student .lineTitle button:hover {
+  background: #eef7ed;
+}
+
+.customTopic:hover {
+  text-decoration: underline;
+}
+.resources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+}
+
+.student .courses .orbitSlot button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(152px, 12.7vw, 178px);
+  border-radius: 22px;
+  justify-content: flex-start;
+  align-items: flex-end;
+  text-align: left;
+  padding: 19px;
+  background: linear-gradient(
+    135deg,
+    var(--highlight, #f3faf3),
+    var(--tone, #dfefeb)
+  );
+}
+.student .courses .orbitSlot button::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  border: 1px solid #ffffff6b;
+  border-radius: 50%;
+  width: 130%;
+  aspect-ratio: 1;
+  right: -69%;
+  top: -92%;
+  box-shadow:
+    0 0 0 13px #ffffff27,
+    0 0 0 29px #ffffff23;
+}
+.student [data-art="0"] {
+  --tone: #bddcff;
+  --highlight: #e5f2ff;
+  --position: 0 0;
+}
+.student [data-art="1"] {
+  --tone: #ffcfbb;
+  --highlight: #ffede4;
+  --position: 50% 0;
+}
+.student [data-art="2"] {
+  --tone: #d9c8ff;
+  --highlight: #f2ecff;
+  --position: 100% 0;
+}
+.student [data-art="3"] {
+  --tone: #b2ebd0;
+  --highlight: #e1f7eb;
+  --position: 0 100%;
+}
+.student [data-art="4"] {
+  --tone: #ffde91;
+  --highlight: #fff4da;
+  --position: 50% 100%;
+}
+.subjectArt {
+  display: block;
+  flex-shrink: 0;
+  background: url(/illustrations/dersler.webp) var(--position, 100% 100%) / 300%
+    200% no-repeat;
+  width: clamp(76px, 7.6vw, 107px);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 6px 5px #2f242618);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.courses .subjectArt {
+  position: absolute;
+  right: 5%;
+  top: 7%;
+}
+.subjectName {
+  font-size: clamp(17px, 1.47vw, 21px);
+  letter-spacing: -0.04em;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.topicCount {
+  position: absolute;
+  top: 17px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #ffffffb8;
+  color: #2e4441;
+  padding: 7px 10px;
+  border-radius: 30px;
+}
+.topicCount svg {
+  width: 15px;
+  height: 15px;
+}
+.openCourse {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  transition:
+    background-color 0.18s,
+    color 0.18s;
+}
+.openCourse svg {
+  width: 21px;
+  height: 21px;
+}
+
+.student .courses .orbitSlot button:hover,
+.resources a:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 9px 20px #173e3010;
+}
+.courses .orbitSlot button:hover .subjectArt {
+  transform: rotate(-5deg) scale(1.07);
+}
+.courses .orbitSlot button:hover .openCourse {
+  color: white;
+  background: var(--accent);
+}
+.resources a {
+  background: white;
+  border: 1px solid #e1e8e3;
+  border-radius: 18px;
+  padding: 20px;
+  gap: 16px;
+  box-shadow: 0 2px 5px #0a362307;
+}
+.resources a > span {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+  border-radius: 15px;
+  background: #e3f6e9;
+  color: #15824c;
+}
+.resources a:nth-child(2) > span {
+  background: #e7f1ff;
+  color: #3973ca;
+}
+.resources a:nth-child(3) > span {
+  background: #f1eaff;
+  color: #8552c9;
+}
+.resources a > svg,
+.catalog a > svg {
+  margin-left: auto;
+  width: 20px;
+  color: #60766b;
+  flex-shrink: 0;
+}
+.resources strong,
+.catalog strong {
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.resources small,
+.catalog small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 550;
+  margin-top: 2px;
+}
+.student footer {
+  padding: 35px 0;
+  color: var(--muted);
+  font-size: 13px;
+  justify-content: center;
+}
+.student footer svg {
+  width: 16px;
+}
+.student dialog {
+  padding: 0;
+  width: min(570px, 94%);
+  overscroll-behavior: contain;
+  max-height: 88svh;
+}
+.student dialog[open] {
+  animation: panelIn 0.24s cubic-bezier(0.18, 0.8, 0.3, 1);
+}
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.975);
+  }
+}
+@keyframes shadeIn {
+  from {
+    opacity: 0;
+  }
+}
+.student dialog[open]::backdrop {
+  animation: shadeIn 0.18s ease-out;
+}
+.panelTop .icon {
+  margin-left: auto;
+}
+.panelGlyph {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: #17764c;
+  background: #e1f6e7;
+}
+.catalog .subjectArt {
+  width: 42px;
+  margin-right: 5px;
+  filter: none;
+}
+.catalog a:focus-visible {
+  outline-offset: -3px;
+}
+.student .catalog a:hover .subjectArt {
+  transform: scale(1.08) rotate(-4deg);
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+.panelBody {
+  padding: 24px 28px;
+}
+.panelTop {
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.student .panelTop button {
+  background: #f3f6f4;
+  border-radius: 50%;
+}
+.student h3 {
+  margin-top: 24px;
+  font-size: 17px;
+}
+.student h3 svg,
+.customTopic {
+  color: var(--accent);
+}
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.filters label {
+  position: relative;
+  grid-column: 1/-1;
+}
+.filters label svg {
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+.filters :is(input, select) {
+  border: 1px solid #cadbd0;
+  border-radius: 11px;
+  padding: 10px 12px;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  background: white;
+}
+.filters input {
+  width: 100%;
+  padding-left: 44px;
+}
+.catalog {
+  max-height: 40svh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.catalog a {
+  padding: 13px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.catalog a:hover {
+  background: #f0faf4;
+}
+.catalog small {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.customTopic {
+  padding: 18px 0 0;
+  font-weight: 750;
+}
+.customTopic svg {
+  width: 20px;
+}
+@media (min-width: 1750px) {
+  .welcome::after {
+    background: linear-gradient(
+      90deg,
+      #e3f9e8 12%,
+      #dff8e5bc 39%,
+      transparent 59%
+    );
+  }
+}
+@media (min-width: 851px) and (max-width: 1170px) {
+  .student .courses .orbitSlot button {
+    padding: 14px 11px;
+    gap: 2px;
+  }
+  .student .courses .subjectName {
+    font-size: clamp(15px, 1.68vw, 19px);
+  }
+  .courses .subjectArt {
+    top: 15%;
+    right: 2%;
+  }
+  .openCourse {
+    width: 20px;
+  }
+  .topicCount {
+    left: 12px;
+    top: 12px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+}
+@media (max-width: 1050px) {
+  .campus {
+    width: 93%;
+  }
+  .welcome {
+    min-height: 312px;
+  }
+  .welcome::after {
+    background: linear-gradient(90deg, #e1f9e3, #d9f9dfad 36%, transparent 64%);
+  }
+  .salute p {
+    max-width: 32ch;
+  }
+  .student .courses .orbitSlot button {
+    padding: 15px 12px;
+  }
+  .courses .subjectArt {
+    right: 3%;
+    top: 16%;
+  }
+  .topicCount {
+    left: 10px;
+    top: 10px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .topicCount svg {
+    width: 13px;
+  }
+  .openCourse svg {
+    width: 17px;
+  }
+  .topbar nav :is(button, a),
+  .switcher a {
+    padding: 0 11px;
+    font-size: 14px;
+    gap: 7px;
+  }
+  .switcher {
+    gap: 6px;
+  }
+  .resources {
+    gap: 12px;
+  }
+  .resources a {
+    gap: 11px;
+    padding: 16px;
+  }
+  .resources small {
+    font-size: 13px;
+  }
+  .starts :is(button, a) {
+    font-size: 15px;
+    padding: 0 16px;
+  }
+  .openCourse {
+    width: 20px;
+    height: 24px;
+  }
+}
+@media (max-width: 850px) {
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    gap: 8px;
+  }
+  .topbar nav {
+    order: 3;
+    width: 100%;
+    padding: 0 0 10px;
+    justify-content: space-around;
+  }
+  .topbar nav :is(a, button) {
+    flex: 1;
+  }
+  .topbar nav a {
+    justify-content: center;
+  }
+  .welcome {
+    min-height: 280px;
+  }
+  .salute h1 {
+    font-size: 42px;
+  }
+  .starts :is(button, a) {
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .salute p {
+    font-size: 15px;
+  }
+  .starts {
+    margin-top: 20px;
+    gap: 8px;
+  }
+  .student .courses .orbitSlot button {
+    padding: 14px 17px;
+  }
+  .resources a {
+    flex-wrap: wrap;
+    position: relative;
+  }
+  .resources a > svg {
+    position: absolute;
+    top: 31px;
+    right: 14px;
+  }
+  .resources a div {
+    width: 100%;
+  }
+}
+@media (max-width: 680px) {
+  .campus {
+    width: calc(100% - 32px);
+  }
+  .topbar .brand {
+    font-size: 25px;
+    gap: 5px;
+  }
+  .topbar .brand svg {
+    width: 33px;
+    height: 33px;
+  }
+  .topbar nav {
+    gap: 3px;
+  }
+  .topbar nav :is(button, a) {
+    font-size: 13px;
+    gap: 5px;
+    padding: 0 5px;
+    min-height: 41px;
+    white-space: nowrap;
+  }
+  .topbar nav svg {
+    width: 16px;
+  }
+  .switcher a {
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .switcher a svg:last-child {
+    display: none;
+  }
+  .switcher {
+    gap: 0;
+  }
+  .welcome {
+    min-height: 0;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 30px 0 clamp(155px, 44vw, 245px);
+  }
+  .welcome::after {
+    background: linear-gradient(
+      #e1f9e6 calc(100% - clamp(220px, 60vw, 354px)),
+      transparent calc(100% - clamp(116px, 32vw, 180px))
+    );
+  }
+  .salute {
+    text-align: center;
+  }
+  .salute h1 {
+    font-size: clamp(29px, 8vw, 46px);
+  }
+  .salute h1 em {
+    display: inline;
+  }
+  .salute p {
+    font-size: 15px;
+    margin: 12px auto 0;
+    max-width: 30ch;
+  }
+
+  .starts {
+    margin-top: 17px;
+    gap: 8px;
+    justify-content: center;
+  }
+  .starts :is(button, a) {
+    font-size: 14px;
+    padding: 0 12px;
+    min-height: 46px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+  .starts :is(button, a) svg {
+    width: 16px;
+  }
+  .lineTitle {
+    margin: 22px 0 11px;
+  }
+  .student h2 {
+    font-size: 22px;
+  }
+  .student .lineTitle button {
+    border: 1px solid #dbe6de;
+    background: white;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+  .courses .subjectArt {
+    width: 76px;
+    right: 6%;
+    top: 14%;
+  }
+  .student .lineTitle button {
+    font-size: 13px;
+    min-height: 37px;
+    padding: 0 11px;
+  }
+  .topicCount {
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+  .catalog .subjectArt {
+    width: 32px;
+  }
+  .panelTop h2 {
+    font-size: 20px;
+  }
+  .panelTop .icon {
+    flex-shrink: 0;
+  }
+  .panelGlyph {
+    flex-shrink: 0;
+  }
+  .catalog strong {
+    overflow-wrap: anywhere;
+  }
+  .subjectName {
+    font-size: 16px;
+  }
+  .openCourse {
+    width: 20px;
+    height: 23px;
+  }
+
+  .resources {
+    grid-template-columns: 1fr;
+  }
+  .resources a {
+    flex-wrap: nowrap;
+    gap: 14px;
+  }
+  .resources a > svg {
+    position: static;
+  }
+  .resources a div {
+    width: auto;
+  }
+  .panelBody {
+    padding: 16px;
+  }
+  .filters select {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 370px) {
+  .topbar nav svg,
+  .switcher a svg {
+    display: none;
+  }
+  .starts :is(button, a) {
+    font-size: 13px;
+    padding: 0 8px;
+  }
+  .subjectName {
+    font-size: 14px;
+  }
+  .topicCount svg {
+    display: none;
+  }
+  .courses .subjectArt {
+    width: 68px;
+    top: 19%;
+  }
+  .salute h1 {
+    font-size: 8vw;
+  }
+}

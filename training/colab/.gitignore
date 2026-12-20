@@ -1,0 +1,12 @@
+runs/
+gguf/
+checkpoints/
+adapter/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.zip
+.ipynb_checkpoints/
+.cache/
+.ruff_cache/
